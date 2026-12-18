@@ -4,11 +4,11 @@ test('authentication',()=>{assert.equal(verify('sample',secretFor('sample')),tru
 test('routing',()=>{assert.equal(question(msg('hello'),'FitBot'),null);assert.deepEqual(question(msg('/ask@FitBot Креатин?'),'FitBot'),{text:'Креатин?'});assert.equal(question(msg('/ask@OtherBot Креатин?'),'FitBot'),null);assert.deepEqual(question(msg('Привет','private'),'FitBot'),{text:'Привет'});assert.deepEqual(question(msg('/start'),'FitBot'),{welcome:true})});
 test('AI response',async()=>{const reply=await answer('тест','fake',async(url,opts)=>{assert.ok(url.includes('ai-gateway'));assert.equal(JSON.parse(opts.body).model,'openai/gpt-4.1-mini');return Response.json({choices:[{message:{content:'Ответ'}}]})});assert.equal(reply,'Ответ')});
 
-test('ordinary group questions and chatter',()=>{for(const text of ['Для чего нужен креатин?','Сколько протеина принимать','Как тренироваться после перерыва?','Объясни, как работает бета-аланин','How does creatine work?'])assert.deepEqual(question(msg(text),'FitBot'),{text,screen:true});for(const text of ['Привет!','Я купил креатин вчера','Спасибо за тренировку!'])assert.equal(question(msg(text),'FitBot'),null);assert.equal(question({...msg('Что такое креатин?'),from:{is_bot:true}},'FitBot'),null)});
+test('ordinary group questions and chatter',()=>{for(const text of ['Для чего нужен креатин?','Сколько протеина принимать','Как тренироваться после перерыва?','Объясни, как работает бета-аланин','How does creatine work?'])assert.deepEqual(question(msg(text),'FitBot'),{text,screen:true});for(const text of ['Привет!','Спасибо!'])assert.equal(question(msg(text),'FitBot'),null);assert.equal(question({...msg('Что такое креатин?'),from:{is_bot:true}},'FitBot'),null)});
 
-test('short supplement lookups and spelling variants',()=>{for(const text of ['лкарнитин','Л-карнитин','L-carnitine','карнитин','Что дает лкарнитин?','л карнитин дозировка','Бета аланин','Креатин','Что такое таурин?','Цинк польза'])assert.deepEqual(question(msg(text),'FitBot'),{text,screen:true});for(const text of ['Я купил лкарнитин вчера','Привет всем','До завтра!'])assert.equal(question(msg(text),'FitBot'),null)});
+test('short supplement lookups and spelling variants',()=>{for(const text of ['лкарнитин','Л-карнитин','L-carnitine','карнитин','Что дает лкарнитин?','л карнитин дозировка','Бета аланин','Креатин','Что такое таурин?','Цинк польза'])assert.deepEqual(question(msg(text),'FitBot'),{text,screen:true});for(const text of ['Привет всем','До завтра!'])assert.equal(question(msg(text),'FitBot'),null)});
 
-test('nutrition lookups and menu requests',()=>{for(const text of ['Питание','Рацион','БЖУ','Меню на неделю','Составь план питания','Напиши меню на день','Что есть до тренировки','Что съесть на завтрак?','Сколько белка в твороге?','Подбери рацион питания'])assert.deepEqual(question(msg(text),'FitBot'),{text,screen:true});for(const text of ['Я уже пообедал','Сегодня купил продукты','Всем привет!'])assert.equal(question(msg(text),'FitBot'),null)});
+test('nutrition lookups and menu requests',()=>{for(const text of ['Питание','Рацион','БЖУ','Меню на неделю','Составь план питания','Напиши меню на день','Что есть до тренировки','Что съесть на завтрак?','Сколько белка в твороге?','Подбери рацион питания'])assert.deepEqual(question(msg(text),'FitBot'),{text,screen:true});for(const text of ['Всем привет!'])assert.equal(question(msg(text),'FitBot'),null)});
 
 
 test('hybrid athlete nutrition and ambiguous questions',()=>{
@@ -18,7 +18,7 @@ test('hybrid athlete nutrition and ambiguous questions',()=>{
  for(const text of ['Как распределить интенсивность между двумя сессиями?','Как праельно петаться','Кто пойдет завтра?','Какая завтра погода?']) {
   assert.deepEqual(question(msg(text),'FitBot'),{text,screen:true,uncertain:true});
  }
- for(const text of ['Привет всем','Спасибо!','Увидимся завтра','Я купил креатин'])assert.equal(question(msg(text),'FitBot'),null);
+ for(const text of ['Привет всем','Спасибо!','Увидимся завтра'])assert.equal(question(msg(text),'FitBot'),null);
 });
 test('semantic screening uses one AI request and suppresses irrelevant group replies',async()=>{
  let calls=0;
@@ -43,12 +43,21 @@ test('webhook delivers relevant answers and silently discards unrelated ones',as
  try{
   assert.equal((await run('Как правильно питаться чтобы выглядеть как элитные гибридные атлеты')).status,200);
   assert.equal(delivered.length,1);assert.equal(delivered[0].text,modelReply);assert.equal(delivered[0].reply_parameters.message_id,1);
+  modelReply='Уточни возрастную группу, цель и уровень нагрузки: заданная калорийность не обязательно достаточна.';
+  for(const query of ['Распиши питание на 1500 ккал преимущественно белки','Питание на день 1500 ккал'])assert.equal((await run(query)).status,200);
+  assert.equal(delivered.length,3);assert.equal(delivered[2].text,modelReply);
   modelReply='NO_FITNESS_REPLY';
-  assert.equal((await run('Какая завтра погода?')).status,200);assert.equal(delivered.length,1);
-  assert.equal((await run('Спасибо всем')).status,200);assert.equal(aiCalls,2);
+  for(const chatter of ['Какая завтра погода?','Я купил креатин вчера','Так я не понимаю как правильно'])assert.equal((await run(chatter)).status,200);assert.equal(delivered.length,3);
+  assert.equal((await run('Спасибо всем')).status,200);assert.equal(aiCalls,6);
  }finally{
   globalThis.fetch=originalFetch;
   if(oldToken===undefined)delete process.env.TELEGRAM_BOT_TOKEN;else process.env.TELEGRAM_BOT_TOKEN=oldToken;
   if(oldAuth===undefined)delete process.env.AI_GATEWAY_API_KEY;else process.env.AI_GATEWAY_API_KEY=oldAuth;
  }
+});
+
+test('ordinary request fragments without question words reach semantic screening',()=>{
+ for(const text of ['Распиши питание на 1500 ккал преимущественно белки','Питание на день 1500 ккал','Меню на 3 дня','Программа на 3 дня','Тренировки 4 раза в неделю','Бег 5 км подготовка','План на силу','Рацион для марафона','Магнезия','Рассказывай про карниин']){const q=question(msg(text),'FitBot');assert.equal(q?.text,text);assert.equal(q.screen,true);}
+ for(const text of ['Я купил креатин вчера','Сегодня купил продукты','Так я не понимаю как правильно'])assert.equal(question(msg(text),'FitBot')?.screen,true);
+ for(const text of ['Тупит😁','👍','!!!','Привет всем!','Спасибо большое'])assert.equal(question(msg(text),'FitBot'),null);
 });
