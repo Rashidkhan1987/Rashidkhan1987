@@ -5,6 +5,7 @@ const token=process.env.TELEGRAM_BOT_TOKEN;
 if(process.env.VERCEL_ENV==='production' && token){
  try {
   const bot=await telegram(token,'getMe');
+  status.group_messages_enabled=bot.can_read_all_group_messages===true;
   const existing=await telegram(token,'getWebhookInfo');
   if(existing.url && existing.url!==webhookUrl){status.telegram='existing_webhook_preserved';}
   else {
