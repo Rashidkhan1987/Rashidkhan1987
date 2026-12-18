@@ -61,3 +61,10 @@ test('ordinary request fragments without question words reach semantic screening
  for(const text of ['Я купил креатин вчера','Сегодня купил продукты','Так я не понимаю как правильно'])assert.equal(question(msg(text),'FitBot')?.screen,true);
  for(const text of ['Тупит😁','👍','!!!','Привет всем!','Спасибо большое'])assert.equal(question(msg(text),'FitBot'),null);
 });
+
+test('reference is sent separately with follow-up request',async()=>{
+ let calls=0;const previous='План питания на день: овсянка, курица и овощи.';
+ const result=await answer('Составь рецепты по плану выше','fake',async(url,opts)=>{
+  calls++;const body=JSON.parse(opts.body);assert.equal(body.messages.length,3);assert.match(body.messages[1].content,/овсянка, курица и овощи/);assert.equal(body.messages[2].content,'Составь рецепты по плану выше');return Response.json({choices:[{message:{content:'Рецепты по указанным блюдам.'}}]});
+ },null,true,previous);assert.equal(calls,1);assert.equal(result,'Рецепты по указанным блюдам.');
+});
