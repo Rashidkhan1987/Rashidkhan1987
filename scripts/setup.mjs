@@ -6,7 +6,7 @@ if(process.env.VERCEL_ENV==='production' && token){
  try {
   const bot=await telegram(token,'getMe');
   const existing=await telegram(token,'getWebhookInfo');
-  if(bot.username?.toLowerCase()!=='rashid1987_coach40_helper_bot'){status.telegram='bot_username_mismatch';}
+  if(existing.url && existing.url!==webhookUrl){status.telegram='existing_webhook_preserved';}
   else {
    await telegram(token,'setWebhook',{url:webhookUrl,secret_token:secretFor(token),allowed_updates:['message'],max_connections:5,drop_pending_updates:false});
    const current=await telegram(token,'getWebhookInfo');
