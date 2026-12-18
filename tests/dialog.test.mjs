@@ -33,7 +33,7 @@ test('webhook continues a separate message only for the consenting client',async
   throw Error('unexpected network request');
  };
  let mid=0;
- const run=(text,id=1,extra={})=>handler.fetch(new Request('https://example.test/api/telegram',{method:'POST',headers:{'x-telegram-bot-api-secret-token':secretFor('test-token')},body:JSON.stringify({message:{message_id:++mid,chat:{type:'supergroup',id:-100},from:{id,is_bot:false},text,...extra}})}));
+ const run=(text,id=1,extra={})=>handler.fetch(new Request('https://example.test/api/telegram',{method:'POST',headers:{'x-telegram-bot-api-secret-token':secretFor('test-token')},body:JSON.stringify({message:{message_id:++mid,chat:{type:'private',id},from:{id,is_bot:false},text,...extra}})}));
  try{
   assert.equal((await run('/dialog_on')).status,200);
   assert.equal((await run('Составь меню на день')).status,200);
@@ -43,6 +43,6 @@ test('webhook continues a separate message only for the consenting client',async
   assert.equal(modelMessages[1][2].content,'Составь рецепты по плану выше');
   assert.equal((await run('Составь рецепты по плану выше',2)).status,200);assert.equal(modelMessages[2].length,2);
   await run('/dialog_off');await run('Составь рецепты по плану выше');assert.equal(modelMessages[3].length,2);
-  await run('Как приготовить?',2,{reply_to_message:{chat:{id:-100},from:{is_bot:true,username:'FitBot'},text:'Меню с гречкой'}});assert.match(modelMessages[4][1].content,/Меню с гречкой/);
+  await run('Как приготовить?',2,{reply_to_message:{chat:{id:2},from:{is_bot:true,username:'FitBot'},text:'Меню с гречкой'}});assert.match(modelMessages[4][1].content,/Меню с гречкой/);
  }finally{Object.assign(storage,savedStorage);globalThis.fetch=originalFetch;if(oldToken===undefined)delete process.env.TELEGRAM_BOT_TOKEN;else process.env.TELEGRAM_BOT_TOKEN=oldToken;if(oldAuth===undefined)delete process.env.AI_GATEWAY_API_KEY;else process.env.AI_GATEWAY_API_KEY=oldAuth;}
 });
