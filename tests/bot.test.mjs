@@ -28,32 +28,28 @@ test('semantic screening uses one AI request and suppresses irrelevant group rep
  assert.equal(calls,2);
 });
 
-test('webhook delivers relevant answers and silently discards unrelated ones',async()=>{
+test('production webhook never sends group messages to AI and offers private button',async()=>{
  const {default:handler}=await import('../api/telegram.js');
- const originalFetch=globalThis.fetch, oldToken=process.env.TELEGRAM_BOT_TOKEN,oldAuth=process.env.AI_GATEWAY_API_KEY;
- const delivered=[];let aiCalls=0;let modelReply='Ответ о гибридном тренинге.';
- process.env.TELEGRAM_BOT_TOKEN='test-token';process.env.AI_GATEWAY_API_KEY='test-auth';
+ const originalFetch=globalThis.fetch,oldToken=process.env.TELEGRAM_BOT_TOKEN;
+ const delivered=[];let aiCalls=0;
+ process.env.TELEGRAM_BOT_TOKEN='test-token';
  globalThis.fetch=async(url,opts)=>{
   if(url.endsWith('/getMe'))return Response.json({ok:true,result:{username:'FitBot'}});
   if(url.endsWith('/sendMessage')){delivered.push(JSON.parse(opts.body));return Response.json({ok:true,result:{}})}
-  if(url.includes('ai-gateway')){aiCalls++;return Response.json({choices:[{message:{content:modelReply}}]})}
-  throw Error('unexpected network request');
+  if(url.includes('ai-gateway')){aiCalls++;throw Error('must not call AI in group')}
+  throw Error('unexpected request');
  };
- const run=text=>handler.fetch(new Request('https://example.test/api/telegram',{method:'POST',headers:{'x-telegram-bot-api-secret-token':secretFor('test-token')},body:JSON.stringify({message:{message_id:1,chat:{type:'supergroup',id:-42},from:{is_bot:false},text}})}));
+ const run=text=>handler.fetch(new Request('https://example.test/api/telegram',{method:'POST',headers:{'x-telegram-bot-api-secret-token':secretFor('test-token')},body:JSON.stringify({message:{message_id:1,chat:{type:'supergroup',id:-42},from:{id:1,is_bot:false},text}})}));
  try{
   assert.equal((await run('Как правильно питаться чтобы выглядеть как элитные гибридные атлеты')).status,200);
-  assert.equal(delivered.length,1);assert.equal(delivered[0].text,modelReply);assert.equal(delivered[0].reply_parameters.message_id,1);
-  modelReply='Уточни возрастную группу, цель и уровень нагрузки: заданная калорийность не обязательно достаточна.';
-  for(const query of ['Распиши питание на 1500 ккал преимущественно белки','Питание на день 1500 ккал'])assert.equal((await run(query)).status,200);
-  assert.equal(delivered.length,3);assert.equal(delivered[2].text,modelReply);
-  modelReply='NO_FITNESS_REPLY';
-  for(const chatter of ['Какая завтра погода?','Я купил креатин вчера','Так я не понимаю как правильно'])assert.equal((await run(chatter)).status,200);assert.equal(delivered.length,3);
-  assert.equal((await run('Спасибо всем')).status,200);assert.equal(aiCalls,6);
- }finally{
-  globalThis.fetch=originalFetch;
-  if(oldToken===undefined)delete process.env.TELEGRAM_BOT_TOKEN;else process.env.TELEGRAM_BOT_TOKEN=oldToken;
-  if(oldAuth===undefined)delete process.env.AI_GATEWAY_API_KEY;else process.env.AI_GATEWAY_API_KEY=oldAuth;
- }
+  assert.equal(delivered.length,0);
+  assert.equal((await run('/consult')).status,200);
+  assert.equal(delivered.length,1);assert.equal(delivered[0].chat_id,-42);
+  assert.equal(delivered[0].reply_markup.inline_keyboard[0][0].url,'https://t.me/FitBot?start=consult');
+  assert.equal((await run('/ask Креатин?')).status,200);
+  assert.equal(delivered.length,2);assert.ok(!delivered[1].text.includes('Креатин'));
+  assert.equal(aiCalls,0);
+ }finally{globalThis.fetch=originalFetch;if(oldToken===undefined)delete process.env.TELEGRAM_BOT_TOKEN;else process.env.TELEGRAM_BOT_TOKEN=oldToken;}
 });
 
 test('ordinary request fragments without question words reach semantic screening',()=>{
