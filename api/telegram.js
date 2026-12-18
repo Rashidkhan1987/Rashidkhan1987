@@ -23,10 +23,11 @@ export default { async fetch(request) {
   } else if(!q.welcome && q.text) {
    let old=null;
    if(path)try{old=await storage.read(path)}catch{console.error('Memory read unavailable');}
-   try { result=await answer(q.text,process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN,fetch,safeProfile(old?.profile));
+   try { result=await answer(q.text,process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN,fetch,safeProfile(old?.profile),q.screen===true);
+    if(result===null){if(isGroup)console.info('Group routing: semantic ignored');return new Response('OK');}
     if(path&&old)try{await rememberTopic(path,old,q.text)}catch{console.error('Memory update unavailable');}
    }
-   catch(error) { console.error('AI request failed:',error.message); result='Извините, ИИ временно недоступен. Попробуйте позже. При медицинских вопросах обратитесь к врачу.'; }
+   catch(error) { console.error('AI request failed:',error.message); if(q.uncertain)return new Response('OK'); result='Извините, ИИ временно недоступен. Попробуйте позже. При медицинских вопросах обратитесь к врачу.'; }
   }
   await telegram(token,'sendMessage',{chat_id:message.chat.id,text:result,reply_parameters:{message_id:message.message_id,allow_sending_without_reply:true},...(message.message_thread_id?{message_thread_id:message.message_thread_id}:{})});
   if(isGroup) console.info('Group reply delivered');
