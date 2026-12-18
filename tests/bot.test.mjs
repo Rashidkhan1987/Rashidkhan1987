@@ -1,0 +1,5 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {question,verify,secretFor,answer} from '../lib/bot.mjs';
+const msg=(text,type='group')=>({text,chat:{type},from:{is_bot:false}});
+test('authentication',()=>{assert.equal(verify('sample',secretFor('sample')),true);assert.equal(verify('sample','wrong'),false);assert.equal(verify('',''),false)});
+test('routing',()=>{assert.equal(question(msg('hello'),'FitBot'),null);assert.deepEqual(question(msg('/ask@FitBot Креатин?'),'FitBot'),{text:'Креатин?'});assert.equal(question(msg('/ask@OtherBot Креатин?'),'FitBot'),null);assert.deepEqual(question(msg('Привет','private'),'FitBot'),{text:'Привет'});assert.deepEqual(question(msg('/start'),'FitBot'),{welcome:true})});
+test('AI response',async()=>{const reply=await answer('тест','fake',async(url,opts)=>{assert.ok(url.includes('ai-gateway'));assert.equal(JSON.parse(opts.body).model,'openai/gpt-4.1-mini');return Response.json({choices:[{message:{content:'Ответ'}}]})});assert.equal(reply,'Ответ')});

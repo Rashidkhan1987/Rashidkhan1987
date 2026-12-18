@@ -1,0 +1,25 @@
+import {mkdir,writeFile} from 'node:fs/promises';
+import {telegram,secretFor,webhookUrl,answer} from '../lib/bot.mjs';
+const status={service:'fitness-ai-bot',telegram:'not_checked',ai:'not_checked'};
+const token=process.env.TELEGRAM_BOT_TOKEN;
+if(process.env.VERCEL_ENV==='production' && token){
+ try {
+  const bot=await telegram(token,'getMe');
+  const existing=await telegram(token,'getWebhookInfo');
+  if(existing.url && existing.url!==webhookUrl){status.telegram='existing_webhook_preserved';}
+  else {
+   await telegram(token,'setWebhook',{url:webhookUrl,secret_token:secretFor(token),allowed_updates:['message'],max_connections:5,drop_pending_updates:false});
+   const current=await telegram(token,'getWebhookInfo');
+   status.telegram=current.url===webhookUrl?'webhook_registered':'registration_unconfirmed';
+   status.bot_username=bot.username;
+  }
+ } catch(e){status.telegram='connection_failed';console.error('Telegram setup failed:',e.message?.startsWith('telegram_')?e.message:'network');}
+ const auth=process.env.AI_GATEWAY_API_KEY||process.env.VERCEL_OIDC_TOKEN;
+ if(auth){
+  try{await answer('Ответь одним словом: готов.',auth);status.ai='verified';}
+  catch(e){status.ai=e.message?.startsWith('ai_')?e.message:'connection_failed';}
+ }else{status.ai='runtime_auth_required';}
+}
+await mkdir('public',{recursive:true});
+await writeFile('public/status.json',JSON.stringify(status,null,2));
+console.log('Fitness AI setup status:',status.telegram,status.ai);

@@ -1,0 +1,10 @@
+{
+  "framework": null,
+  "buildCommand": "node scripts/setup.mjs",
+  "outputDirectory": "public",
+  "functions": {
+    "api/telegram.js": {
+      "maxDuration": 60
+    }
+  }
+}
