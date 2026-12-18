@@ -1,5 +1,6 @@
 import {mkdir,writeFile} from 'node:fs/promises';
 import {telegram,secretFor,webhookUrl,answer} from '../lib/bot.mjs';
+import {probeMemory} from '../lib/memory.mjs';
 const status={service:'fitness-ai-bot',telegram:'not_checked',ai:'not_checked'};
 const token=process.env.TELEGRAM_BOT_TOKEN;
 if(process.env.VERCEL_ENV==='production' && token){
@@ -15,6 +16,7 @@ if(process.env.VERCEL_ENV==='production' && token){
    status.bot_username=bot.username;
   }
  } catch(e){status.telegram='connection_failed';console.error('Telegram setup failed:',e.message?.startsWith('telegram_')?e.message:'network');}
+ try{await probeMemory();status.memory='verified';}catch{status.memory='unavailable';console.error('Private storage check failed');}
  const auth=process.env.AI_GATEWAY_API_KEY||process.env.VERCEL_OIDC_TOKEN;
  if(auth){
   try{await answer('Ответь одним словом: готов.',auth);status.ai='verified';}
