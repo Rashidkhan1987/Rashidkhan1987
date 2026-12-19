@@ -63,20 +63,23 @@ nav button.active{background:#ffd5001d;color:#ffd500}
 
 .home-grid-single{grid-template-columns:1fr}.home-grid-single .home-tile{min-height:105px}
 
-/* Original Gsport photography and compact performance dashboard. */
-.home-title{font-size:clamp(26px,7.4vw,39px);letter-spacing:-1.5px;margin:0 0 17px;line-height:1.1}
-.home-title em{color:var(--lime);font-style:normal}
-.sport-directions{display:grid;gap:13px}
-.sport-card{display:grid;grid-template-columns:minmax(0,1fr) 46px;grid-template-rows:auto auto;align-items:center;position:relative;isolation:isolate;overflow:hidden;padding:0;text-align:left;border:1px solid #44413a;border-radius:20px;background:#1a1a1a;width:100%;box-shadow:0 8px 25px #0003}
-.sport-card img{display:block;grid-column:1/-1;width:100%;height:clamp(116px,36vw,205px);object-fit:cover;object-position:center 47%;background:#25221a}
-.sport-card-copy{display:grid;gap:4px;min-width:0;padding:13px 0 14px 16px}
-.sport-card-title{font-size:clamp(20px,5.6vw,29px);font-weight:850;line-height:1.1;letter-spacing:-.8px;color:#fff}
-.sport-card-copy small{font-size:12px;font-weight:600;color:#b7b7b3;line-height:1.25}
-.sport-arrow{width:35px;height:35px;display:grid;place-items:center;border-radius:50%;border:1px solid #ffd50066;color:var(--lime);font-size:20px}
-.sport-hybrid{background:var(--lime);border-color:var(--lime);color:#151515}
-.sport-hybrid .sport-card-title{font-size:31px;letter-spacing:-1px;font-weight:950;color:#111}
-.sport-hybrid .sport-card-copy small{color:#362d00}
-.sport-hybrid .sport-arrow{color:#111;border-color:#1116}
+/* Gsport approved home concept: full-width 16:9 editorial image, solid text panel. */
+.mark{width:48px;height:48px;border-radius:12px;font-size:29px;font-style:normal;font-weight:900;letter-spacing:-2px}
+.brand strong{font-size:23px;letter-spacing:.4px;line-height:1.08}
+.brand strong span{color:inherit}
+.brand small{font-size:11px;letter-spacing:2.7px;line-height:1.25;font-weight:500}
+.shell:has(#home:not([hidden])) header{margin-bottom:16px}
+.shell:has(#home:not([hidden])) header #refresh{display:none}
+body:has(#home:not([hidden])){background:#101010}
+.sport-directions{display:grid;gap:12px}
+.sport-card{display:block;position:relative;overflow:hidden;padding:0;text-align:left;border:0;border-radius:16px;background:#212121;width:100%;min-width:0;color:#fff}
+.sport-card img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;object-position:center;background:#25221a;border-radius:16px}
+.sport-card-copy{display:grid;gap:8px;min-width:0;padding:15px 13px 14px}
+.sport-card-title{display:block;font-size:clamp(21px,6vw,30px);font-weight:800;line-height:1.14;letter-spacing:-.35px;color:var(--lime);overflow-wrap:anywhere}
+.sport-card-copy small{display:block;font-size:clamp(13px,3.55vw,16px);font-weight:450;color:#d6d6d6;line-height:1.35}
+.sport-hybrid{background:var(--lime);color:#121212}
+.sport-hybrid .sport-card-title{font-size:clamp(27px,7.2vw,36px);letter-spacing:-1px;font-weight:900;color:#111}
+.sport-hybrid .sport-card-copy small{color:#161616;font-weight:650}
 .sport-card:active{transform:scale(.985)}
 .home-progress .section-title{margin:18px 0 0}
 .home-progress .section-title .text-button{padding:0}
@@ -86,4 +89,4 @@ nav button.active{background:#ffd5001d;color:#ffd500}
 .home-stats strong{color:var(--lime);font-size:32px;margin-top:6px;line-height:1.1}
 .home-grid-single .home-library{min-height:72px;display:grid;grid-template-columns:32px minmax(0,1fr) 24px;align-items:center;gap:9px;padding:12px 14px}
 .home-library strong,.home-library small{display:block}.home-library small{margin-top:4px}.home-library .tile-arrow{position:static}
-@media(max-width:350px){.sport-card-copy{padding-left:12px}.sport-card-title{font-size:19px}.sport-card-copy small{font-size:11px}.home-title{font-size:25px}}
+@media(max-width:350px){.sport-card-copy{padding:13px 12px}.sport-card-title{font-size:20px}.sport-card-copy small{font-size:12px}.sport-hybrid .sport-card-title{font-size:27px}}

@@ -45,3 +45,10 @@ test('new home uses local photo cards and real month totals, with unavailable to
  run('data.progress=null;render()');assert.equal(ids.get('home-sessions').textContent,'—');
  run('data.progress={month:dayKey(Date.now()).slice(0,7),sessions:0,sets:0};render()');assert.equal(ids.get('home-sessions').textContent,0);
 });
+test('approved home concept preserves the clean brand-first layout and original card copy',()=>{
+ const home=section('home');
+ assert.ok(!home.includes('class="home-title"'));assert.ok(!home.includes('sport-arrow'));
+ assert.match(home,/Твой план\. Твой результат\./);assert.match(home,/Подготовка · Тренировки · Рекорды/);
+ assert.match(html,/class="mark" aria-hidden="true">G\.<\/div>/);
+ assert.match(home,/width="1000" height="563"/);
+});
