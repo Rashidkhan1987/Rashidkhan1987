@@ -52,3 +52,10 @@ test('approved home concept preserves the clean brand-first layout and original 
  assert.match(html,/class="mark" aria-hidden="true">G\.<\/div>/);
  assert.match(home,/width="1000" height="563"/);
 });
+test('HYROX no longer offers a live simulation but race date is retained in My plan',()=>{
+ const live=readFileSync(new URL('../public/app/hyrox-live.js',import.meta.url),'utf8');
+ assert.doesNotMatch(live,/Начать симуляцию|Таймер симуляции|Завершить этап/);
+ assert.match(live,/hyrox_race_date/);
+ assert.match(section('hyrox'),/id="hy-training" hidden><div id="hy-plan"><\/div><div id="hy-live"><\/div>/);
+ assert.doesNotMatch(section('hyrox'),/Таймер симуляции/);
+});
