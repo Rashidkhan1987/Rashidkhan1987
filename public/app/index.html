@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#101211">
+<meta name="theme-color" content="#0d0d0d">
 <title>Gsport Fitness</title>
 <link rel="stylesheet" href="/app/style.css">
 <link rel="stylesheet" href="/app/premium.css">
@@ -12,6 +12,7 @@
 <script defer src="/app/app.js"></script>
 <script defer src="/app/coach.js"></script>
 <script defer src="/app/hyrox.js"></script>
+<script defer src="/app/garmin.js"></script>
 </head>
 <body>
 <main class="shell">
@@ -22,7 +23,7 @@
   <div class="section-title"><h2>Мой абонемент</h2><button class="text-button" data-tab="pass">Подробнее →</button></div>
   <div class="stats"><article><span>Осталось занятий</span><strong id="home-units">—</strong></article><article><span>Посещено</span><strong id="home-visits">—</strong></article></div>
   <button class="hy-feature" data-tab="hyrox"><div><small>Подготовка к соревнованиям</small><strong>HYROX</strong><span>Тесты, рекорды, прогресс</span></div><b aria-hidden="true">↗</b></button>
-  <div class="links"><button data-tab="profile">Моя программа <b>→</b></button><button id="coach-main">Связаться с тренером <b>→</b></button></div>
+  <div class="links"><button data-tab="garmin">⌚ Тренировки Garmin <b>→</b></button><button data-tab="profile">Моя программа <b>→</b></button><button id="coach-main">Связаться с тренером <b>→</b></button></div>
  </section>
  <section id="schedule" class="screen" hidden>
   <h1>Расписание</h1><p class="muted">Время тренировок указано по Сахалину.</p>
@@ -67,7 +68,26 @@
  </section>
  <section id="profile" class="screen" hidden>
   <h1>Мой профиль</h1><div class="panel"><div class="section-title"><h2>Мой код</h2><strong id="profile-code">—</strong></div><div class="reminders"><div><strong>Напоминания</strong><p>За сутки и примерно за 2 часа</p></div><button id="reminder" class="switch" role="switch" aria-checked="false" aria-label="Напоминания"></button></div></div>
-  <div class="panel"><h2>Моя программа</h2><p id="program" class="program">—</p></div><button id="close-app" class="secondary">Вернуться в бот</button>
+  <div class="panel"><h2>Моя программа</h2><p id="program" class="program">—</p></div><button data-tab="garmin" class="secondary">⌚ Тренировки Garmin →</button><button id="close-app" class="secondary">Вернуться в бот</button>
+ </section>
+ <section id="garmin" class="screen" hidden>
+  <div class="garmin-heading"><button data-tab="profile" class="icon" aria-label="Назад">‹</button><div><h1>Garmin</h1><p class="muted">Дневник тренировок</p></div></div>
+  <div id="garmin-message" class="status" role="status"></div>
+  <div id="garmin-home">
+   <div class="garmin-hero"><span>ИМПОРТ ТРЕНИРОВОК</span><h2>Твои данные.<br>Твой прогресс.</h2><p>Загрузи FIT-файл из Garmin Connect и сохрани показатели в личном журнале.</p><button id="garmin-upload" class="primary">＋ Импорт FIT</button></div>
+   <div class="panel" id="garmin-join" hidden><h2>Подключи клуб</h2><p>Импорт доступен участникам клуба.</p><button data-tab="schedule" class="secondary">Подключить запись</button></div>
+   <form id="garmin-form" class="panel hy-form" hidden><h2>Импорт FIT-файла</h2><p>В веб-версии Garmin Connect открой тренировку → экспорт оригинала. Если получен ZIP, распакуй архив и выбери .fit (до 2 МБ).</p>
+    <label>Файл<input type="file" id="garmin-file" accept=".fit,application/octet-stream" required></label>
+    <label class="check"><input type="checkbox" id="garmin-gps"> Сохранить GPS-маршрут (необязательно)</label>
+    <label class="check"><input type="checkbox" id="garmin-consent" required> Согласен сохранять личные показатели до 90 дней после последнего изменения. Данные доступны только мне, без передачи тренеру или ИИ.</label>
+    <p class="muted">Исходный файл, серийный номер часов и личный профиль Garmin не сохраняются.</p>
+    <button type="submit" class="primary">Импортировать</button><button type="button" id="garmin-cancel" class="secondary">Отмена</button>
+   </form>
+   <div class="section-title"><h2>Мои тренировки</h2><span id="garmin-count" class="muted"></span></div><div id="garmin-list" class="hy-history"></div>
+   <button id="garmin-delete-all" class="secondary" hidden>Удалить все данные Garmin</button>
+   <div class="panel"><h2>Автоматическая синхронизация</h2><p>Пока доступен ручной импорт. Для подключения аккаунта требуется регистрация Gsport Fitness в программе Garmin.</p></div>
+  </div>
+  <div id="garmin-detail" hidden><button id="garmin-back" class="secondary">← Список тренировок</button><div id="garmin-details"></div><button id="garmin-delete" class="secondary">Удалить тренировку</button></div>
  </section>
  <section id="coach" class="screen" hidden>
   <h1>Кабинет тренера</h1><p class="muted">Закрытый раздел владельца · время по Сахалину</p>
