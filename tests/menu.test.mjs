@@ -28,10 +28,10 @@ test('private onboarding without commands or keyboard: independent consent, no A
   assert.equal(r.status,200);
  };
  const pp=profilePath(token,1,1),dp=dialogPath(token,1,1),sp=sharePath(token,1);
- const noKeyboard=()=>assert.deepEqual(sent.at(-1).reply_markup,{remove_keyboard:true});
+ const noKeyboard=()=>assert.ok(sent.at(-1).reply_markup.remove_keyboard||sent.at(-1).reply_markup.inline_keyboard[0][0].callback_data==='context:settings');
  try{
   await run('/start consult');
-  assert.equal(rows.size,0);assert.equal(calls,0);assert.match(sent.at(-1).text,/Просто напиши свой вопрос/);noKeyboard();assert.doesNotMatch(sent.at(-1).text,/\/(?:ask|start|memory|dialog|share)|администратор|память/i);
+  assert.equal(rows.size,0);assert.equal(calls,0);assert.match(sent.at(-1).text,/Просто напиши свой вопрос/);noKeyboard();assert.doesNotMatch(sent.at(-1).text,/\/(?:ask|start|memory|dialog|share)|администратор/i);
   await run('Как связаться с тренером?');assert.match(sent.at(-1).text,/https:\/\/t\.me\/Rashidos/);assert.equal(rows.size,0);assert.equal(calls,0);noKeyboard();
   await run('Для чего нужен креатин?');assert.equal(calls,1);assert.equal(rows.size,0);assert.equal(sent.at(-1).chat_id,1);noKeyboard();
   await run(labels.memoryOn,1,'group');assert.equal(rows.size,0);

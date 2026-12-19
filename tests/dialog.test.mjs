@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {dialogPath,dialogCommand,handleDialog,priorReply,rememberReply,quotedReply} from '../lib/dialog.mjs';
-function mockDb(){const rows=new Map();let n=0;return {async read(k){return rows.get(k)||null},async write(k,profile,etag,ttl){assert.equal(ttl,1);assert.equal(rows.get(k)?.etag,etag);rows.set(k,{profile:structuredClone(profile),etag:String(++n)});},async remove(k,etag){assert.equal(rows.get(k)?.etag,etag);rows.delete(k)}}}
+import {dialogPath,dialogCommand,handleDialog,priorReply,rememberReply,quotedReply,enableContext,priorContext,rememberExchange} from '../lib/dialog.mjs';
+function mockDb(){const rows=new Map();let n=0;return {async read(k){return rows.get(k)||null},async write(k,profile,etag,ttl){assert.ok(ttl===1||ttl===7);assert.equal(rows.get(k)?.etag,etag);rows.set(k,{profile:structuredClone(profile),etag:String(++n)});},async remove(k,etag){assert.equal(rows.get(k)?.etag,etag);rows.delete(k)}}}
 test('short dialog memory is explicitly enabled and isolated',async()=>{
  const db=mockDb(),path=dialogPath('test',-100,1);assert.notEqual(path,dialogPath('test',-100,2));assert.notEqual(path,dialogPath('test',-101,1));
  assert.equal(dialogPath('test',-100,undefined),null);assert.equal(dialogCommand('/dialog_on@Other','FitBot'),null);
@@ -10,6 +10,18 @@ test('short dialog memory is explicitly enabled and isolated',async()=>{
  const saved=await db.read(path);assert.equal(priorReply(saved.profile,4),'Меню на день: овсянка');assert.equal(priorReply(saved.profile,5),null);
  assert.equal(priorReply(saved.profile,4,Date.now()+3*3600000),null);
  assert.equal(await db.read(dialogPath('test',-100,2)),null);
+ await handleDialog('dialog_off',path,db);assert.equal(await db.read(path),null);
+});
+test('full dialogue consent stores user answers with bounded history and expiry',async()=>{
+ const db=mockDb(),path=dialogPath('test',1,1);
+ await handleDialog('dialog_on',path,db);
+ await rememberExchange(path,await db.read(path),'три раза в неделю','Понял',0,db);
+ assert.deepEqual(priorContext((await db.read(path)).profile),[]);
+ await enableContext(path,db);
+ for(let i=0;i<10;i++)await rememberExchange(path,await db.read(path),'вопрос '+i,'ответ '+i,0,db);
+ const r=(await db.read(path)).profile;
+ assert.equal(priorContext(r).length,8);assert.equal(priorContext(r)[0].question,'вопрос 2');
+ assert.deepEqual(priorContext(r,1),[]);assert.deepEqual(priorContext(r,0,Date.now()+7*86400000+1),[]);
  await handleDialog('dialog_off',path,db);assert.equal(await db.read(path),null);
 });
 test('Telegram reply context only from this chat and this user or bot',()=>{
@@ -44,5 +56,13 @@ test('webhook continues a separate message only for the consenting client',async
   assert.equal((await run('Составь рецепты по плану выше',2)).status,200);assert.equal(modelMessages[2].length,2);
   await run('/dialog_off');await run('Составь рецепты по плану выше');assert.equal(modelMessages[3].length,2);
   await run('Как приготовить?',2,{reply_to_message:{chat:{id:2},from:{is_bot:true,username:'FitBot'},text:'Меню с гречкой'}});assert.match(modelMessages[4][1].content,/Меню с гречкой/);
+  await enableContext(dialogPath('test-token',1,1),db);
+  next='Как часто хочешь тренироваться?';await run('Посоветуй питание');
+  next='Совет по питанию.';await run('Хочу тренироваться три раза в неделю');
+  next='Тренировочный план.';await run('Дай тренировочный план');
+  assert.ok(modelMessages.at(-1).some(m=>m.role==='user'&&m.content==='Хочу тренироваться три раза в неделю'));
+  assert.ok(modelMessages.at(-1).some(m=>m.role==='assistant'&&m.content==='Совет по питанию.'));
+  await run('Дай тренировочный план',2);assert.equal(modelMessages.at(-1).length,2);
+
  }finally{Object.assign(storage,savedStorage);globalThis.fetch=originalFetch;if(oldToken===undefined)delete process.env.TELEGRAM_BOT_TOKEN;else process.env.TELEGRAM_BOT_TOKEN=oldToken;if(oldAuth===undefined)delete process.env.AI_GATEWAY_API_KEY;else process.env.AI_GATEWAY_API_KEY=oldAuth;}
 });
