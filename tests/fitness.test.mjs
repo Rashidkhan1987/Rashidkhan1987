@@ -64,3 +64,70 @@ test('photo flow requires consent, draft confirmation, avoids raw photo retentio
  await f.run(f.callback('food_save'));assert.equal(f.rows.get(p).profile.meals[0].description,'рис');
  }finally{if(old===undefined)delete process.env.AI_GATEWAY_API_KEY;else process.env.AI_GATEWAY_API_KEY=old}
 });
+
+test('diary state does not intercept a request for a training plan or nutrition advice',async()=>{
+ const f=fake(),p=fitnessPath(f.token,1);
+ await f.run(f.callback('consent'));await f.run(f.callback('workout_add'));
+ assert.equal(await f.run(f.message('Составь план тренировки на день акцент грудь')),false);
+ assert.equal(f.rows.get(p).profile.state,null);assert.equal(f.rows.get(p).profile.workouts.length,0);
+ await f.run(f.callback('food_add'));
+ assert.equal(await f.run(f.message('Напиши план питания')),false);
+ assert.equal(f.rows.get(p).profile.meals.length,0);
+});
+test('voice diary requires consent, verifies confirmation, ignores stale button and never stores audio',async()=>{
+ const f=fake(),p=fitnessPath(f.token,1),voice={file_id:'private_audio_id',duration:10,file_size:20};
+ let calls=0;const original=process.env.AI_GATEWAY_API_KEY;process.env.AI_GATEWAY_API_KEY='fake';
+ const fetcher=async(url,opts)=>{
+  if(url.endsWith('/getFile'))return Response.json({ok:true,result:{file_path:'voice/file_42.oga',file_size:20}});
+  if(url.includes('/file/bot'))return new Response(Buffer.from('OggS0000000000000000'));
+  if(url.endsWith('/transcription-model')){calls++;const b=JSON.parse(opts.body);assert.equal(b.mediaType,'audio/ogg');assert.ok(!opts.body.includes('private_audio_id'));assert.ok(!opts.body.includes(f.token));return Response.json({text:'Курица, рис и овощи',segments:[],language:'ru',durationInSeconds:10})}
+  throw Error('unexpected '+url);
+ };
+ try{
+  await f.run(f.message('',1,{voice}),fetcher);assert.equal(calls,0);
+  await f.run(f.callback('consent'));await f.run(f.callback('food_voice'));
+  await f.run(f.message('',1,{voice}),fetcher);
+  assert.equal(calls,1);assert.equal(f.rows.get(p).profile.meals.length,0);
+  const state=f.rows.get(p).profile.state;assert.equal(state.description,'Курица, рис и овощи');assert.equal(state.mode,'voice_confirm');assert.ok(!JSON.stringify(f.rows.get(p)).includes('private_audio_id'));
+  await f.run(f.callback('voice_save:old'));assert.equal(f.rows.get(p).profile.meals.length,0);
+  await f.run(f.callback('voice_save:'+state.nonce));assert.equal(f.rows.get(p).profile.meals[0].description,'Курица, рис и овощи');
+  await f.run(f.callback('voice_save:'+state.nonce));assert.equal(f.rows.get(p).profile.meals.length,1);
+  await f.run(f.callback('food_voice'));await f.run(f.message('',1,{voice:{...voice,duration:31}}),fetcher);assert.equal(calls,1)
+ }finally{if(original===undefined)delete process.env.AI_GATEWAY_API_KEY;else process.env.AI_GATEWAY_API_KEY=original}
+});
+test('voice exercise extraction validates multiple records and saves only on confirmation',async()=>{
+ const f=fake(),p=fitnessPath(f.token,1),voice={file_id:'voice',duration:12,file_size:20};
+ const original=process.env.AI_GATEWAY_API_KEY;process.env.AI_GATEWAY_API_KEY='fake';
+ const fetcher=async(url,opts)=>{
+  if(url.endsWith('/getFile'))return Response.json({ok:true,result:{file_path:'voice/file_42.oga',file_size:20}});
+  if(url.includes('/file/bot'))return new Response(Buffer.from('OggS0000000000000000'));
+  if(url.endsWith('/transcription-model'))return Response.json({text:'Жим лёжа четыре подхода по десять, восемьдесят килограммов; отжимания три по двадцать',segments:[],language:'ru'});
+  if(url.includes('/chat/completions'))return Response.json({choices:[{message:{content:JSON.stringify({entries:[{exercise:'Жим лёжа',sets:4,reps:10,kg:80},{exercise:'Отжимания',sets:3,reps:20,kg:null}]})}}]});
+  throw Error('unexpected');
+ };
+ try{await f.run(f.callback('consent'));await f.run(f.callback('workout_voice'));await f.run(f.message('',1,{voice}),fetcher);
+ const state=f.rows.get(p).profile.state;assert.equal(state.entries.length,2);assert.equal(f.rows.get(p).profile.workouts.length,0);
+ await f.run(f.callback('voice_save:'+state.nonce));assert.equal(f.rows.get(p).profile.workouts.length,2);assert.equal(f.rows.get(p).profile.workouts[0].kg,80)
+ }finally{if(original===undefined)delete process.env.AI_GATEWAY_API_KEY;else process.env.AI_GATEWAY_API_KEY=original}
+});
+
+test('real webhook route sends chest-plan request to AI even when workout diary open',async()=>{
+ const {default:handler}=await import('../api/telegram.js');
+ const {storage}=await import('../lib/memory.mjs');
+ const {secretFor}=await import('../lib/bot.mjs');
+ const f=fake(),oldStorage={...storage},oldFetch=globalThis.fetch,oldEnv={...process.env};
+ const sent=[];let aiCalls=0;
+ try{
+  Object.assign(storage,f.db);process.env.TELEGRAM_BOT_TOKEN=f.token;process.env.AI_GATEWAY_API_KEY='fake';process.env.FITNESS_V2_PILOT='1';process.env.ADMIN_TELEGRAM_CHAT_ID='1';
+  globalThis.fetch=async(url,opts)=>{
+   if(url.endsWith('/getMe'))return Response.json({ok:true,result:{username:'FitBot'}});
+   if(url.endsWith('/sendMessage')){sent.push(JSON.parse(opts.body));return Response.json({ok:true,result:{}})}
+   if(url.includes('/chat/completions')){aiCalls++;assert.ok(opts.body.includes('Составь план тренировки на день акцент грудь'));return Response.json({choices:[{message:{content:'План тренировки груди: разминка, жим, отжимания.'}}]})}
+   throw Error('unexpected');
+  };
+  await f.run(f.callback('consent'));await f.run(f.callback('workout_add'));
+  const update=f.message('Составь план тренировки на день акцент грудь');
+  const response=await handler.fetch(new Request('https://test.example/api/telegram',{method:'POST',headers:{'x-telegram-bot-api-secret-token':secretFor(f.token)},body:JSON.stringify(update)}));
+  assert.equal(response.status,200);assert.equal(aiCalls,1);assert.match(sent.at(-1).text,/План тренировки груди/);assert.equal(f.rows.get(fitnessPath(f.token,1)).profile.workouts.length,0);
+ }finally{Object.assign(storage,oldStorage);globalThis.fetch=oldFetch;for(const k of ['TELEGRAM_BOT_TOKEN','AI_GATEWAY_API_KEY','FITNESS_V2_PILOT','ADMIN_TELEGRAM_CHAT_ID']){if(oldEnv[k]===undefined)delete process.env[k];else process.env[k]=oldEnv[k]}}
+});
