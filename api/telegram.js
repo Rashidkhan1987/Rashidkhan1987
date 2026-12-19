@@ -1,3 +1,4 @@
+import {fitnessEnabledFor,fitnessUpdate,fitnessMenu,getFitnessContext,reserveAI} from '../lib/fitness.mjs';
 import { verify, telegram, question, welcome, answer } from '../lib/bot.mjs';
 import {profilePath,memoryCommand,handleMemory,storage,safeProfile,rememberTopic} from '../lib/memory.mjs';
 import {dialogPath,dialogCommand,handleDialog,priorReply,rememberReply,quotedReply} from '../lib/dialog.mjs';
@@ -11,6 +12,14 @@ export default { async fetch(request) {
  try {
   const update=await request.json();
   const message=update.message;
+  const v2=fitnessEnabledFor(update.callback_query?.from?.id||message?.from?.id);
+  if(v2&&(update.callback_query||message?.chat?.type==='private')){
+   try{if(await fitnessUpdate(update,token))return new Response('OK');}
+   catch{console.error('Fitness feature unavailable');const u=update.callback_query?.from||message?.from;
+    const chat=update.callback_query?.message?.chat||message?.chat;
+    if(chat?.type==='private'&&chat.id===u?.id)try{await telegram(token,'sendMessage',{chat_id:chat.id,text:'Раздел временно недоступен. Попробуй позже или напиши «Меню».',reply_markup:fitnessMenu});}catch{}
+    return new Response('OK');}
+  }
   if(!message || !message.chat?.id || !message.message_id) return new Response('OK');
   const isGroup=['group','supergroup'].includes(message.chat.type);
   if(isGroup) console.info('Group message received:',message.from?.is_bot?'bot_sender':'human_sender',typeof message.text==='string'?'text':'nontext');
@@ -81,14 +90,21 @@ export default { async fetch(request) {
    if(dp)try{dialogOld=await storage.read(dp)}catch{console.error('Dialog read unavailable');}
    const reference=quotedReply(message,bot.username)||priorReply(dialogOld?.profile,thread);
    if(path)try{old=await storage.read(path)}catch{console.error('Memory read unavailable');}
-   try { result=await answer(q.text,process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN,fetch,safeProfile(old?.profile),q.screen===true,reference);
+   try {
+    let context=safeProfile(old?.profile);
+    if(v2){
+     if(!await reserveAI(token,message.from.id,'text')){await telegram(token,'sendMessage',{chat_id:message.chat.id,text:'Лимит ИИ-консультаций исчерпан или сервис временно недоступен. Дневники и связь с тренером доступны.',reply_markup:fitnessMenu});return new Response('OK');}
+     const profileV2=await getFitnessContext(token,message.from.id);
+     if(profileV2)context={...context,fitnessProfile:profileV2};
+    }
+    result=await answer(q.text,process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN,fetch,context,q.screen===true,reference);
     if(result===null){if(isGroup)console.info('Group routing: semantic ignored');return new Response('OK');}
     saveDialog=true;
     if(path&&old)try{await rememberTopic(path,old,q.text)}catch{console.error('Memory update unavailable');}
    }
    catch(error) { console.error('AI request failed:',error.message); if(q.uncertain)return new Response('OK'); result='Извините, ИИ временно недоступен. Попробуйте позже. При медицинских вопросах обратитесь к врачу.'; }
   }
-  await telegram(token,'sendMessage',{chat_id:message.chat.id,text:result,reply_markup:removeMenu,reply_parameters:{message_id:message.message_id,allow_sending_without_reply:true},...(message.message_thread_id?{message_thread_id:message.message_thread_id}:{})});
+  await telegram(token,'sendMessage',{chat_id:message.chat.id,text:result,reply_markup:v2?fitnessMenu:removeMenu,reply_parameters:{message_id:message.message_id,allow_sending_without_reply:true},...(message.message_thread_id?{message_thread_id:message.message_thread_id}:{})});
   if(isGroup) console.info('Group reply delivered');
   if(saveDialog&&dialogOld)try{await rememberReply(dp,dialogOld,result,thread)}catch{console.error('Dialog update unavailable');}
   if(saveDialog&&admin)try{await copyConsultation(token,admin,message.from.id,q.text,result)}catch{console.error('Admin copy unavailable');}
