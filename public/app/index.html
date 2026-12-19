@@ -22,14 +22,28 @@
  <header><div class="brand"><div class="mark" aria-hidden="true">G<span></span></div><div><strong>GSPORT<span>.</span></strong><small>FITNESS CLUB</small></div></div><button id="refresh" class="icon" aria-label="Обновить">↻</button></header>
  <p id="status" role="status" class="status">Загружаем твой кабинет…</p>
  <section id="home" class="screen" hidden>
-  <div class="hero home-hero"><h1>Время<br><em>тренироваться.</em></h1><button class="primary" data-tab="journal">К тренировке <span aria-hidden="true">↗</span></button></div>
-  <button class="hy-feature" data-tab="hyrox"><div><small>Тренировка дня</small><strong>HYROX</strong><span>Тесты, рекорды, прогресс</span></div><b aria-hidden="true">↗</b></button>
+  <h1 class="home-title">Время <em>тренироваться.</em></h1>
+  <div class="sport-directions">
+   <button class="sport-card sport-strength" data-tab="journal">
+    <img src="/app/images/strength.webp" width="1000" height="500" alt="">
+    <span class="sport-card-copy"><span class="sport-card-title">Силовые тренировки</span><small>План тренера · Дневник</small></span><span class="sport-arrow" aria-hidden="true">↗</span>
+   </button>
+   <button class="sport-card sport-hybrid" data-tab="hyrox">
+    <img src="/app/images/hybrid.webp" width="1000" height="500" alt="">
+    <span class="sport-card-copy"><span class="sport-card-title">HYROX</span><small>Тренировка дня · Мой план</small></span><span class="sport-arrow" aria-hidden="true">↗</span>
+   </button>
+  </div>
+  <div class="home-progress">
+   <div class="section-title"><h2>Мой прогресс</h2><button class="text-button" data-tab="journal">Дневник →</button></div>
+   <p class="home-period" id="home-period">Силовые · текущий месяц</p>
+   <div class="stats home-stats"><article><span>Тренировок</span><strong id="home-sessions">—</strong></article><article><span>Подходов</span><strong id="home-sets">—</strong></article></div>
+  </div>
   <div class="home-grid home-grid-single">
-   <button class="home-tile" id="exercise-home"><span class="tile-symbol" aria-hidden="true">▤</span><strong>Упражнения</strong><small>Техника и видео</small><span class="tile-arrow" aria-hidden="true">↗</span></button>
+   <button class="home-tile home-library" id="exercise-home"><span class="tile-symbol" aria-hidden="true">▤</span><span><strong>Упражнения</strong><small>Техника и видео</small></span><span class="tile-arrow" aria-hidden="true">↗</span></button>
   </div>
  </section>
  <section id="training" class="screen" hidden>
-  <h1>Тренировки</h1>
+  <h1>Силовые тренировки</h1>
   <div class="hero training-hero"><h2>Дневник тренировок</h2><p>Твой план, выполненные подходы и результаты.</p><button data-tab="journal" class="primary">Открыть дневник <span aria-hidden="true">↗</span></button></div>
   <div class="home-grid">
    <button class="home-tile" id="exercise-training"><span class="tile-symbol" aria-hidden="true">▤</span><strong>Упражнения</strong><small>Техника и видео</small><span class="tile-arrow" aria-hidden="true">↗</span></button>
@@ -125,6 +139,6 @@
  </section>
  <section id="outside" class="screen" hidden><h1>Открой в Telegram</h1><p>Личный кабинет доступен только через кнопку Gsport Fitness в нашем боте.</p></section>
 </main>
-<nav id="nav" hidden><button data-tab="home" class="active"><span>⌂</span>Главная</button><button data-tab="training"><span aria-hidden="true">▤</span>Тренировки</button><button data-tab="hyrox"><span class="nav-hy">H</span>HYROX</button><button data-tab="profile"><span>◎</span>Профиль</button><button id="coach-nav" data-tab="coach" hidden><span>⚙</span>Тренер</button></nav>
+<nav id="nav" hidden><button data-tab="home" class="active"><span>⌂</span>Главная</button><button data-tab="training"><span aria-hidden="true">▤</span>Силовые</button><button data-tab="hyrox"><span class="nav-hy">H</span>HYROX</button><button data-tab="profile"><span>◎</span>Профиль</button><button id="coach-nav" data-tab="coach" hidden><span>⚙</span>Тренер</button></nav>
 </body>
 </html>

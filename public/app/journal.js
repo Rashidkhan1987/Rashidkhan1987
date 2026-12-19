@@ -88,7 +88,7 @@ async function journalRequest(action,extra={}){
  try{
   const res=await fetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'}),out=await res.json();
   if(!res.ok){if(res.status===401){journalData=null;journalDraft=null;journalRoot().replaceChildren()}throw Error(out.error||'Ошибка соединения')}
-  journalData=out.journal;jstatus(out.message||'');return true;
+  journalData=out.journal;if(data&&journalData?.progress){data.progress=journalData.progress;renderHomeProgress(data.progress)}jstatus(out.message||'');return true;
  }catch(e){jstatus(e.message||'Не удалось подключиться.');return false}finally{journalBusy=false;inputs.forEach(x=>x.disabled=false)}
 }
 async function loadJournal(){if(await journalRequest('journal_dashboard')){if(!journalDraft)renderJournal()}}

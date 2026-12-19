@@ -30,9 +30,15 @@ function confirmAction(action,slot){
  const text=(action==='cancel'?'Отменить тренировку':'Записаться на тренировку')+' '+date(slot.at,{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+'?';
  try{if(tg?.showConfirm){tg.showConfirm(text,ok=>{if(ok)request(action,{slot:slot.id})});return}}catch{}if(confirm(text))request(action,{slot:slot.id});
 }
+function renderHomeProgress(progress){
+ const valid=progress&&progress.month===dayKey(Date.now()).slice(0,7);
+ $('home-sessions').textContent=valid?progress.sessions:'—';$('home-sets').textContent=valid?progress.sets:'—';
+ $('home-period').textContent=valid?'Силовые · '+date(Date.now(),{month:'long'}):'Силовые · текущий месяц';
+}
 function render(){
  if(!data)return;
  $('nav').hidden=false;$('outside').hidden=true;$('coach-nav').hidden=!data.isOwner;$('nav').classList.toggle('owner',!!data.isOwner);if(!data.isOwner&&typeof clearCoach==='function')clearCoach();if(!data.member&&typeof clearHyrox==='function')clearHyrox();
+ renderHomeProgress(data.progress);
  const a=data.account,mine=data.slots.filter(s=>s.mine),first=mine[0];
  $('next-caption').textContent=first?'Ближайшая тренировка':'Твои тренировки';
  $('next-value').textContent=first?date(first.at,{weekday:'short',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}):'Нет записей · выбрать время';

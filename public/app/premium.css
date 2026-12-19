@@ -62,3 +62,28 @@ nav button.active{background:#ffd5001d;color:#ffd500}
 .program-days{display:grid;gap:12px}.program-day-editor{border:1px solid var(--line);padding:12px;border-radius:13px;background:#161616;margin:9px 0;min-width:0}.program-day-editor summary{cursor:pointer;font-weight:750;min-height:35px;color:var(--lime);overflow-wrap:anywhere}.program-day-editor[open] summary{margin-bottom:12px}.program-day-editor .journal-exercises{margin:12px 0}.program-day-editor>p{overflow-wrap:anywhere}.program-day-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(82px,1fr));gap:7px;margin:12px 0}.program-day-button{border:1px solid var(--line);border-radius:10px;padding:10px 5px;background:#262626;min-height:44px;font-size:13px;font-weight:700}.program-day-button.active{color:#121212;background:var(--lime);border-color:var(--lime)}.program-day-detail{border-top:1px solid var(--line);padding-top:9px;margin-top:10px}.program-day-detail h3{overflow-wrap:anywhere}.program-day-detail p{overflow-wrap:anywhere}.program-day-detail .primary{margin-top:12px}
 
 .home-grid-single{grid-template-columns:1fr}.home-grid-single .home-tile{min-height:105px}
+
+/* Original Gsport photography and compact performance dashboard. */
+.home-title{font-size:clamp(26px,7.4vw,39px);letter-spacing:-1.5px;margin:0 0 17px;line-height:1.1}
+.home-title em{color:var(--lime);font-style:normal}
+.sport-directions{display:grid;gap:13px}
+.sport-card{display:grid;grid-template-columns:minmax(0,1fr) 46px;grid-template-rows:auto auto;align-items:center;position:relative;isolation:isolate;overflow:hidden;padding:0;text-align:left;border:1px solid #44413a;border-radius:20px;background:#1a1a1a;width:100%;box-shadow:0 8px 25px #0003}
+.sport-card img{display:block;grid-column:1/-1;width:100%;height:clamp(116px,36vw,205px);object-fit:cover;object-position:center 47%;background:#25221a}
+.sport-card-copy{display:grid;gap:4px;min-width:0;padding:13px 0 14px 16px}
+.sport-card-title{font-size:clamp(20px,5.6vw,29px);font-weight:850;line-height:1.1;letter-spacing:-.8px;color:#fff}
+.sport-card-copy small{font-size:12px;font-weight:600;color:#b7b7b3;line-height:1.25}
+.sport-arrow{width:35px;height:35px;display:grid;place-items:center;border-radius:50%;border:1px solid #ffd50066;color:var(--lime);font-size:20px}
+.sport-hybrid{background:var(--lime);border-color:var(--lime);color:#151515}
+.sport-hybrid .sport-card-title{font-size:31px;letter-spacing:-1px;font-weight:950;color:#111}
+.sport-hybrid .sport-card-copy small{color:#362d00}
+.sport-hybrid .sport-arrow{color:#111;border-color:#1116}
+.sport-card:active{transform:scale(.985)}
+.home-progress .section-title{margin:18px 0 0}
+.home-progress .section-title .text-button{padding:0}
+.home-period{font-size:12px;color:var(--muted);margin:0 0 10px}
+.home-stats{margin:0;gap:10px}
+.home-stats article{padding:13px 15px}
+.home-stats strong{color:var(--lime);font-size:32px;margin-top:6px;line-height:1.1}
+.home-grid-single .home-library{min-height:72px;display:grid;grid-template-columns:32px minmax(0,1fr) 24px;align-items:center;gap:9px;padding:12px 14px}
+.home-library strong,.home-library small{display:block}.home-library small{margin-top:4px}.home-library .tile-arrow{position:static}
+@media(max-width:350px){.sport-card-copy{padding-left:12px}.sport-card-title{font-size:19px}.sport-card-copy small{font-size:11px}.home-title{font-size:25px}}

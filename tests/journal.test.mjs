@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac,randomUUID} from 'node:crypto';
-import {journalAction,journalDashboard,journalPath,parseTrainingPlan,parseTrainingProgram} from '../lib/journal.mjs';
+import {journalAction,journalDashboard,journalPath,journalProgress,strengthProgress,parseTrainingPlan,parseTrainingProgram} from '../lib/journal.mjs';
 import {coachAction,coachDashboard} from '../lib/coachapp.mjs';
 import {clubPath} from '../lib/club.mjs';
 import handler from '../api/miniapp.js';
@@ -87,4 +87,13 @@ test('large program payload still requires valid Telegram signature and owner; o
  assert.equal((await run({...body,action:'dashboard'})).status,400);
  assert.equal((await run({...body,padding:'x'.repeat(33000)})).status,400);
  }finally{for(const [k,v] of Object.entries({VERCEL_ENV:oldEnv,TELEGRAM_BOT_TOKEN:oldToken,ADMIN_TELEGRAM_CHAT_ID:oldOwner})){if(v===undefined)delete process.env[k];else process.env[k]=v}}
+});
+test('monthly strength progress counts saved sessions and sets only for that athlete',async()=>{
+ const {db}=fixture(),at=Date.parse('2026-12-01T00:30:00+11:00');
+ const s=(date,sets)=>({date,exercises:[{sets:Array.from({length:sets},()=>({reps:8,weight:12}))}]});
+ const rows=[s('2026-11-30',3),s('2026-12-01',4),s('2026-12-02',6)];
+ assert.deepEqual(journalProgress(rows,at),{month:'2026-12',sessions:1,sets:4});
+ await db.write(journalPath(token,1),{version:1,sessions:rows});
+ assert.deepEqual(await strengthProgress(token,1,db,at),{month:'2026-12',sessions:1,sets:4});
+ assert.deepEqual(await strengthProgress(token,2,db,at),{month:'2026-12',sessions:0,sets:0});
 });
