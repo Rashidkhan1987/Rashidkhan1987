@@ -1,5 +1,5 @@
 'use strict';
-let journalData=null,journalBusy=false,journalDraft=null;
+let journalData=null,journalBusy=false,journalDraft=null,journalPlanDay=0;
 const journalRoot=()=>$('journal-content');
 const jstatus=t=>{$('journal-status').textContent=t||''};
 const jbutton=(text,fn,cls='secondary')=>{const b=el('button',text,cls);b.type='button';b.addEventListener('click',fn);return b};
@@ -36,12 +36,51 @@ function trainingFields(container,initial,planMode){
  (initial?.length?initial:[{}]).forEach(addExercise);
  return ()=>fields.map(f=>planMode?{name:f.name.value,sets:Number(f.count.value),reps:Number(f.reps.value),weight:f.weight.value===''?null:Number(f.weight.value)}:{name:f.name.value,sets:f.sets.map(s=>({reps:Number(s.reps.value),weight:Number(s.weight.value)}))});
 }
+function planDays(plan){
+ if(!plan)return [];
+ if(Array.isArray(plan.days))return plan.days.slice(0,5);
+ return Array.isArray(plan.exercises)?[{title:plan.title,exercises:plan.exercises}]:[];
+}
+const planExerciseText=x=>x.name+' · '+x.sets+' × '+x.reps+(x.weight===null?'':' · '+x.weight+' кг');
 function trainingPlanEditor(c){
- const wrap=card(),form=el('form',undefined,'coach-form');wrap.append(el('h2','Тренировка клиента'),el('p','Назначь упражнения и целевые подходы. Клиент увидит план в дневнике. Можно заменить его новым.'));
- const title=jfield('Название тренировки','text',c.trainingPlan?.title||'',{maxLength:80,placeholder:'Например, День ног'});form.append(title.wrap);
- const exercises=el('div',undefined,'journal-exercises');form.append(exercises);const read=trainingFields(exercises,c.trainingPlan?.exercises,true);
- const submit=el('button','Назначить тренировку','primary');submit.type='submit';form.append(submit,jbutton('Отмена',()=>{coachEditor=null;renderCoach()}));
- form.addEventListener('submit',e=>{e.preventDefault();const values={code:c.code,title:title.input.value,exercises:read()};confirmCoach('Назначить клиенту этот план?',()=>mutate('training_plan',values))});wrap.append(form);return wrap;
+ const wrap=card(),form=el('form',undefined,'coach-form');wrap.append(el('h2','Программа клиента'),el('p','Заполни тренировочные дни и назначь программу целиком. Клиент сам выбирает нужный день.'));
+ const title=jfield('Название программы','text',c.trainingPlan?.days?c.trainingPlan.title:'Программа тренировок',{maxLength:80});form.append(title.wrap);
+ const daysRoot=el('div',undefined,'program-days'),fields=[];form.append(daysRoot);
+ const add=jbutton('＋ Добавить день',()=>{addDay();syncDays()},'secondary');
+ const count=el('p',undefined,'muted');form.append(count,add);
+ function syncDays(){
+  fields.forEach((f,i)=>{f.summary.textContent='День '+(i+1)+(f.title.value.trim()?' · '+f.title.value.trim():'');f.remove.disabled=fields.length<=1});
+  count.textContent='Тренировочных дней: '+fields.length+' из 5';add.disabled=fields.length>=5;
+ }
+ function addDay(d={},open=true){
+  if(fields.length>=5)return;
+  const details=el('details',undefined,'program-day-editor'),summary=el('summary');details.open=open;details.append(summary);
+  const dayTitle=jfield('Название дня','text',d.title??'',{maxLength:80,placeholder:'Например, грудь и трицепс'});details.append(dayTitle.wrap);
+  const exercises=el('div',undefined,'journal-exercises');details.append(exercises);const read=trainingFields(exercises,d.exercises,true);
+  const f={details,summary,title:dayTitle.input,read,remove:null};
+  f.remove=jbutton('Убрать день',()=>{if(fields.length<=1)return;fields.splice(fields.indexOf(f),1);details.remove();syncDays()},'text-button');details.append(f.remove);
+  fields.push(f);daysRoot.append(details);dayTitle.input.addEventListener('input',syncDays);
+ }
+ const existing=planDays(c.trainingPlan);
+ if(existing.length)existing.forEach((d,i)=>addDay(d,i===0));else{addDay({},true);addDay({},false)}
+ syncDays();
+ // Expand a collapsed day if a required input needs attention.
+ form.addEventListener('invalid',ev=>{const d=ev.target.closest?.('details');if(d)d.open=true},true);
+ const submit=el('button','Назначить всю программу','primary');submit.type='submit';form.append(submit,jbutton('Отмена',()=>{coachEditor=null;renderCoach()}));
+ form.addEventListener('submit',e=>{e.preventDefault();if(coachBusy)return;const values={code:c.code,title:title.input.value,days:fields.map(f=>({title:f.title.value,exercises:f.read()}))};confirmCoach('Назначить программу на '+fields.length+' трен. дн.?',()=>mutate('training_plan',values))});wrap.append(form);return wrap;
+}
+function renderPlanChoices(panel,plan){
+ const days=planDays(plan);if(!days.length){panel.append(el('p','Тренер пока не назначил структурированную тренировку.'));return}
+ journalPlanDay=Math.min(Math.max(0,journalPlanDay),days.length-1);
+ if(plan.days)panel.append(el('h3',plan.title),el('p',days.length+' трен. дн. · выбери день'));
+ const choices=el('div',undefined,'program-day-choices');choices.setAttribute('aria-label','Дни программы');
+ const detail=el('div',undefined,'program-day-detail');
+ function show(i){journalPlanDay=i;for(const [j,b] of [...choices.children].entries()){b.classList.toggle('active',i===j);b.setAttribute('aria-pressed',String(i===j))}
+  const d=days[i];detail.replaceChildren();detail.append(el('h3',d.title));for(const x of d.exercises)detail.append(el('p',planExerciseText(x)));
+  detail.append(jbutton(days.length>1?'Начать день '+(i+1):'Начать по плану',()=>startJournal(d),'primary'));
+ }
+ if(days.length>1){for(let i=0;i<days.length;i++)choices.append(jbutton('День '+(i+1),()=>show(i),'program-day-button'));panel.append(choices)}
+ panel.append(detail);show(journalPlanDay);
 }
 async function journalRequest(action,extra={}){
  if(journalBusy||!tg?.initData)return false;
@@ -78,8 +117,7 @@ function renderJournal(){
  const stats=el('div',undefined,'stats');for(const [label,value] of [['Тренировок в дневнике',sessions.length],['Выполнено подходов',rows.length]]){const tile=el('article');tile.append(el('span',label),el('strong',String(value)));stats.append(tile)}root.append(stats);
  if(member){
   const p=el('div',undefined,'panel');p.append(el('h2','План тренера'));
-  if(plan){p.append(el('h3',plan.title));for(const x of plan.exercises)p.append(el('p',x.name+' · '+x.sets+' × '+x.reps+(x.weight===null?'':' · '+x.weight+' кг')));p.append(jbutton('Начать по плану',()=>startJournal(plan),'primary'))}
-  else p.append(el('p','Тренер пока не назначил структурированную тренировку.'));
+  renderPlanChoices(p,plan);
   root.append(p,jbutton('＋ Своя тренировка',()=>startJournal(null),'primary'));
  }
  const progress=el('div',undefined,'panel');progress.append(el('h2','Прогресс'));

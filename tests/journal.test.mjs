@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac,randomUUID} from 'node:crypto';
-import {journalAction,journalDashboard,journalPath,parseTrainingPlan} from '../lib/journal.mjs';
+import {journalAction,journalDashboard,journalPath,parseTrainingPlan,parseTrainingProgram} from '../lib/journal.mjs';
 import {coachAction,coachDashboard} from '../lib/coachapp.mjs';
 import {clubPath} from '../lib/club.mjs';
 import handler from '../api/miniapp.js';
@@ -43,4 +43,48 @@ test('unsigned diary API not accessible',async()=>{
  const old=process.env.VERCEL_ENV;process.env.VERCEL_ENV='production';
  try{for(const action of ['journal_dashboard','journal_save','journal_delete']){const r=await handler.fetch(new Request('https://example.com/api/miniapp',{method:'POST',body:JSON.stringify({action,id:1})}));assert.equal(r.status,401);assert.equal(r.headers.get('cache-control'),'no-store')}}
  finally{if(old===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=old}
+});
+test('one atomic program for 2, 3 or 5 days, validates each day, cannot assign across clients, preserves history',async()=>{
+ const {db,code}=fixture(),old=process.env.ADMIN_TELEGRAM_CHAT_ID;process.env.ADMIN_TELEGRAM_CHAT_ID='99';
+ try{
+  const trainingDays=Array.from({length:5},(_,i)=>({title:'День '+(i+1),exercises:[{name:'Упражнение '+(i+1),sets:3,reps:8,weight:i*10}]}));
+  const sent=[];const ctx={db,send:async(t,m,b)=>sent.push(b)};
+  const body={op:'training_plan',confirm:true,code:code(1),title:'Неделя',days:trainingDays};
+  await assert.rejects(coachAction(token,2,body,ctx),{status:403});
+  for(const n of [2,3,5]){
+   await coachAction(token,99,{...body,days:trainingDays.slice(0,n)},ctx);
+   const d=await journalDashboard(token,1,db,now);
+   assert.equal(d.plan.version,2);assert.equal(d.plan.days.length,n);assert.equal(d.plan.days[n-1].exercises[0].weight,(n-1)*10);assert.equal((await journalDashboard(token,2,db,now)).plan,null);
+  }
+  assert.equal(sent.length,3);
+  const before=(await journalDashboard(token,1,db,now)).plan;
+  await assert.rejects(coachAction(token,99,{...body,days:[...trainingDays,{title:'Лишний',exercises:[]}]},ctx),{status:400});
+  await assert.rejects(coachAction(token,99,{...body,days:[trainingDays[0],{title:'Неверный',exercises:[]}]},ctx),/День 2/);
+  await assert.rejects(coachAction(token,99,{...body,days:null},ctx),{status:400});
+  assert.deepEqual((await journalDashboard(token,1,db,now)).plan,before);
+  assert.throws(()=>parseTrainingProgram('Неделя',[]),{status:400});
+  const selected=before.days[4];
+  await journalAction(token,1,'journal_save',{...workout(),title:selected.title,exercises:selected.exercises.map(x=>({name:x.name,sets:[{reps:x.reps,weight:x.weight}]}))},{db,now});
+  assert.equal((await journalDashboard(token,1,db,now)).sessions[0].title,'День 5');
+  await coachAction(token,99,{...body,days:trainingDays.slice(0,3)},ctx);
+  assert.equal((await journalDashboard(token,1,db,now)).sessions.length,1);
+  await coachAction(token,99,{op:'training_plan_clear',confirm:true,code:code(1)},ctx);
+  assert.equal((await journalDashboard(token,1,db,now)).plan,null);assert.equal((await journalDashboard(token,1,db,now)).sessions.length,1);
+ }finally{if(old===undefined)delete process.env.ADMIN_TELEGRAM_CHAT_ID;else process.env.ADMIN_TELEGRAM_CHAT_ID=old}
+});
+test('large program payload still requires valid Telegram signature and owner; other actions keep old size cap',async()=>{
+ const oldEnv=process.env.VERCEL_ENV,oldToken=process.env.TELEGRAM_BOT_TOKEN,oldOwner=process.env.ADMIN_TELEGRAM_CHAT_ID;
+ process.env.VERCEL_ENV='production';process.env.TELEGRAM_BOT_TOKEN=token;process.env.ADMIN_TELEGRAM_CHAT_ID='99';
+ try{
+ const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id:2})});
+ p.set('hash',createHmac('sha256',createHmac('sha256','WebAppData').update(token).digest()).update([...p].map(([k,v])=>k+'='+v).join('\n')).digest('hex'));
+ const days=Array.from({length:5},()=>({title:'День',exercises:Array.from({length:12},()=>({name:'Я'.repeat(60),sets:3,reps:8,weight:20}))}));
+ const body={initData:p.toString(),action:'coach_action',op:'training_plan',confirm:true,title:'Неделя',days,padding:'x'.repeat(3000)};
+ assert.ok(Buffer.byteLength(JSON.stringify(body))>12000);
+ const run=b=>handler.fetch(new Request('https://test.example/api/miniapp',{method:'POST',body:JSON.stringify(b)}));
+ assert.equal((await run(body)).status,403);
+ assert.equal((await run({...body,initData:'forged'})).status,401);
+ assert.equal((await run({...body,action:'dashboard'})).status,400);
+ assert.equal((await run({...body,padding:'x'.repeat(33000)})).status,400);
+ }finally{for(const [k,v] of Object.entries({VERCEL_ENV:oldEnv,TELEGRAM_BOT_TOKEN:oldToken,ADMIN_TELEGRAM_CHAT_ID:oldOwner})){if(v===undefined)delete process.env[k];else process.env[k]=v}}
 });

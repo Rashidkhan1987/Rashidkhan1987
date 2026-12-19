@@ -7,10 +7,12 @@ export default {async fetch(request){
  if(request.method!=='POST'||process.env.VERCEL_ENV!=='production')return json({error:'Unavailable'},405);
  const token=process.env.TELEGRAM_BOT_TOKEN;
  try{
-  const length=Number(request.headers.get('content-length')||0);if(length>12000)return json({error:'Bad request'},400);
-  const raw=await request.text();if(raw.length>12000)return json({error:'Bad request'},400);
+  const length=Number(request.headers.get('content-length')||0);if(length>32768)return json({error:'Bad request'},400);
+  const raw=await request.text();if(Buffer.byteLength(raw,'utf8')>32768)return json({error:'Bad request'},400);
   const body=JSON.parse(raw);const user=validateInitData(body.initData,token);
   if(!user)return json({error:'Открой приложение заново из Telegram.'},401);
+  // Only a signed coach program submission can use the larger bounded payload.
+  if((length>12000||Buffer.byteLength(raw,'utf8')>12000)&&!(body.action==='coach_action'&&body.op==='training_plan'&&Array.isArray(body.days)))return json({error:'Слишком большой запрос.'},400);
   if(body.action==='journal_dashboard')return json({journal:await journalDashboard(token,user.id)});
   if(['journal_save','journal_delete'].includes(body.action))return json(await journalAction(token,user.id,body.action,body));
   if(body.action==='hyrox_dashboard')return json({hyrox:await hyroxDashboard(token,user.id)});
