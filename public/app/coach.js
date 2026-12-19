@@ -54,17 +54,19 @@ const freeOptions=()=>coachData.slots.filter(s=>s.at>Date.now()&&!s.client).map(
 function renderClient(c,root){
  const heading=el('div',undefined,'coach-detail-head');heading.append(btn('‹',()=>{coachClient=null;coachEditor=null;renderCoach()},'coach-back'),el('h2',c.name));root.append(heading);
  const stats=el('div',undefined,'stats');for(const [name,val] of [['Осталось занятий',c.units],['Посещено',c.visits],['Оплачено',rub(c.paid)],['К оплате',rub(c.debt)]]){const a=el('article');a.append(el('span',name),el('strong',val));stats.append(a)}root.append(stats);
- if(coachEditor){root.append(editor());return}
+ if(coachEditor){root.append(coachEditor.op==='training_plan'?trainingPlanEditor(c):editor());return}
  const detail=card();detail.append(el('span',c.manual?'Ручная карточка · без Telegram':'Подключён через Telegram','coach-chip'),el('p','Код: '+c.code.slice(0,8)));
  const actions=el('div',undefined,'row-actions');
  actions.append(btn('Изменить имя',()=>showEditor('Имя клиента',[{key:'name',label:'Имя или псевдоним',maxLength:40,value:c.name}],'rename',{code:c.code})),
  btn('Абонемент',()=>showEditor('Добавить абонемент',[{key:'units',label:'Количество занятий',type:'number',min:1,max:100},{key:'price',label:'Стоимость, ₽',type:'number'},{key:'paid',label:'Получено, ₽',type:'number',value:0}],'pack',{code:c.code},'Только ручной учёт. Деньги через приложение не переводятся.')),
  btn('Записать оплату',()=>showEditor('Полученная оплата',[{key:'paid',label:'Сумма, ₽',type:'number',min:1,max:Math.max(1,c.debt)}],'payment',{code:c.code})),
  btn('Назначить программу',()=>showEditor('Программа клиента',[{key:'program',label:'Тренировочный план',multiline:true,maxLength:1800,value:c.program}],'program',{code:c.code},'Не включай медицинские и чувствительные данные.')));
+ actions.append(btn('План с подходами',()=>{coachEditor={op:'training_plan'};renderCoach()}));
  const free=freeOptions();if(free.length)actions.append(btn('Записать на тренировку',()=>showEditor('Выбрать время',[{key:'slot',label:'Свободное время',options:free}],'book',{code:c.code})));
  if(c.manual)actions.append(action('Посещение без записи','Подтвердить одно уже проведённое занятие? Если оно есть в расписании, отметь посещение там.','manual_visit',{code:c.code,nonce:nonce()}));
  detail.append(actions);root.append(detail);
  if(c.program){const p=card();p.append(el('h3','Программа'),el('p',c.program,'program'));root.append(p)}
+ if(c.trainingPlan){const p=card();p.append(el('h3',c.trainingPlan.title));for(const x of c.trainingPlan.exercises)p.append(el('p',x.name+' · '+x.sets+' × '+x.reps+(x.weight===null?'':' · '+x.weight+' кг')));p.append(action('Убрать план','Удалить назначенный план? История клиента останется.','training_plan_clear',{code:c.code}));root.append(p)}
  const bookings=card();bookings.append(el('h3','Ближайшие тренировки'));const upcoming=coachData.slots.filter(s=>s.client===c.code&&s.at>Date.now());
  if(!upcoming.length)bookings.append(el('p','Записей пока нет.'));for(const s of upcoming)bookings.append(el('p',cdate(s.at)));root.append(bookings);
  const history=card();history.append(el('h3','История операций'));

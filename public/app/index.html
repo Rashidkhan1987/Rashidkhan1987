@@ -13,6 +13,7 @@
 <script defer src="/app/coach.js"></script>
 <script defer src="/app/hyrox.js"></script>
 <script defer src="/app/garmin.js"></script>
+<script defer src="/app/journal.js"></script>
 </head>
 <body>
 <main class="shell">
@@ -23,7 +24,7 @@
   <div class="section-title"><h2>Мой абонемент</h2><button class="text-button" data-tab="pass">Подробнее →</button></div>
   <div class="stats"><article><span>Осталось занятий</span><strong id="home-units">—</strong></article><article><span>Посещено</span><strong id="home-visits">—</strong></article></div>
   <button class="hy-feature" data-tab="hyrox"><div><small>Подготовка к соревнованиям</small><strong>HYROX</strong><span>Тесты, рекорды, прогресс</span></div><b aria-hidden="true">↗</b></button>
-  <div class="links"><button data-tab="garmin">⌚ Тренировки Garmin <b>→</b></button><button data-tab="profile">Моя программа <b>→</b></button><button id="coach-main">Связаться с тренером <b>→</b></button></div>
+  <div class="links"><button data-tab="garmin">⌚ Тренировки Garmin <b>→</b></button><button data-tab="journal">Дневник тренировок <b>→</b></button><button data-tab="profile">Моя программа <b>→</b></button><button id="coach-main">Связаться с тренером <b>→</b></button></div>
  </section>
  <section id="schedule" class="screen" hidden>
   <h1>Расписание</h1><p class="muted">Время тренировок указано по Сахалину.</p>
@@ -68,7 +69,12 @@
  </section>
  <section id="profile" class="screen" hidden>
   <h1>Мой профиль</h1><div class="panel"><div class="section-title"><h2>Мой код</h2><strong id="profile-code">—</strong></div><div class="reminders"><div><strong>Напоминания</strong><p>За сутки и примерно за 2 часа</p></div><button id="reminder" class="switch" role="switch" aria-checked="false" aria-label="Напоминания"></button></div></div>
-  <div class="panel"><h2>Моя программа</h2><p id="program" class="program">—</p></div><button data-tab="garmin" class="secondary">⌚ Тренировки Garmin →</button><button id="close-app" class="secondary">Вернуться в бот</button>
+  <div class="panel"><h2>Моя программа</h2><p id="program" class="program">—</p></div><button data-tab="journal" class="primary">Дневник тренировок →</button><button data-tab="garmin" class="secondary">⌚ Тренировки Garmin →</button><button id="close-app" class="secondary">Вернуться в бот</button>
+ </section>
+ <section id="journal" class="screen" hidden>
+  <div class="garmin-heading"><button data-tab="profile" class="icon" aria-label="Назад">‹</button><div><h1>Дневник</h1><p class="muted">Силовые тренировки и прогресс</p></div></div>
+  <p id="journal-status" class="status" role="status"></p>
+  <div id="journal-content"></div>
  </section>
  <section id="garmin" class="screen" hidden>
   <div class="garmin-heading"><button data-tab="profile" class="icon" aria-label="Назад">‹</button><div><h1>Garmin</h1><p class="muted">Дневник тренировок</p></div></div>
