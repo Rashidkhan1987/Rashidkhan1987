@@ -5,6 +5,17 @@
   "functions": {
     "api/telegram.js": {
       "maxDuration": 60
+    },
+    "api/daily.js": {
+      "maxDuration": 60
+    }
+  },
+  "schedules": {
+    "daily-supplement": {
+      "schedule": "0 8 * * *",
+      "timezone": "Asia/Sakhalin",
+      "path": "/api/daily",
+      "requestMethod": "GET"
     }
   }
 }

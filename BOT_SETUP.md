@@ -3,3 +3,5 @@ Vercel Node.js 24, Telegram webhook, AI Gateway. The existing TELEGRAM_BOT_TOKEN
 Private onboarding: /start or /help shows a short greeting and removes old reply keyboards; clients simply type their questions. Previously consented memory and sharing remain intact. Optional settings can be requested by plain text; storage and administrator sharing still require separate informed consent, and they are not enabled on entry. Existing slash commands are accepted for compatibility but not advertised in the greeting.
 
 Trainer contact: group invitations also contain a direct Telegram URL to @Rashidos. A client can ask for the trainer in ordinary words in private chat to get the same link. No consultation text is forwarded to the trainer by this link.
+
+Daily supplement posts: schedule at 08:00 Asia/Sakhalin; authorized Vercel schedule via CRON_SECRET. The configured Telegram administrator must be an actual group admin and send /daily_bind in the intended group or topic. Only that chat is used. One illustrated post per date at most; the curated 24-topic series cycles. No additional AI call. No client messages are used in the article.

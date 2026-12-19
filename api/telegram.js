@@ -3,6 +3,7 @@ import {profilePath,memoryCommand,handleMemory,storage,safeProfile,rememberTopic
 import {dialogPath,dialogCommand,handleDialog,priorReply,rememberReply,quotedReply} from '../lib/dialog.mjs';
 import {administratorId,personalChat,groupEntry,groupButton,groupNotice,coachRequest,coachUrl,sharePath,shareCommand,handleShare,copyConsultation} from '../lib/privacy.mjs';
 import {menuAction,memoryTerms,removeMenu} from '../lib/menu.mjs';
+import {bindDaily,isDailyBind} from '../lib/daily.mjs';
 export default { async fetch(request) {
  if(request.method!=='POST') return Response.json({service:'fitness-ai-bot',ready:true});
  const token=process.env.TELEGRAM_BOT_TOKEN;
@@ -16,6 +17,10 @@ export default { async fetch(request) {
   if(message.from?.is_bot) return new Response('OK');
   const bot=await telegram(token,'getMe');
   if(isGroup){
+   if(isDailyBind(message.text,bot.username)){
+    if(await bindDaily(message,token))await telegram(token,'sendMessage',{chat_id:message.chat.id,text:'✅ Ежедневная рубрика подключена. Публикация в 08:00 по Сахалину.',...(message.message_thread_id?{message_thread_id:message.message_thread_id}:{})});
+    return new Response('OK');
+   }
    const invite=groupEntry(message,bot.username);
    console.info('Group routing:',invite?'private_invite':'ignored');
    if(invite)await telegram(token,'sendMessage',{chat_id:message.chat.id,text:groupNotice,reply_markup:groupButton(bot.username),...(message.message_thread_id?{message_thread_id:message.message_thread_id}:{})});
