@@ -15,3 +15,17 @@ test('only designated administrator may bind group; article sent once and only t
  }finally{if(old===undefined)delete process.env.ADMIN_TELEGRAM_CHAT_ID;else process.env.ADMIN_TELEGRAM_CHAT_ID=old;}
 });
 test('daily route rejects unauthenticated calls',async()=>{const r=await handler.fetch(new Request('https://test.example/api/daily'));assert.equal(r.status,401)});
+
+test('explicit rejection permits retry, ambiguous delivery does not',async()=>{
+ const old=process.env.ADMIN_TELEGRAM_CHAT_ID;process.env.ADMIN_TELEGRAM_CHAT_ID='99';
+ const rows=new Map();let n=0;
+ const db={read:async p=>rows.get(p)||null,write:async(p,v,etag)=>{assert.equal(rows.get(p)?.etag,etag);rows.set(p,{profile:v,etag:String(++n)})},remove:async(p,etag)=>{assert.equal(rows.get(p)?.etag,etag);rows.delete(p)}};
+ const send=async()=>({status:'administrator'}),now=new Date('2026-12-19T21:00:00Z'),tomorrow=new Date('2026-12-20T21:00:00Z');
+ try{
+  await bindDaily({from:{id:99},chat:{type:'supergroup',id:-123}},'test',db,send);
+  await assert.rejects(publishDaily('test',now,db,send,async()=>Response.json({ok:false},{status:429})));
+  assert.equal((await publishDaily('test',now,db,send,async()=>Response.json({ok:true}))).status,'published');
+  await assert.rejects(publishDaily('test',tomorrow,db,send,async()=>{throw Error('timeout')}));
+  assert.equal((await publishDaily('test',tomorrow,db,send,async()=>{throw Error('must not retry')})).status,'already_sent');
+ }finally{if(old===undefined)delete process.env.ADMIN_TELEGRAM_CHAT_ID;else process.env.ADMIN_TELEGRAM_CHAT_ID=old;}
+});

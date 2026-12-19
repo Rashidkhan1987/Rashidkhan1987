@@ -1,8 +1,9 @@
+import {memberAccess,claimConsultation} from '../lib/access.mjs';
 import {channelRequest,connectChannel,channelResult,channelPicker} from '../lib/channel.mjs';
 import {entryCommand,publishGroupEntry} from '../lib/entry.mjs';
 import {clubUpdate,bookingRoute} from '../lib/club.mjs';
 import {fitnessEnabledFor,fitnessUpdate,fitnessMenu,getFitnessContext,reserveAI} from '../lib/fitness.mjs';
-import { verify, telegram, question, welcome, answer } from '../lib/bot.mjs';
+import { verify, telegram, question, welcome, answer, localConsultationReply } from '../lib/bot.mjs';
 import {profilePath,memoryCommand,handleMemory,storage,safeProfile,rememberTopic} from '../lib/memory.mjs';
 import {dialogPath,dialogCommand,handleDialog,priorReply,rememberReply,quotedReply,priorContext,enableContext,rememberExchange,contextTerms,contextMenu,contextSettings} from '../lib/dialog.mjs';
 import {administratorId,personalChat,coachRequest,coachUrl,sharePath,shareCommand,handleShare,copyConsultation} from '../lib/privacy.mjs';
@@ -123,6 +124,16 @@ export default { async fetch(request) {
   } else if(cmd) {
    try { result=await handleMemory(cmd,path); if(cmd.name==='forget'){if(dp)await handleDialog('dialog_off',dp);await handleShare('share_off',sp,admin);} } catch { console.error('Memory command failed');result='Память сейчас недоступна. Попробуй позже. Обычные консультации работают.'; }
   } else if(!q.welcome && q.text) {
+   const local=localConsultationReply(q.text);
+   if(local){await telegram(token,'sendMessage',{chat_id:message.chat.id,text:local,reply_markup:v2?fitnessMenu:contextSettings});return new Response('OK');}
+   const access=await memberAccess(token,message.from.id);
+   if(access!=='allowed'){
+    await telegram(token,'sendMessage',{chat_id:message.chat.id,text:access==='denied'?'ИИ-консультации доступны участникам Gsport Fitness. Вступи в подключённую группу или канал. Связь с тренером: '+coachUrl:'Не удалось проверить участие в клубе. Попробуй позже или свяжись с тренером: '+coachUrl,reply_markup:v2?fitnessMenu:contextSettings});
+    return new Response('OK');
+   }
+   const claim=await claimConsultation(token,update.update_id);
+   if(claim==='duplicate')return new Response('OK');
+   if(claim!=='claimed')return new Response('Retry',{status:503});
    let old=null;
    if(dp)try{dialogOld=await storage.read(dp)}catch{console.error('Dialog read unavailable');}
    const history=priorContext(dialogOld?.profile,thread);
@@ -130,8 +141,8 @@ export default { async fetch(request) {
    if(path)try{old=await storage.read(path)}catch{console.error('Memory read unavailable');}
    try {
     let context=safeProfile(old?.profile);
+    if(!await reserveAI(token,message.from.id,'text',storage,new Date(),{accessChecked:true})){await telegram(token,'sendMessage',{chat_id:message.chat.id,text:'Лимит ИИ-консультаций исчерпан или сервис временно недоступен. Связь с тренером доступна.',reply_markup:v2?fitnessMenu:contextSettings});return new Response('OK');}
     if(v2){
-     if(!await reserveAI(token,message.from.id,'text')){await telegram(token,'sendMessage',{chat_id:message.chat.id,text:'Лимит ИИ-консультаций исчерпан или сервис временно недоступен. Дневники и связь с тренером доступны.',reply_markup:fitnessMenu});return new Response('OK');}
      const profileV2=await getFitnessContext(token,message.from.id);
      if(profileV2)context={...context,fitnessProfile:profileV2};
     }
@@ -142,7 +153,7 @@ export default { async fetch(request) {
    }
    catch(error) { console.error('AI request failed:',error.message); if(q.uncertain)return new Response('OK'); result='Извините, ИИ временно недоступен. Попробуйте позже. При медицинских вопросах обратитесь к врачу.'; }
   }
-  if(saveDialog&&dialogOld)try{if(dialogOld.profile.version===2)await rememberExchange(dp,dialogOld,q.text,result,thread);else await rememberReply(dp,dialogOld,result,thread)}catch{console.error('Dialog update unavailable');}
+  if(saveDialog&&dialogOld)try{if(dialogOld.profile.version===2)await rememberExchange(dp,dialogOld,q.text,result,thread);else await rememberReply(dp,dialogOld,result,thread)}catch{console.error('Dialog update unavailable');result+='\n\n⚠️ Не удалось сохранить этот ответ в памяти. Чтобы продолжить, нажми «Ответить» на сообщение.';}
   await telegram(token,'sendMessage',{chat_id:message.chat.id,text:result,reply_markup:v2?fitnessMenu:contextSettings,reply_parameters:{message_id:message.message_id,allow_sending_without_reply:true},...(message.message_thread_id?{message_thread_id:message.message_thread_id}:{})});
   if(isGroup) console.info('Group reply delivered');
   if(saveDialog&&admin)try{await copyConsultation(token,admin,message.from.id,q.text,result)}catch{console.error('Admin copy unavailable');}

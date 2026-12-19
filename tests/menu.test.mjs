@@ -28,14 +28,15 @@ test('private onboarding without commands or keyboard: independent consent, no A
   assert.equal(r.status,200);
  };
  const pp=profilePath(token,1,1),dp=dialogPath(token,1,1),sp=sharePath(token,1);
+ const personalRows=()=>[...rows.keys()].filter(k=>!k.startsWith('fitness-quota/')).length;
  const noKeyboard=()=>assert.ok(sent.at(-1).reply_markup.remove_keyboard||sent.at(-1).reply_markup.inline_keyboard[0][0].callback_data==='context:settings');
  try{
   await run('/start consult');
-  assert.equal(rows.size,0);assert.equal(calls,0);assert.match(sent.at(-1).text,/Просто напиши свой вопрос/);noKeyboard();assert.doesNotMatch(sent.at(-1).text,/\/(?:ask|start|memory|dialog|share)|администратор/i);
-  await run('Как связаться с тренером?');assert.match(sent.at(-1).text,/https:\/\/t\.me\/Rashidos/);assert.equal(rows.size,0);assert.equal(calls,0);noKeyboard();
-  await run('Для чего нужен креатин?');assert.equal(calls,1);assert.equal(rows.size,0);assert.equal(sent.at(-1).chat_id,1);noKeyboard();
-  await run(labels.memoryOn,1,'group');assert.equal(rows.size,0);
-  await run(labels.memoryOn);assert.equal(rows.size,0);assert.match(sent.at(-1).text,/90 дней/);noKeyboard();await run(labels.memoryConsent);assert.ok(rows.has(pp));assert.ok(rows.has(dp));assert.ok(!rows.has(sp));
+  assert.equal(personalRows(),0);assert.equal(calls,0);assert.match(sent.at(-1).text,/Просто напиши свой вопрос/);noKeyboard();assert.doesNotMatch(sent.at(-1).text,/\/(?:ask|start|memory|dialog|share)|администратор/i);
+  await run('Как связаться с тренером?');assert.match(sent.at(-1).text,/https:\/\/t\.me\/Rashidos/);assert.equal(personalRows(),0);assert.equal(calls,0);noKeyboard();
+  await run('Для чего нужен креатин?');assert.equal(calls,1);assert.equal(personalRows(),0);assert.equal(sent.at(-1).chat_id,1);noKeyboard();
+  await run(labels.memoryOn,1,'group');assert.equal(personalRows(),0);
+  await run(labels.memoryOn);assert.equal(personalRows(),0);assert.match(sent.at(-1).text,/90 дней/);noKeyboard();await run(labels.memoryConsent);assert.ok(rows.has(pp));assert.ok(rows.has(dp));assert.ok(!rows.has(sp));
   await run('Креатин');assert.equal(calls,2);assert.match(rows.get(dp).profile.reply,/Спортивный совет/);
   await run(labels.memoryConsent);assert.match(rows.get(dp).profile.reply,/Спортивный совет/);
   await run(labels.shareConfirm);assert.ok(!rows.has(sp));
@@ -46,6 +47,7 @@ test('private onboarding without commands or keyboard: independent consent, no A
   await run(labels.memoryOff);assert.ok(!rows.has(pp));assert.ok(!rows.has(dp));assert.ok(mayShare(rows.get(sp).profile,99));
   await run('Питание');assert.equal(sent.filter(x=>x.chat_id===99).length,1);
   await run(labels.shareOff);assert.ok(!rows.has(sp));await run('Креатин');assert.equal(sent.filter(x=>x.chat_id===99).length,1);
-  await run('/start consult');assert.equal(rows.size,0);assert.equal(calls,5);noKeyboard();
+  await run('/start consult');assert.equal(personalRows(),0);assert.equal(calls,5);noKeyboard();
  }finally{Object.assign(storage,oldStorage);globalThis.fetch=oldFetch;for(const k of ['TELEGRAM_BOT_TOKEN','AI_GATEWAY_API_KEY','ADMIN_TELEGRAM_CHAT_ID']){if(oldEnv[k]===undefined)delete process.env[k];else process.env[k]=oldEnv[k];}}
 });
+

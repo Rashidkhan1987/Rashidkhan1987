@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {administratorId,personalChat,groupEntry,sharePath,handleShare,copyConsultation} from '../lib/privacy.mjs';
-function mockDb(){const rows=new Map();let i=0;return{read:async p=>rows.get(p)||null,write:async(p,profile,etag,ttl)=>{assert.equal(rows.get(p)?.etag,etag);assert.ok(ttl===1||ttl===30);rows.set(p,{profile:structuredClone(profile),etag:String(++i)})},remove:async(p,etag)=>{assert.equal(rows.get(p)?.etag,etag);rows.delete(p)}}}
+function mockDb(){const rows=new Map();let i=0;return{read:async p=>rows.get(p)||null,write:async(p,profile,etag,ttl)=>{assert.equal(rows.get(p)?.etag,etag);assert.ok(p.startsWith('fitness-quota/')?[2,40].includes(ttl):ttl===1||ttl===30);rows.set(p,{profile:structuredClone(profile),etag:String(++i)})},remove:async(p,etag)=>{assert.equal(rows.get(p)?.etag,etag);rows.delete(p)}}}
 test('administrator is a positive private chat id',()=>{assert.equal(administratorId('-100'),null);assert.equal(administratorId('123'),123);assert.equal(personalChat({chat:{type:'private',id:3},from:{id:3}}),true);assert.equal(personalChat({chat:{type:'group',id:-3},from:{id:3}}),false);assert.equal(groupEntry({text:'/consult@OtherBot'},'FitBot'),false)});
 test('no forwarding until explicit consent; recipient bound to consent; revocable',async()=>{
  const db=mockDb(),sent=[],send=async(token,method,body)=>sent.push(body),path=sharePath('test',1);
@@ -38,3 +38,4 @@ test('API sends replies only privately and admin copies only after consent',asyn
   await run(99,'/myid');assert.match(sent.at(-1).text,/99/);
  }finally{Object.assign(storage,oldStorage);globalThis.fetch=oldFetch;for(const k of ['TELEGRAM_BOT_TOKEN','AI_GATEWAY_API_KEY','ADMIN_TELEGRAM_CHAT_ID']){if(oldEnv[k]===undefined)delete process.env[k];else process.env[k]=oldEnv[k];}}
 });
+

@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {dialogPath,dialogCommand,handleDialog,priorReply,rememberReply,quotedReply,enableContext,priorContext,rememberExchange} from '../lib/dialog.mjs';
-function mockDb(){const rows=new Map();let n=0;return {async read(k){return rows.get(k)||null},async write(k,profile,etag,ttl){assert.ok(ttl===1||ttl===7);assert.equal(rows.get(k)?.etag,etag);rows.set(k,{profile:structuredClone(profile),etag:String(++n)});},async remove(k,etag){assert.equal(rows.get(k)?.etag,etag);rows.delete(k)}}}
+function mockDb(){const rows=new Map();let n=0;return {async read(k){return rows.get(k)||null},async write(k,profile,etag,ttl){assert.ok(k.startsWith('fitness-quota/')?[2,40].includes(ttl):ttl===1||ttl===7);assert.equal(rows.get(k)?.etag,etag);rows.set(k,{profile:structuredClone(profile),etag:String(++n)});},async remove(k,etag){assert.equal(rows.get(k)?.etag,etag);rows.delete(k)}}}
 test('short dialog memory is explicitly enabled and isolated',async()=>{
  const db=mockDb(),path=dialogPath('test',-100,1);assert.notEqual(path,dialogPath('test',-100,2));assert.notEqual(path,dialogPath('test',-101,1));
  assert.equal(dialogPath('test',-100,undefined),null);assert.equal(dialogCommand('/dialog_on@Other','FitBot'),null);
@@ -65,4 +65,19 @@ test('webhook continues a separate message only for the consenting client',async
   await run('Дай тренировочный план',2);assert.equal(modelMessages.at(-1).length,2);
 
  }finally{Object.assign(storage,savedStorage);globalThis.fetch=originalFetch;if(oldToken===undefined)delete process.env.TELEGRAM_BOT_TOKEN;else process.env.TELEGRAM_BOT_TOKEN=oldToken;if(oldAuth===undefined)delete process.env.AI_GATEWAY_API_KEY;else process.env.AI_GATEWAY_API_KEY=oldAuth;}
+});
+
+
+test('concurrent dialog updates merge safely and never resurrect deleted consent',async()=>{
+ const db=mockDb(),path=dialogPath('test',1,1);
+ await enableContext(path,db);
+ const first=await db.read(path),stale=await db.read(path);
+ await rememberExchange(path,first,'one','first',0,db);
+ await rememberExchange(path,stale,'two','second',0,db);
+ assert.deepEqual(priorContext((await db.read(path)).profile).map(t=>t.question),['one','two']);
+ const revoked=await db.read(path);
+ await handleDialog('dialog_off',path,db);
+ await enableContext(path,db);
+ await rememberExchange(path,revoked,'old','old',0,db);
+ assert.deepEqual(priorContext((await db.read(path)).profile),[]);
 });
