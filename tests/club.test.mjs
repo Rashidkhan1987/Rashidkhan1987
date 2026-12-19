@@ -1,0 +1,70 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {clubUpdate,clubPath,parseSlot,morningReminders} from '../lib/club.mjs';
+import {fitnessPath} from '../lib/fitness.mjs';
+import {validTechniqueVideo,analyzeTechniqueVideo} from '../lib/video.mjs';
+import {default as morningHandler} from '../api/morning.js';
+function fake(){
+ const rows=new Map(),sent=[];let n=0;
+ const db={read:async k=>rows.get(k)??null,write:async(k,profile,etag)=>{assert.equal(rows.get(k)?.etag,etag);rows.set(k,{profile:structuredClone(profile),etag:String(++n)})},remove:async(k,etag)=>{assert.equal(rows.get(k)?.etag,etag);rows.delete(k)}};
+ const send=async(t,method,body)=>{sent.push({method,...body});return {}};
+ const token='club-secret',adminId=99;
+ const cb=(action,id=1,type='private')=>({callback_query:{id:String(++n),data:action.startsWith('fit:')?action:'club:'+action,from:{id,is_bot:false},message:{chat:{type,id:type==='private'?id:-10},message_id:n}}});
+ const msg=(text,id=1,extras={})=>({message:{text,from:{id,is_bot:false},chat:{type:'private',id},message_id:++n,...extras}});
+ const run=(u,fetcher)=>clubUpdate(u,token,{db,send,fetcher,adminId});
+ const record=()=>rows.get(clubPath(token))?.profile;
+ return {rows,sent,db,send,token,adminId,cb,msg,run,record};
+}
+test('club consent, no group registration or non-admin coach access, optional summary',async()=>{
+ const f=fake();
+ assert.equal(await f.run(f.cb('join',1,'group')),false);assert.equal(f.rows.size,0);
+ await f.run(f.cb('slots'));assert.equal(f.rows.size,0);
+ await f.run(f.cb('coach'));assert.match(f.sent.at(-1).text,/только владельцу/);
+ await f.run(f.cb('join'));const [code,m]=Object.entries(f.record().members)[0];assert.equal(m.share,false);assert.equal(m.remind,false);
+ await f.db.write(fitnessPath(f.token,1),{expiresAt:Date.now()+10000,workouts:[{date:'2099-01-01',sets:4,exercise:'PRIVATE RECORD'}]});
+ await f.run(f.cb('co:client:'+code,99));assert.match(f.sent.at(-1).text,/Сводка не разрешена/);
+ await f.run(f.cb('share_terms'));assert.equal(f.record().members[code].share,false);await f.run(f.cb('share_yes'));
+ await f.run(f.cb('co:client:'+code,99));assert.match(f.sent.at(-1).text,/4 подходов/);assert.doesNotMatch(f.sent.at(-1).text,/PRIVATE RECORD/);
+ await f.run(f.cb('share_terms'));assert.equal(f.record().members[code].share,false);
+});
+test('trainer creates appointment and assigns programme without joining; clients cannot book twice or cancel others',async()=>{
+ const f=fake();const when=new Date(Date.now()+3*86400000);const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Sakhalin',year:'numeric',month:'2-digit',day:'2-digit'}).format(when)+' 18:00';
+ assert.ok(parseSlot(parts));assert.equal(parseSlot('2099-02-30 18:00'),null);
+ await f.run(f.cb('co:addslot',99));await f.run(f.msg(parts,99));const slot=f.record().slots[0];assert.ok(slot);
+ await f.run(f.cb('join',1));await f.run(f.cb('join',2));const code=Object.keys(f.record().members)[0];
+ await f.run(f.cb('book:'+slot.id,1));assert.equal(f.record().slots[0].booked,code);
+ await f.run(f.cb('book:'+slot.id,2));assert.equal(f.record().slots[0].booked,code);assert.match(f.sent.at(-1).text,/занято/);
+ await f.run(f.cb('cancel:'+slot.id,2));assert.equal(f.record().slots[0].booked,code);
+ await f.run(f.cb('co:plan:'+code,99));await f.run(f.msg('Разминка, жим, заминка.',99));
+ await f.run(f.cb('program',1));assert.match(f.sent.at(-1).text,/Разминка/);
+ await f.run(f.cb('program',2));assert.doesNotMatch(f.sent.at(-1).text,/Разминка/);
+ await f.run(f.cb('leave_yes',1));assert.equal(f.record().slots[0].booked,null);assert.ok(!f.record().members[code]);
+});
+test('recovery private, HYROX results personal, challenge opt-in and unique dates, reminders deduplicated',async()=>{
+ const f=fake();await f.run(f.cb('join',1));await f.run(f.cb('join',2));const [k1,k2]=Object.keys(f.record().members);
+ await f.run(f.cb('rec_add',1));await f.run(f.cb('rec:tired',1));assert.equal(f.record().members[k1].recovery[0].score,'tired');
+ await f.run(f.cb('rec_history',2));assert.doesNotMatch(f.sent.at(-1).text,/устал/);
+ await f.run(f.cb('hy_add',1));await f.run(f.msg('Бег 1 км; 5:10',1));assert.equal(f.record().members[k1].hyrox.length,1);
+ await f.run(f.cb('challenge_toggle',1));await f.run(f.cb('challenge_mark',1));await f.run(f.cb('challenge_mark',1));assert.equal(f.record().members[k1].marks.length,1);
+ await f.run(f.cb('challenge_board',2));assert.match(f.sent.at(-1).text,/Только для участников/);
+ await f.run(f.cb('remind',1));const options={db:f.db,send:f.send,enabledFor:()=>true};
+ assert.deepEqual(await morningReminders(f.token,options),{sent:1});assert.deepEqual(await morningReminders(f.token,options),{sent:0});
+ const reminders=f.sent.filter(x=>x.text?.startsWith('Доброе утро'));assert.equal(reminders.length,1);assert.equal(reminders[0].chat_id,1);assert.equal(f.record().members[k2].remind,false);
+});
+test('club prompts do not intercept normal AI requests and no routine sends without authorization',async()=>{
+ const f=fake();await f.run(f.cb('join'));await f.run(f.cb('hy_add'));assert.equal(await f.run(f.msg('Составь план тренировки на грудь')),false);
+ assert.equal(Object.values(f.record().members)[0].state,null);
+ const r=await morningHandler.fetch(new Request('https://test.example/api/morning'));assert.equal(r.status,401);
+});
+test('short video byte-only download rejects bad input and does not persist video',async()=>{
+ assert.equal(validTechniqueVideo({file_id:'x',duration:13}),false);
+ assert.equal(validTechniqueVideo({file_id:'x',duration:12,file_size:3000001}),false);
+ let calls=0;
+ const request=await analyzeTechniqueVideo('secret-test',{file_id:'private-video-id',duration:3,file_size:16},'fake',async(url,opts)=>{
+  if(url.endsWith('/getFile'))return Response.json({ok:true,result:{file_path:'videos/file_1.mp4',file_size:16}});
+  if(url.includes('/file/bot'))return new Response(Buffer.from('0000ftyp00000000'));
+  if(url.includes('ai-gateway')){calls++;assert.ok(!opts.body.includes('secret-test'));assert.ok(!opts.body.includes('private-video-id'));const b=JSON.parse(opts.body);assert.match(JSON.stringify(b),/video\/mp4/);return Response.json({content:[{type:'text',text:'Ракурс позволяет увидеть часть движения.'}],finishReason:{unified:'stop'},usage:{inputTokens:{total:50},outputTokens:{total:10}},warnings:[]})}
+  throw Error('unexpected');
+ });
+ assert.equal(calls,1);assert.match(request,/Ракурс/);
+});
