@@ -4,7 +4,7 @@ import {fitnessEnabledFor,fitnessUpdate,fitnessMenu,getFitnessContext,reserveAI}
 import { verify, telegram, question, welcome, answer } from '../lib/bot.mjs';
 import {profilePath,memoryCommand,handleMemory,storage,safeProfile,rememberTopic} from '../lib/memory.mjs';
 import {dialogPath,dialogCommand,handleDialog,priorReply,rememberReply,quotedReply} from '../lib/dialog.mjs';
-import {administratorId,personalChat,groupEntry,groupButton,groupNotice,coachRequest,coachUrl,sharePath,shareCommand,handleShare,copyConsultation} from '../lib/privacy.mjs';
+import {administratorId,personalChat,coachRequest,coachUrl,sharePath,shareCommand,handleShare,copyConsultation} from '../lib/privacy.mjs';
 import {menuAction,memoryTerms,removeMenu} from '../lib/menu.mjs';
 import {bindDaily,isDailyBind} from '../lib/daily.mjs';
 export default { async fetch(request) {
@@ -26,8 +26,11 @@ export default { async fetch(request) {
   const isGroup=['group','supergroup'].includes(message.chat.type);
   if(isGroup) console.info('Group message received:',message.from?.is_bot?'bot_sender':'human_sender',typeof message.text==='string'?'text':'nontext');
   if(message.from?.is_bot) return new Response('OK');
-  const bot=await telegram(token,'getMe');
   if(isGroup){
+   // Daily articles and the persistent pinned entry are the only regular group content.
+   // Ignore all ordinary messages before even calling Telegram or the AI service.
+   if(message.from?.id!==administratorId()||!/^\/(?:pin_entry|daily_bind)(?:@\w+)?$/i.test(String(message.text||'').trim()))return new Response('OK');
+   const bot=await telegram(token,'getMe');
    if(entryCommand(message.text,bot.username)){
     if(message.from?.id===administratorId()){
      const r=await publishGroupEntry(token,message.chat.id,{manual:true});
@@ -39,12 +42,10 @@ export default { async fetch(request) {
     if(await bindDaily(message,token))await telegram(token,'sendMessage',{chat_id:message.chat.id,text:'✅ Ежедневная рубрика подключена. Публикация в 08:00 по Сахалину.',...(message.message_thread_id?{message_thread_id:message.message_thread_id}:{})});
     return new Response('OK');
    }
-   const invite=groupEntry(message,bot.username);
-   console.info('Group routing:',invite?'private_invite':'ignored');
-   if(invite)await telegram(token,'sendMessage',{chat_id:message.chat.id,text:groupNotice,reply_markup:groupButton(bot.username),...(message.message_thread_id?{message_thread_id:message.message_thread_id}:{})});
    return new Response('OK');
   }
   if(!personalChat(message))return new Response('OK');
+  const bot=await telegram(token,'getMe');
   if(coachRequest(message.text)){
    await telegram(token,'sendMessage',{chat_id:message.chat.id,text:'Напиши тренеру в личный чат: '+coachUrl,reply_markup:removeMenu});
    return new Response('OK');
