@@ -90,3 +90,14 @@ body:has(#home:not([hidden])){background:#101010}
 .home-grid-single .home-library{min-height:72px;display:grid;grid-template-columns:32px minmax(0,1fr) 24px;align-items:center;gap:9px;padding:12px 14px}
 .home-library strong,.home-library small{display:block}.home-library small{margin-top:4px}.home-library .tile-arrow{position:static}
 @media(max-width:350px){.sport-card-copy{padding:13px 12px}.sport-card-title{font-size:20px}.sport-card-copy small{font-size:12px}.sport-hybrid .sport-card-title{font-size:27px}}
+
+/* Personal HYROX training log */
+#hy-plan>button.primary{margin:0 0 16px}
+#hy-custom-form h3{font-size:15px;margin:0}
+#hy-custom-form .journal-fields{grid-template-columns:repeat(3,minmax(0,1fr))}
+#hy-custom-form .status{margin:0;color:var(--lime)}
+.hy-result:has(.hy-custom-details){align-items:flex-start}
+.hy-result:has(.hy-custom-details)>div{min-width:0;flex:1;overflow-wrap:anywhere}
+.hy-custom-details{margin-top:8px;font-size:13px}
+.hy-custom-details summary{color:var(--lime);cursor:pointer;padding:8px 0}
+.hy-custom-details p{margin:5px 0;overflow-wrap:anywhere}

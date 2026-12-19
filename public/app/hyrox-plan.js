@@ -40,19 +40,20 @@ function hyroxPlanEditor(c){
  const submit=el('button','Назначить программу HYROX','primary');submit.type='submit';form.append(submit,jbutton('Отмена',()=>{coachEditor=null;renderCoach()}));
  form.addEventListener('submit',e=>{e.preventDefault();if(coachBusy)return;const values={code:c.code,title:title.input.value,days:fields.map(f=>({title:f.title.value,blocks:f.read()}))};confirmCoach('Назначить только программу HYROX на '+fields.length+' трен. дн.?',()=>mutate('hyrox_plan',values))});wrap.append(form);return wrap;
 }
-let hyPlanDay=0,hyPlanDraft=null;
+let hyPlanDay=0,hyPlanDraft=null,hyCustomForm=null;
 function closeHyroxPlanForm(){hyPlanDraft=null}
-function clearHyroxPlan(){closeHyroxPlanForm();hyPlanDay=0;$('hy-plan').replaceChildren()}
+function closeHyroxCustomForm(){hyCustomForm=null}
+function clearHyroxPlan(){closeHyroxCustomForm();closeHyroxPlanForm();hyPlanDay=0;$('hy-plan').replaceChildren()}
 function renderHyroxPlan(){
  const root=$('hy-plan');root.replaceChildren();
- if(!hyData?.member){const p=el('div',undefined,'panel');p.append(el('h2','Мой план HYROX'),el('p','Подключи клуб для персональной программы.'),jbutton('Подключиться',()=>selectTab('schedule'),'secondary'));root.append(p);return}
+ if(!hyData?.member){closeHyroxCustomForm();const p=el('div',undefined,'panel');p.append(el('h2','Мой план HYROX'),el('p','Подключи клуб для персональной программы.'),jbutton('Подключиться',()=>selectTab('schedule'),'secondary'));root.append(p);return}
  const plan=hyData.plan,p=el('div',undefined,'panel');p.append(el('h2','Мой план HYROX'));
- if(!plan?.days?.length){p.append(el('p','Тренер пока не назначил программу HYROX.'));root.append(p);return}
+ if(!plan?.days?.length){p.append(el('p','Тренер пока не назначил программу HYROX.'));root.append(p);renderHyroxCustom(root);return}
  if(hyPlanDraft?.planId!==plan.id)closeHyroxPlanForm();
  hyPlanDay=Math.min(Math.max(hyPlanDay,0),plan.days.length-1);
  p.append(el('h3',plan.title));const choices=el('div',undefined,'program-day-choices'),detail=el('div',undefined,'program-day-detail');choices.setAttribute('aria-label','Дни HYROX');
  function show(i){hyPlanDay=i;for(const [j,b] of [...choices.children].entries()){b.classList.toggle('active',i===j);b.setAttribute('aria-pressed',String(i===j))}const d=plan.days[i];detail.replaceChildren();detail.append(el('h3',d.title));for(const b of d.blocks)detail.append(el('p',hyroxBlockText(b)));
-  detail.append(jbutton('Записать выполнение',()=>{if(hyBusy)return;hyPlanDraft={planId:plan.id,dayIndex:i,nonce:hyNewNonce()};renderHyroxPlan()},'primary'));
+  detail.append(jbutton('Записать выполнение',()=>{if(hyBusy)return;closeHyroxCustomForm();hyPlanDraft={planId:plan.id,dayIndex:i,nonce:hyNewNonce()};renderHyroxPlan()},'primary'));
  }
  for(let i=0;i<plan.days.length;i++)choices.append(jbutton('День '+(i+1),()=>{if(hyBusy)return;closeHyroxPlanForm();show(i);const old=$('hy-plan-result');if(old)old.remove()},'program-day-button'));
  p.append(choices,detail);root.append(p);show(hyPlanDay);
@@ -65,4 +66,40 @@ function renderHyroxPlan(){
   form.addEventListener('submit',async e=>{e.preventDefault();if(hyBusy)return;const total=Number(minutes.input.value)*60+Number(seconds.input.value);if(!Number.isInteger(total)||total<1||total>36000){hyStatus('Укажи время от 1 секунды до 600 минут.');return}submit.disabled=true;try{await hyRequest('hyrox_plan_save',{...draft,date:dateInput.input.value,seconds:total,completion:complete.input.value,confirm:consent.checked})}finally{submit.disabled=false}});
   root.append(form);
  }
+ renderHyroxCustom(root);
+}
+
+function renderHyroxCustom(root){
+ if(hyCustomForm){root.append(hyCustomForm);return}
+ const button=jbutton('＋ Своя тренировка',()=>{
+  if(hyBusy||!hyData?.member)return;
+  closeHyroxPlanForm();hyCustomForm=buildHyroxCustomForm();renderHyroxPlan();hyCustomForm.scrollIntoView?.({block:'start'});
+ },'primary');
+ root.append(button);
+}
+function buildHyroxCustomForm(){
+ const id=hyNewNonce(),form=el('form',undefined,'panel hy-form');form.id='hy-custom-form';
+ form.append(el('h2','Своя тренировка HYROX'),el('p','Запиши выполненные упражнения и фактическую нагрузку.'));
+ const title=jfield('Название','text','',{maxLength:80,placeholder:'Например, интервалы и сани'}),dateInput=jfield('Дата','date',dayKey(Date.now()),{max:dayKey(Date.now()),min:dayKey(Date.now()-365*dayms)});
+ form.append(title.wrap,dateInput.wrap);
+ const blocks=el('div',undefined,'journal-exercises');form.append(blocks);const read=hyroxBlockFields(blocks);
+ const minutes=jfield('Минуты','number','',{min:0,max:600,step:1,required:false}),seconds=jfield('Секунды','number','',{min:0,max:59,step:1,required:false});
+ const grid=el('div',undefined,'hy-form-grid');grid.append(minutes.wrap,seconds.wrap);
+ const completion=hyPlanSelect('Выполнение',[['complete','Завершено'],['partial','Частично']],'complete');
+ form.append(el('h3','Общее время (необязательно)'),grid,completion.wrap);
+ const consent=el('input');consent.type='checkbox';consent.required=true;const label=el('label',undefined,'check');
+ label.append(consent,document.createTextNode('Согласен сохранить личную тренировку до 90 дней после активности.'));form.append(label);
+ const error=el('p',undefined,'status');error.setAttribute('role','status');form.append(error);
+ const submit=el('button','Сохранить тренировку','primary');submit.type='submit';form.append(submit,jbutton('Отмена',()=>{if(hyBusy)return;closeHyroxCustomForm();renderHyroxPlan()}));
+ form.addEventListener('submit',async e=>{
+  e.preventDefault();if(hyBusy)return;error.textContent='';
+  const values=read(),blank=minutes.input.value===''&&seconds.input.value==='',total=blank?null:Number(minutes.input.value)*60+Number(seconds.input.value);
+  if(!values.length){error.textContent='Добавь хотя бы одно упражнение.';return}
+  if(total!==null&&(!Number.isInteger(total)||total<1||total>36000)){error.textContent='Укажи время до 600 минут или оставь поля пустыми.';return}
+  if(!consent.checked){error.textContent='Подтверди сохранение.';return}
+  submit.disabled=true;form.inert=true;
+  try{if(!await hyRequest('hyrox_custom_save',{nonce:id,title:title.input.value,date:dateInput.input.value,blocks:values,seconds:total,completion:completion.input.value,confirm:consent.checked}))error.textContent=$('hy-status').textContent||'Не удалось сохранить тренировку.'}
+  finally{submit.disabled=false;form.inert=false}
+ });
+ return form;
 }

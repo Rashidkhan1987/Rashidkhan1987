@@ -53,3 +53,14 @@ test('HYROX client sees only HYROX plan, can select day 2 and clear without touc
  ctx.$=id=>id==='hy-plan'?root:null;ctx.hyBusy=false;run('renderHyroxPlan()');find(root,'День 2').click();assert.ok(find(root,'Wall Balls · 2 × 20 повторений · 6 кг'));assert.equal(find(root,'Бег · 500 метров'),undefined);
  run('clearHyroxPlan()');assert.equal(root.children.length,0);
 });
+test('client can record personal HYROX without coach plan, select exercises and submit actual workload',async()=>{
+ const {ctx,root,run,sent}=setup();vm.runInContext(readFileSync(new URL('../public/app/hyrox-plan.js',import.meta.url),'utf8'),ctx);
+ ctx.hyData={member:true,plan:null};ctx.hyBusy=false;ctx.dayms=86400000;ctx.hyNewNonce=()=> 'custom-test-nonce';ctx.document={createTextNode:t=>new Node('text',t)};ctx.hyRequest=async(action,values)=>{sent.push({action,values});return true};
+ run('renderHyroxPlan()');find(root,'＋ Своя тренировка').click();
+ let form=all(root,n=>n.tag==='form')[0];assert.ok(form);const inputs=all(form,n=>n.tag==='input');const selects=all(form,n=>n.tag==='select');
+ inputs[0].value='Самостоятельная тренировка';inputs[2].value='Бег';inputs[3].value='1000';inputs[4].value='2';selects[1].value='meters';inputs.at(-1).checked=true;
+ run('renderHyroxPlan()');assert.equal(all(root,n=>n.tag==='form')[0],form);
+ await form.listeners.submit({preventDefault(){}});
+ assert.equal(sent[0].action,'hyrox_custom_save');assert.equal(sent[0].values.title,'Самостоятельная тренировка');assert.equal(sent[0].values.blocks[0].name,'Бег');assert.equal(sent[0].values.blocks[0].amount,1000);assert.equal(sent[0].values.blocks[0].rounds,2);assert.equal(sent[0].values.seconds,null);
+ run('clearHyroxPlan()');assert.equal(root.children.length,0);assert.equal(run('hyCustomForm'),null);
+});

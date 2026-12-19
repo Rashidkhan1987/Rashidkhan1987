@@ -16,7 +16,7 @@ export default {async fetch(request){
   if(body.action==='journal_dashboard')return json({journal:await journalDashboard(token,user.id)});
   if(['journal_save','journal_delete'].includes(body.action))return json(await journalAction(token,user.id,body.action,body));
   if(body.action==='hyrox_dashboard')return json({hyrox:await hyroxDashboard(token,user.id)});
-  if(['hyrox_save','hyrox_delete','hyrox_wod','hyrox_plan_save'].includes(body.action))return json(await hyroxAction(token,user.id,body.action,body));
+  if(['hyrox_save','hyrox_delete','hyrox_wod','hyrox_plan_save','hyrox_custom_save'].includes(body.action))return json(await hyroxAction(token,user.id,body.action,body));
   if(body.action==='coach_dashboard')return json({coach:await coachDashboard(token,user.id)});
   if(body.action==='coach_action')return json(await coachAction(token,user.id,body));
   if(body.action==='dashboard')return json({dashboard:await miniDashboard(token,user.id)});

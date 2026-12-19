@@ -64,3 +64,20 @@ test('independent strength and HYROX plans, owner authorization, results and cle
   assert.throws(()=>parseHyroxPlan('План',Array(6).fill(days[0])),{status:400});
  }finally{if(old===undefined)delete process.env.ADMIN_TELEGRAM_CHAT_ID;else process.env.ADMIN_TELEGRAM_CHAT_ID=old}
 });
+test('custom HYROX training without coach plan is private, validated, idempotent and deletable',async()=>{
+ const {rows,db,run}=setup(),m=rows.get(clubPath(token)).profile.members[code(1)];
+ m.trainingPlan={title:'Strength',exercises:[]};
+ const workout={nonce:randomUUID(),title:'Свои интервалы',date:day,seconds:null,completion:'complete',confirm:true,blocks:[{name:'Бег',unit:'meters',amount:800,rounds:4,load:null},{name:'Wall Balls',unit:'reps',amount:20,rounds:2,load:6}]};
+ for(const patch of [{confirm:false},{seconds:0},{date:'2099-01-01'},{title:'<script>'},{blocks:[]},{blocks:[{...workout.blocks[0],amount:0}]},{blocks:[{...workout.blocks[0],unit:'bad'}]},{blocks:Array(13).fill(workout.blocks[0])}])await assert.rejects(run(1,'hyrox_custom_save',{...workout,...patch}),{status:400});
+ await assert.rejects(run(3,'hyrox_custom_save',workout),{status:409});
+ const saved=await run(1,'hyrox_custom_save',workout);
+ assert.equal(saved.hyrox.plan,null);assert.equal(saved.hyrox.results[0].benchmark,'custom');assert.equal(saved.hyrox.results[0].seconds,null);assert.deepEqual(saved.hyrox.results[0].blocks,workout.blocks);
+ assert.equal((await run(1,'hyrox_custom_save',workout)).hyrox.results.length,1);
+ await assert.rejects(run(1,'hyrox_custom_save',{...workout,seconds:600}),{status:409});
+ assert.deepEqual((await hyroxDashboard(token,1,db,now)).results[0].blocks,workout.blocks);
+ assert.equal((await hyroxDashboard(token,2,db,now)).results.length,0);
+ const owner=process.env.ADMIN_TELEGRAM_CHAT_ID;process.env.ADMIN_TELEGRAM_CHAT_ID='99';try{assert.doesNotMatch(JSON.stringify(await coachDashboard(token,99,db,now)),/Свои интервалы/)}finally{if(owner===undefined)delete process.env.ADMIN_TELEGRAM_CHAT_ID;else process.env.ADMIN_TELEGRAM_CHAT_ID=owner}
+ assert.deepEqual(rows.get(clubPath(token)).profile.members[code(1)].trainingPlan,m.trainingPlan);
+ await run(2,'hyrox_delete',{confirm:true,resultId:workout.nonce});assert.equal((await hyroxDashboard(token,1,db,now)).results.length,1);
+ await run(1,'hyrox_delete',{confirm:true,resultId:workout.nonce});assert.equal((await hyroxDashboard(token,1,db,now)).results.length,0);
+});
