@@ -26,7 +26,7 @@
  <header><div class="brand"><div class="mark" aria-hidden="true">G.</div><div><strong>GSPORT<span>.</span></strong><small>FITNESS CLUB</small></div></div><button id="refresh" class="icon" aria-label="Обновить">↻</button></header>
  <p id="status" role="status" class="status">Загружаем твой кабинет…</p>
  <section id="home" class="screen" hidden>
-  <div id="stories" class="story-section" hidden><div class="story-heading"><h2>Истории</h2><button id="story-refresh" class="text-button" aria-label="Обновить истории">↻</button></div><div id="story-strip" class="story-strip"></div><p id="story-status" class="status" role="status"></p></div>
+  <div id="stories" class="story-section" hidden><div class="story-heading"><h2>Истории</h2><button id="story-refresh" class="text-button" aria-label="Обновить истории" hidden>↻</button></div><div id="story-strip" class="story-strip"></div><p id="story-status" class="status" role="status"></p></div>
   <div class="sport-directions">
    <button class="sport-card sport-strength" data-tab="journal">
     <img src="/app/images/strength.webp" width="1000" height="563" alt="">
@@ -152,8 +152,7 @@
   <p id="community-status" class="status" role="status"></p><div id="community-content"></div>
  </section>
  <section id="social" class="screen" hidden>
-  <div class="social-title"><h1 id="social-title">Чаты<span>.</span></h1><button id="social-refresh" class="icon" aria-label="Обновить">↻</button></div>
-  <div class="social-tabs" id="social-tabs"><button data-social-tab="groups" class="active">Группы</button><button data-social-tab="direct">Личные</button><button data-social-tab="settings">Настройки</button></div>
+  <div class="social-title" id="social-title-row"><button id="social-back" class="icon" aria-label="Назад" hidden>‹</button><h1 id="social-title">Чаты</h1><button id="social-new" class="icon social-new" aria-label="Новый чат">＋</button><button id="social-refresh" class="icon" aria-label="Обновить" hidden>↻</button></div>
   <p id="social-status" class="status" role="status"></p><div id="social-content"></div>
  </section>
  <section id="outside" class="screen" hidden><h1>Открой в Telegram</h1><p>Личный кабинет доступен только через кнопку Gsport Fitness в нашем боте.</p></section>

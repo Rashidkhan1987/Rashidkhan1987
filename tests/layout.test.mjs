@@ -65,3 +65,10 @@ test('club stories appear above the sport cards alongside the new community nav 
  assert.match(html,/id="story-overlay"[^>]*role="dialog"/);
  assert.match(html,/src="\/app\/stories.js"/);
 });
+test('chat navigation is unified, with new chat and back controls rather than three subtabs',()=>{
+ assert.match(section('social'),/id="social-new"/);assert.match(section('social'),/id="social-back"/);assert.doesNotMatch(section('social'),/data-social-tab/);
+ const social=readFileSync(new URL('../public/app/social.js',import.meta.url),'utf8');
+ assert.match(social,/soc\.previews/);assert.match(social,/chat-row/);assert.match(social,/Найти человека/);
+ const stories=readFileSync(new URL('../public/app/stories.js',import.meta.url),'utf8');
+ assert.match(stories,/storyGroups/);assert.match(stories,/story-gestures/);assert.match(stories,/Опубликовать историю/);assert.doesNotMatch(stories,/hyPlanSelect/);
+});

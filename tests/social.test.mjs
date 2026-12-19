@@ -63,3 +63,21 @@ test('feed supports comments and likes, suppresses deleted parents and cross-roo
  const list=(await run(1,'messages',{room:'feed'})).messages;assert.equal(list[0].likes,1);assert.equal(list[1].reply.id,post.id);
  await run(1,'delete',{message:post.id});assert.equal((await run(2,'messages',{room:'feed'})).messages.length,0)
 });
+test('unified inbox previews contain only eligible rooms and omit blocked participants',async()=>{
+ const {run,join}=setup(),b=socialId(token,2),a=socialId(token,1);
+ await join(1,'Alpha');await join(2,'Beta');await join(3,'Gamma');
+ await run(1,'request',{peer:b});await run(2,'respond',{peer:a,accept:true});
+ await run(1,'send',{peer:b,text:'Личное сообщение',nonce:randomUUID()});
+ await run(1,'send',{room:'club',text:'Публичный чат',nonce:randomUUID()});
+ const one=await run(2,'state'),outside=await run(3,'state'),key=one.links.find(l=>l.person.id===a).key;
+ assert.equal(one.previews[key].text,'Личное сообщение');assert.equal(outside.previews[key],undefined);assert.equal(outside.previews.club.text,'Публичный чат');
+ await run(2,'block',{peer:a});const blocked=await run(2,'state');assert.equal(blocked.previews[key],undefined);assert.equal(blocked.previews.club,null)
+});
+test('multiple stories share an opaque author grouping key without exposing Telegram IDs',async()=>{
+ const {run,join,story}=setup();await join(1,'Alpha');await join(2,'Beta');
+ const fields={kind:'text',category:'club',caption:'Тест',confirm:true};
+ await story(1,'publish',{...fields,id:randomUUID()});await story(1,'publish',{...fields,id:randomUUID()});await story(2,'publish',{...fields,id:randomUUID()});
+ const list=(await story(3,'list')).stories;
+ assert.equal(list[0].group,list[1].group);assert.notEqual(list[0].group,list[2].group);
+ assert.equal(list[0].authorLabel,'Alpha');assert.equal(list[0].peer,undefined);assert.match(list[0].group,/^[a-f0-9]{24}$/)
+});
