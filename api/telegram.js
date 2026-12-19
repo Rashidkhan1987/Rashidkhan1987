@@ -2,6 +2,7 @@ import { verify, telegram, question, welcome, answer } from '../lib/bot.mjs';
 import {profilePath,memoryCommand,handleMemory,storage,safeProfile,rememberTopic} from '../lib/memory.mjs';
 import {dialogPath,dialogCommand,handleDialog,priorReply,rememberReply,quotedReply} from '../lib/dialog.mjs';
 import {administratorId,personalChat,groupEntry,groupButton,groupNotice,sharePath,shareCommand,handleShare,copyConsultation} from '../lib/privacy.mjs';
+import {menuAction,menuKeyboard} from '../lib/menu.mjs';
 export default { async fetch(request) {
  if(request.method!=='POST') return Response.json({service:'fitness-ai-bot',ready:true});
  const token=process.env.TELEGRAM_BOT_TOKEN;
@@ -23,18 +24,37 @@ export default { async fetch(request) {
   if(!personalChat(message))return new Response('OK');
   const admin=administratorId();
   const sp=sharePath(token,message.from.id);
-  const sc=shareCommand(message.text,bot.username);
+  const action=menuAction(message.text);
+  const dp=dialogPath(token,message.chat.id,message.from?.id);
+  const path=profilePath(token,message.chat.id,message.from?.id);
+  if(action==='menu'||question(message,bot.username)?.welcome){
+   await telegram(token,'sendMessage',{chat_id:message.chat.id,text:welcome,reply_markup:menuKeyboard()});
+   return new Response('OK');
+  }
+  if(action==='memoryOn'||action==='memoryOff'){
+   const enabling=action==='memoryOn';
+   const results=await Promise.allSettled([
+    handleMemory({name:enabling?'memory_on':'forget'},path),
+    handleDialog(enabling?'dialog_on':'dialog_off',dp)
+   ]);
+   const complete=results.every(r=>r.status==='fulfilled');
+   const result=complete?(enabling?'Память профиля и краткая память диалога включены. Просто продолжай задавать вопросы.':'Память профиля и диалога выключена и удалена. Настройка передачи администратору не изменена.'):'Не удалось изменить обе настройки памяти. '+results.map((r,i)=>(i===0?'Профиль: ':'Диалог: ')+(r.status==='fulfilled'?(enabling?'включён':'выключен'):'не удалось изменить')).join('\n')+'. Попробуй ещё раз.';
+   await telegram(token,'sendMessage',{chat_id:message.chat.id,text:result,reply_markup:menuKeyboard()});
+   return new Response('OK');
+  }
+  const shareAction={shareOn:'share_on',shareConfirm:'share_confirm',shareOff:'share_off'};
+  const sc=shareAction[action]||shareCommand(message.text,bot.username);
   if(sc){
    let result;
    try{result=sc==='myid'?'Твой Telegram ID: '+message.from.id:await handleShare(sc,sp,admin)}catch{console.error('Share command failed');result='Настройки передачи временно недоступны. Попробуй позже.';}
-   await telegram(token,'sendMessage',{chat_id:message.chat.id,text:result});
+   const confirm=sc==='share_on'&&result.includes('/share_confirm');
+   if(confirm)result=result.replace('отправь /share_confirm','нажми «Согласен на передачу»');
+   await telegram(token,'sendMessage',{chat_id:message.chat.id,text:result,reply_markup:menuKeyboard(confirm)});
    return new Response('OK');
   }
   const cmd=memoryCommand(message.text,bot.username);
   const dc=dialogCommand(message.text,bot.username);
-  const dp=dialogPath(token,message.chat.id,message.from?.id);
   const thread=message.message_thread_id||0;
-  const path=profilePath(token,message.chat.id,message.from?.id);
   const q=cmd||dc?{memory:true}:question(message,bot.username);
   if(isGroup) console.info('Group routing:',q?'accepted':'ignored');
   if(!q) return new Response('OK');
