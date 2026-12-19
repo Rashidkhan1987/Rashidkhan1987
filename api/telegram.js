@@ -15,7 +15,9 @@ export default { async fetch(request) {
   if(message.from?.is_bot) return new Response('OK');
   const bot=await telegram(token,'getMe');
   if(isGroup){
-   if(groupEntry(message,bot.username))await telegram(token,'sendMessage',{chat_id:message.chat.id,text:groupNotice,reply_markup:groupButton(bot.username),...(message.message_thread_id?{message_thread_id:message.message_thread_id}:{})});
+   const invite=groupEntry(message,bot.username);
+   console.info('Group routing:',invite?'private_invite':'ignored');
+   if(invite)await telegram(token,'sendMessage',{chat_id:message.chat.id,text:groupNotice,reply_markup:groupButton(bot.username),...(message.message_thread_id?{message_thread_id:message.message_thread_id}:{})});
    return new Response('OK');
   }
   if(!personalChat(message))return new Response('OK');

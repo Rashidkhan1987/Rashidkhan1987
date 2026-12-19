@@ -42,12 +42,18 @@ test('production webhook never sends group messages to AI and offers private but
  const run=text=>handler.fetch(new Request('https://example.test/api/telegram',{method:'POST',headers:{'x-telegram-bot-api-secret-token':secretFor('test-token')},body:JSON.stringify({message:{message_id:1,chat:{type:'supergroup',id:-42},from:{id:1,is_bot:false},text}})}));
  try{
   assert.equal((await run('Как правильно питаться чтобы выглядеть как элитные гибридные атлеты')).status,200);
-  assert.equal(delivered.length,0);
+  assert.equal(delivered.length,1);
+  for(const text of ['Для чего нужен креатин?','Креатин','Л-карнитин','Составь план питания','Сколько протеина принимать']){
+   const before=delivered.length;assert.equal((await run(text)).status,200);assert.equal(delivered.length,before+1);
+   const out=delivered.at(-1);assert.equal(out.chat_id,-42);assert.ok(!out.text.includes(text));assert.ok(!out.reply_parameters);assert.equal(out.reply_markup.inline_keyboard[0][0].url,'https://t.me/FitBot?start=consult');
+  }
+  for(const text of ['Какая завтра погода?','Спасибо!','Я купил креатин вчера','/ask@OtherBot Креатин?']){const before=delivered.length;assert.equal((await run(text)).status,200);assert.equal(delivered.length,before);}
+  const before=delivered.length;
   assert.equal((await run('/consult')).status,200);
-  assert.equal(delivered.length,1);assert.equal(delivered[0].chat_id,-42);
+  assert.equal(delivered.length,before+1);assert.equal(delivered[0].chat_id,-42);
   assert.equal(delivered[0].reply_markup.inline_keyboard[0][0].url,'https://t.me/FitBot?start=consult');
   assert.equal((await run('/ask Креатин?')).status,200);
-  assert.equal(delivered.length,2);assert.ok(!delivered[1].text.includes('Креатин'));
+  assert.equal(delivered.length,before+2);assert.ok(!delivered.at(-1).text.includes('Креатин'));
   assert.equal(aiCalls,0);
  }finally{globalThis.fetch=originalFetch;if(oldToken===undefined)delete process.env.TELEGRAM_BOT_TOKEN;else process.env.TELEGRAM_BOT_TOKEN=oldToken;}
 });

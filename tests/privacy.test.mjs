@@ -34,7 +34,7 @@ test('API sends replies only privately and admin copies only after consent',asyn
   assert.equal(sent.filter(m=>m.chat_id===99).length,1);
   await run(2,'Питание');assert.equal(sent.filter(m=>m.chat_id===99).length,1);
   await run(1,'/share_off');await run(1,'Питание');assert.equal(sent.filter(m=>m.chat_id===99).length,1);
-  await run(1,'Питание','group');assert.equal(calls,4);
+  await run(1,'Питание','group');assert.equal(calls,4);assert.equal(sent.at(-1).chat_id,-42);assert.ok(sent.at(-1).reply_markup);assert.equal(sent.filter(m=>m.chat_id===99).length,1);
   await run(99,'/myid');assert.match(sent.at(-1).text,/99/);
  }finally{Object.assign(storage,oldStorage);globalThis.fetch=oldFetch;for(const k of ['TELEGRAM_BOT_TOKEN','AI_GATEWAY_API_KEY','ADMIN_TELEGRAM_CHAT_ID']){if(oldEnv[k]===undefined)delete process.env[k];else process.env[k]=oldEnv[k];}}
 });
