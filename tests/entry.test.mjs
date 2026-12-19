@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {bindDaily} from '../lib/daily.mjs';
-import {publishBoundEntry,publishGroupEntry,entryCommand} from '../lib/entry.mjs';
+import {publishBoundEntry,publishGroupEntry,entryCommand,refreshBoundChannelEntry} from '../lib/entry.mjs';
 test('only bound group gets one entry message and silent pin; no unpin',async()=>{
  const rows=new Map(),calls=[];let seq=0;
  const db={read:async k=>rows.get(k)||null,write:async(k,v,etag)=>{assert.equal(rows.get(k)?.etag,etag);rows.set(k,{profile:structuredClone(v),etag:String(++seq)})}};
@@ -24,4 +24,16 @@ test('failed pin keeps the message and retries it without creating duplicate; no
  assert.equal((await publishGroupEntry('t',-1,{db,send,owner:null})).status,'not_bound');assert.equal(sent,0);
  assert.equal((await publishGroupEntry('t',-1,{db,send,owner:99})).status,'posted_not_pinned');
  allow=true;assert.equal((await publishGroupEntry('t',-1,{db,send,owner:99,manual:true})).status,'pinned');assert.equal(sent,1);assert.equal(pins,2);assert.equal(entryCommand('/pin_entry@Other','FitBot'),false);
+});
+
+test('existing channel menu is edited in place exactly once, adds booking deep link',async()=>{
+ const rows=new Map(),calls=[];let seq=0;
+ const db={read:async k=>rows.get(k)||null,write:async(k,v,etag)=>{assert.equal(rows.get(k)?.etag,etag);rows.set(k,{profile:structuredClone(v),etag:String(++seq)})}};
+ const send=async(token,method,body)=>{calls.push({method,body});if(method==='getChat')return {id:-100222,type:'channel'};if(method==='getChatMember')return body.user_id===99?{status:'creator'}:{status:'administrator',can_post_messages:true,can_edit_messages:true};if(method==='getMe')return {id:123,username:'FitBot'};if(method==='sendMessage')return {message_id:42};if(method==='pinChatMessage')return true;if(method==='editMessageText')return {message_id:42};throw Error('unexpected')};
+ const {bindDestination}=await import('../lib/daily.mjs');
+ await bindDestination('test',{chatId:-100222,chatType:'channel',owner:99},db);await publishGroupEntry('test',-100222,{db,send,owner:99,channel:true});
+ const key=[...rows.keys()].find(k=>k.startsWith('entry/'));delete rows.get(key).profile.menuVersion;
+ assert.equal((await refreshBoundChannelEntry('test',{db,send,owner:99})).status,'pinned');
+ const edit=calls.find(x=>x.method==='editMessageText');assert.equal(edit.body.message_id,42);assert.equal(edit.body.reply_markup.inline_keyboard[2][0].url,'https://t.me/FitBot?start=book');assert.equal(calls.filter(x=>x.method==='sendMessage').length,1);
+ assert.equal((await refreshBoundChannelEntry('test',{db,send,owner:99})).status,'already_pinned');assert.equal(calls.filter(x=>x.method==='editMessageText').length,1);
 });

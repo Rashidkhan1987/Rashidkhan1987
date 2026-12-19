@@ -1,4 +1,4 @@
-import {publishBoundEntry} from '../lib/entry.mjs';
+import {publishBoundEntry,refreshBoundChannelEntry} from '../lib/entry.mjs';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {telegram,secretFor,webhookUrl,answer} from '../lib/bot.mjs';
 import {probeMemory} from '../lib/memory.mjs';
@@ -20,6 +20,7 @@ if(process.env.VERCEL_ENV==='production' && token){
  if(process.env.FITNESS_ENTRY_PIN_ON_DEPLOY==='1'){
   try{status.entry=(await publishBoundEntry(token)).status;console.log('Group entry status:',status.entry)}catch{status.entry='error';console.error('Group entry setup failed');}
  }
+ try{status.channelMenu=(await refreshBoundChannelEntry(token)).status;console.log('Channel menu setup status:',status.channelMenu)}catch{status.channelMenu='error';console.error('Channel menu setup failed');}
  try{await probeMemory();status.memory='verified';}catch{status.memory='unavailable';console.error('Private storage check failed');}
  const auth=process.env.AI_GATEWAY_API_KEY||process.env.VERCEL_OIDC_TOKEN;
  if(auth){

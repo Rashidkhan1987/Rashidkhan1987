@@ -1,6 +1,6 @@
 import {channelRequest,connectChannel,channelResult,channelPicker} from '../lib/channel.mjs';
 import {entryCommand,publishGroupEntry} from '../lib/entry.mjs';
-import {clubUpdate} from '../lib/club.mjs';
+import {clubUpdate,bookingRoute} from '../lib/club.mjs';
 import {fitnessEnabledFor,fitnessUpdate,fitnessMenu,getFitnessContext,reserveAI} from '../lib/fitness.mjs';
 import { verify, telegram, question, welcome, answer } from '../lib/bot.mjs';
 import {profilePath,memoryCommand,handleMemory,storage,safeProfile,rememberTopic} from '../lib/memory.mjs';
@@ -36,6 +36,12 @@ export default { async fetch(request) {
    return new Response('OK');
   }
   const v2=fitnessEnabledFor(update.callback_query?.from?.id||message?.from?.id);
+  if(bookingRoute(update)){
+   const user=update.callback_query?.from||message?.from,chat=update.callback_query?.message?.chat||message?.chat;
+   if(chat?.type!=='private'||chat.id!==user?.id)return new Response('OK');
+   try{if(await clubUpdate(update,token,{bookingOnly:!v2}))return new Response('OK');}
+   catch{console.error('Booking unavailable');await telegram(token,'sendMessage',{chat_id:user.id,text:'Расписание временно недоступно. Попробуй позже или свяжись с тренером: '+coachUrl});return new Response('OK');}
+  }
   if(v2&&(update.callback_query||message?.chat?.type==='private')){
    try{if(await clubUpdate(update,token)||await fitnessUpdate(update,token))return new Response('OK');}
    catch{console.error('Fitness feature unavailable');const u=update.callback_query?.from||message?.from;

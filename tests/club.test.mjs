@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {clubUpdate,clubPath,parseSlot,morningReminders} from '../lib/club.mjs';
+import {clubUpdate,clubPath,parseSlot,morningReminders,bookingRoute} from '../lib/club.mjs';
 import {fitnessPath} from '../lib/fitness.mjs';
 import {validTechniqueVideo,analyzeTechniqueVideo} from '../lib/video.mjs';
 import {default as morningHandler} from '../api/morning.js';
@@ -67,4 +67,16 @@ test('short video byte-only download rejects bad input and does not persist vide
   throw Error('unexpected');
  });
  assert.equal(calls,1);assert.match(request,/Ракурс/);
+});
+
+test('booking start lists open time before consent, reserves for ordinary clients and hides occupied slots',async()=>{
+ const f=fake();const when=new Date(Date.now()+3*86400000);const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Sakhalin',year:'numeric',month:'2-digit',day:'2-digit'}).format(when)+' 18:00';
+ await f.run(f.cb('co:addslot',99));await f.run(f.msg(date,99));const slot=f.record().slots[0];
+ const run=u=>clubUpdate(u,f.token,{db:f.db,send:f.send,adminId:f.adminId,bookingOnly:true});
+ const start=f.msg('/start book',1);assert.ok(bookingRoute(start));assert.ok(await run(start));
+ assert.match(f.sent.at(-1).text,/Свободное время/);assert.match(f.sent.at(-1).text,/18:00/);assert.equal(Object.keys(f.record().members).length,0);
+ assert.ok(bookingRoute(f.cb('join_booking')));await run(f.cb('join_booking'));await run(f.cb('book:'+slot.id));
+ assert.equal(f.record().slots[0].booked,Object.keys(f.record().members)[0]);assert.equal(f.sent.at(-1).chat_id,99);
+ await run(f.msg('/start book',2));assert.match(f.sent.at(-1).text,/нет свободных/);assert.doesNotMatch(f.sent.at(-1).text,/18:00/);
+ assert.equal(bookingRoute(f.cb('coach',2)),false);await run(f.cb('cancel:'+slot.id));assert.equal(f.record().slots[0].booked,null);
 });
