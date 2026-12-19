@@ -1,4 +1,4 @@
-import {channelRequest,connectChannel,channelResult} from '../lib/channel.mjs';
+import {channelRequest,connectChannel,channelResult,channelPicker} from '../lib/channel.mjs';
 import {entryCommand,publishGroupEntry} from '../lib/entry.mjs';
 import {clubUpdate} from '../lib/club.mjs';
 import {fitnessEnabledFor,fitnessUpdate,fitnessMenu,getFitnessContext,reserveAI} from '../lib/fitness.mjs';
@@ -18,8 +18,9 @@ export default { async fetch(request) {
   if(channelRequest(message)){
    if(message.from?.id!==administratorId()||!personalChat(message))return new Response('OK');
    let status;
-   try{status=(await connectChannel(message,token)).status;}catch{console.error('Channel setup unavailable');status='error';}
-   await telegram(token,'sendMessage',{chat_id:message.from.id,text:channelResult(status)});
+   try{status=(await connectChannel(message,token)).status;}catch(e){console.error('Channel setup unavailable:',e.message?.startsWith('telegram_')?e.message:'internal');status='error';}
+   console.info('Channel setup status:',status);
+   await telegram(token,'sendMessage',{chat_id:message.from.id,text:channelResult(status),reply_markup:status==='choose_channel'?channelPicker:removeMenu});
    return new Response('OK');
   }
   const cb=update.callback_query;

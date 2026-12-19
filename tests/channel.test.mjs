@@ -22,13 +22,14 @@ test('channel switch requires authenticated owner, private channel and rights, t
   await bindDaily({from:{id:99},chat:{type:'supergroup',id:-111}},'test',db,send);
   const before=calls.length;
   assert.equal((await connectChannel({...m,from:{id:98},chat:{id:98,type:'private'}},'test',{db,send})).status,'ignored');
-  assert.equal(await connectChannel({...m,forward_origin:undefined},'test',{db,send}),null);
+  assert.equal((await connectChannel({...m,forward_origin:undefined},'test',{db,send})).status,'choose_channel');
   assert.equal(calls.length,before);
   publicChannel=true;assert.equal((await connectChannel(m,'test',{db,send})).status,'not_private_channel');
   publicChannel=false;allowRights=false;assert.equal((await connectChannel(m,'test',{db,send})).status,'bot_not_admin');
   allowRights=true;assert.equal((await connectChannel(m,'test',{db,send})).status,'posted_not_pinned');
   assert.equal(binding().chatId,-111);
-  allowPin=true;assert.equal((await connectChannel(m,'test',{db,send})).status,'connected');
+  allowPin=true;const shared={...m,text:undefined,forward_origin:undefined,chat_shared:{request_id:734021,chat_id:-222}};
+  assert.equal((await connectChannel(shared,'test',{db,send})).status,'connected');
   assert.equal(binding().chatId,-222);assert.equal(binding().chatType,'channel');
   assert.equal(calls.filter(c=>c.method==='sendMessage').length,1);
   let posts=0;const fetcher=async(url,opts)=>{posts++;assert.equal(opts.body.get('chat_id'),'-222');return Response.json({ok:true})};
