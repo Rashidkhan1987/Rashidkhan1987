@@ -24,6 +24,9 @@
     "api/workout.js": {
       "maxDuration": 60
     },
+    "api/stories.js": {
+      "maxDuration": 60
+    },
     "api/personal.js": {
       "maxDuration": 60
     },
@@ -81,7 +84,7 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"
+          "value": "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self'; connect-src 'self'; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
         }
       ]
     }

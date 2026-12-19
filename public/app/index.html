@@ -18,12 +18,14 @@
 <script defer src="/app/hyrox-plan.js"></script>
 <script defer src="/app/hyrox-live.js"></script>
 <script defer src="/app/personal.js"></script>
+<script defer src="/app/stories.js"></script>
 </head>
 <body>
 <main class="shell">
  <header><div class="brand"><div class="mark" aria-hidden="true">G.</div><div><strong>GSPORT<span>.</span></strong><small>FITNESS CLUB</small></div></div><button id="refresh" class="icon" aria-label="Обновить">↻</button></header>
  <p id="status" role="status" class="status">Загружаем твой кабинет…</p>
  <section id="home" class="screen" hidden>
+  <div id="stories" class="story-section" hidden><div class="story-heading"><h2>Истории</h2><button id="story-refresh" class="text-button" aria-label="Обновить истории">↻</button></div><div id="story-strip" class="story-strip"></div><p id="story-status" class="status" role="status"></p></div>
   <div class="sport-directions">
    <button class="sport-card sport-strength" data-tab="journal">
     <img src="/app/images/strength.webp" width="1000" height="563" alt="">
@@ -149,6 +151,7 @@
  </section>
  <section id="outside" class="screen" hidden><h1>Открой в Telegram</h1><p>Личный кабинет доступен только через кнопку Gsport Fitness в нашем боте.</p></section>
 </main>
+<div id="story-overlay" class="story-overlay" role="dialog" aria-modal="true" aria-label="История Gsport" hidden><div id="story-dialog" class="story-dialog"></div></div>
 <nav id="nav" hidden><button data-tab="home" class="active"><span>⌂</span>Главная</button><button data-tab="training"><span aria-hidden="true">▤</span>Силовые</button><button data-tab="hyrox"><span class="nav-hy">H</span>HYROX</button><button data-tab="profile"><span>◎</span>Профиль</button><button id="coach-nav" data-tab="coach" hidden><span>⚙</span>Тренер</button></nav>
 </body>
 </html>

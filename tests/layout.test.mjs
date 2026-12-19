@@ -59,3 +59,9 @@ test('HYROX no longer offers a live simulation but race date is retained in My p
  assert.match(section('hyrox'),/id="hy-training" hidden><div id="hy-plan"><\/div><div id="hy-live"><\/div>/);
  assert.doesNotMatch(section('hyrox'),/Таймер симуляции/);
 });
+test('club stories appear above the sport cards without adding a public nav tab',()=>{
+ const home=section('home');
+ assert.ok(home.indexOf('id="stories"')>=0&&home.indexOf('id="stories"')<home.indexOf('class="sport-directions"'));
+ assert.match(html,/id="story-overlay"[^>]*role="dialog"/);
+ assert.match(html,/src="\/app\/stories.js"/);
+});
