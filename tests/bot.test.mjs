@@ -43,9 +43,9 @@ test('production webhook never sends group messages to AI and offers private but
  try{
   assert.equal((await run('Как правильно питаться чтобы выглядеть как элитные гибридные атлеты')).status,200);
   assert.equal(delivered.length,1);
-  for(const text of ['Для чего нужен креатин?','Креатин','Л-карнитин','Составь план питания','Сколько протеина принимать']){
+  for(const text of ['Для чего нужен креатин?','Креатин','Л-карнитин','Составь план питания','Сколько протеина принимать','Как связаться с тренером?']){
    const before=delivered.length;assert.equal((await run(text)).status,200);assert.equal(delivered.length,before+1);
-   const out=delivered.at(-1);assert.equal(out.chat_id,-42);assert.ok(!out.text.includes(text));assert.ok(!out.reply_parameters);assert.equal(out.reply_markup.inline_keyboard[0][0].url,'https://t.me/FitBot?start=consult');
+   const out=delivered.at(-1);assert.equal(out.chat_id,-42);assert.ok(!out.text.includes(text));assert.ok(!out.reply_parameters);assert.equal(out.reply_markup.inline_keyboard[0][0].url,'https://t.me/FitBot?start=consult');assert.equal(out.reply_markup.inline_keyboard[1][0].url,'https://t.me/Rashidos');assert.match(out.reply_markup.inline_keyboard[1][0].text,/Связаться с тренером/);
   }
   for(const text of ['Какая завтра погода?','Спасибо!','Я купил креатин вчера','/ask@OtherBot Креатин?']){const before=delivered.length;assert.equal((await run(text)).status,200);assert.equal(delivered.length,before);}
   const before=delivered.length;

@@ -1,7 +1,7 @@
 import { verify, telegram, question, welcome, answer } from '../lib/bot.mjs';
 import {profilePath,memoryCommand,handleMemory,storage,safeProfile,rememberTopic} from '../lib/memory.mjs';
 import {dialogPath,dialogCommand,handleDialog,priorReply,rememberReply,quotedReply} from '../lib/dialog.mjs';
-import {administratorId,personalChat,groupEntry,groupButton,groupNotice,sharePath,shareCommand,handleShare,copyConsultation} from '../lib/privacy.mjs';
+import {administratorId,personalChat,groupEntry,groupButton,groupNotice,coachRequest,coachUrl,sharePath,shareCommand,handleShare,copyConsultation} from '../lib/privacy.mjs';
 import {menuAction,memoryTerms,removeMenu} from '../lib/menu.mjs';
 export default { async fetch(request) {
  if(request.method!=='POST') return Response.json({service:'fitness-ai-bot',ready:true});
@@ -22,6 +22,10 @@ export default { async fetch(request) {
    return new Response('OK');
   }
   if(!personalChat(message))return new Response('OK');
+  if(coachRequest(message.text)){
+   await telegram(token,'sendMessage',{chat_id:message.chat.id,text:'Напиши тренеру в личный чат: '+coachUrl,reply_markup:removeMenu});
+   return new Response('OK');
+  }
   const admin=administratorId();
   const sp=sharePath(token,message.from.id);
   const action=menuAction(message.text);

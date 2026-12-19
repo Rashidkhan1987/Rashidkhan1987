@@ -32,6 +32,7 @@ test('private onboarding without commands or keyboard: independent consent, no A
  try{
   await run('/start consult');
   assert.equal(rows.size,0);assert.equal(calls,0);assert.match(sent.at(-1).text,/Просто напиши свой вопрос/);noKeyboard();assert.doesNotMatch(sent.at(-1).text,/\/(?:ask|start|memory|dialog|share)|администратор|память/i);
+  await run('Как связаться с тренером?');assert.match(sent.at(-1).text,/https:\/\/t\.me\/Rashidos/);assert.equal(rows.size,0);assert.equal(calls,0);noKeyboard();
   await run('Для чего нужен креатин?');assert.equal(calls,1);assert.equal(rows.size,0);assert.equal(sent.at(-1).chat_id,1);noKeyboard();
   await run(labels.memoryOn,1,'group');assert.equal(rows.size,0);
   await run(labels.memoryOn);assert.equal(rows.size,0);assert.match(sent.at(-1).text,/90 дней/);noKeyboard();await run(labels.memoryConsent);assert.ok(rows.has(pp));assert.ok(rows.has(dp));assert.ok(!rows.has(sp));
