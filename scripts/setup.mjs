@@ -11,7 +11,7 @@ if(process.env.VERCEL_ENV==='production' && token){
   const existing=await telegram(token,'getWebhookInfo');
   if(existing.url && existing.url!==webhookUrl){status.telegram='existing_webhook_preserved';}
   else {
-   await telegram(token,'setWebhook',{url:webhookUrl,secret_token:secretFor(token),allowed_updates:(process.env.FITNESS_V2_ENABLED==='1'||process.env.FITNESS_V2_PILOT==='1')?['message','callback_query']:['message'],max_connections:5,drop_pending_updates:false});
+   await telegram(token,'setWebhook',{url:webhookUrl,secret_token:secretFor(token),allowed_updates:['message','callback_query'],max_connections:5,drop_pending_updates:false});
    const current=await telegram(token,'getWebhookInfo');
    status.telegram=current.url===webhookUrl?'webhook_registered':'registration_unconfirmed';
    status.bot_username=bot.username;

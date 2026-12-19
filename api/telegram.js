@@ -3,7 +3,7 @@ import {clubUpdate} from '../lib/club.mjs';
 import {fitnessEnabledFor,fitnessUpdate,fitnessMenu,getFitnessContext,reserveAI} from '../lib/fitness.mjs';
 import { verify, telegram, question, welcome, answer } from '../lib/bot.mjs';
 import {profilePath,memoryCommand,handleMemory,storage,safeProfile,rememberTopic} from '../lib/memory.mjs';
-import {dialogPath,dialogCommand,handleDialog,priorReply,rememberReply,quotedReply} from '../lib/dialog.mjs';
+import {dialogPath,dialogCommand,handleDialog,priorReply,rememberReply,quotedReply,priorContext,enableContext,rememberExchange,contextTerms,contextMenu,contextSettings} from '../lib/dialog.mjs';
 import {administratorId,personalChat,coachRequest,coachUrl,sharePath,shareCommand,handleShare,copyConsultation} from '../lib/privacy.mjs';
 import {menuAction,memoryTerms,removeMenu} from '../lib/menu.mjs';
 import {bindDaily,isDailyBind} from '../lib/daily.mjs';
@@ -14,6 +14,18 @@ export default { async fetch(request) {
  try {
   const update=await request.json();
   const message=update.message;
+  const cb=update.callback_query;
+  if(cb&&typeof cb.data==='string'&&cb.data.startsWith('context:')){
+   const chat=cb.message?.chat,id=cb.from?.id;
+   if(chat?.type!=='private'||chat.id!==id||!Number.isSafeInteger(id))return new Response('OK');
+   await telegram(token,'answerCallbackQuery',{callback_query_id:cb.id});
+   const dp=dialogPath(token,id,id);
+   if(cb.data==='context:skip')return new Response('OK');
+   if(cb.data==='context:on'){await handleMemory({name:'memory_on'},profilePath(token,id,id));await enableContext(dp);await telegram(token,'sendMessage',{chat_id:id,text:'✅ Контекст включён. Продолжай разговор, я учту твои предыдущие ответы. Старые сообщения до включения недоступны.',reply_markup:contextSettings});}
+   else if(cb.data==='context:off'){await handleDialog('dialog_off',dp);await handleMemory({name:'forget'},profilePath(token,id,id));await telegram(token,'sendMessage',{chat_id:id,text:'Контекст и память фитнес-параметров выключены и удалены. Дневники не затронуты.',reply_markup:contextSettings});}
+   else if(cb.data==='context:settings')await telegram(token,'sendMessage',{chat_id:id,text:contextTerms,reply_markup:{inline_keyboard:[...contextMenu.inline_keyboard,[{text:'Удалить контекст и память профиля',callback_data:'context:off'}]]}});
+   return new Response('OK');
+  }
   const v2=fitnessEnabledFor(update.callback_query?.from?.id||message?.from?.id);
   if(v2&&(update.callback_query||message?.chat?.type==='private')){
    try{if(await clubUpdate(update,token)||await fitnessUpdate(update,token))return new Response('OK');}
@@ -56,7 +68,7 @@ export default { async fetch(request) {
   const dp=dialogPath(token,message.chat.id,message.from?.id);
   const path=profilePath(token,message.chat.id,message.from?.id);
   if(action==='menu'||question(message,bot.username)?.welcome){
-   await telegram(token,'sendMessage',{chat_id:message.chat.id,text:welcome,reply_markup:removeMenu});
+   await telegram(token,'sendMessage',{chat_id:message.chat.id,text:welcome+'\n\nЧтобы я помнил твои ответы между сообщениями, открой память диалога.',reply_markup:contextSettings});
    return new Response('OK');
   }
   if(action==='memoryOn'){
@@ -98,7 +110,8 @@ export default { async fetch(request) {
   } else if(!q.welcome && q.text) {
    let old=null;
    if(dp)try{dialogOld=await storage.read(dp)}catch{console.error('Dialog read unavailable');}
-   const reference=quotedReply(message,bot.username)||priorReply(dialogOld?.profile,thread);
+   const history=priorContext(dialogOld?.profile,thread);
+   const reference=quotedReply(message,bot.username)||(!history.length?priorReply(dialogOld?.profile,thread):null);
    if(path)try{old=await storage.read(path)}catch{console.error('Memory read unavailable');}
    try {
     let context=safeProfile(old?.profile);
@@ -107,16 +120,16 @@ export default { async fetch(request) {
      const profileV2=await getFitnessContext(token,message.from.id);
      if(profileV2)context={...context,fitnessProfile:profileV2};
     }
-    result=await answer(q.text,process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN,fetch,context,q.screen===true,reference);
+    result=await answer(q.text,process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN,fetch,context,q.screen===true,reference,history);
     if(result===null){if(isGroup)console.info('Group routing: semantic ignored');return new Response('OK');}
     saveDialog=true;
     if(path&&old)try{await rememberTopic(path,old,q.text)}catch{console.error('Memory update unavailable');}
    }
    catch(error) { console.error('AI request failed:',error.message); if(q.uncertain)return new Response('OK'); result='Извините, ИИ временно недоступен. Попробуйте позже. При медицинских вопросах обратитесь к врачу.'; }
   }
-  await telegram(token,'sendMessage',{chat_id:message.chat.id,text:result,reply_markup:v2?fitnessMenu:removeMenu,reply_parameters:{message_id:message.message_id,allow_sending_without_reply:true},...(message.message_thread_id?{message_thread_id:message.message_thread_id}:{})});
+  if(saveDialog&&dialogOld)try{if(dialogOld.profile.version===2)await rememberExchange(dp,dialogOld,q.text,result,thread);else await rememberReply(dp,dialogOld,result,thread)}catch{console.error('Dialog update unavailable');}
+  await telegram(token,'sendMessage',{chat_id:message.chat.id,text:result,reply_markup:v2?fitnessMenu:contextSettings,reply_parameters:{message_id:message.message_id,allow_sending_without_reply:true},...(message.message_thread_id?{message_thread_id:message.message_thread_id}:{})});
   if(isGroup) console.info('Group reply delivered');
-  if(saveDialog&&dialogOld)try{await rememberReply(dp,dialogOld,result,thread)}catch{console.error('Dialog update unavailable');}
   if(saveDialog&&admin)try{await copyConsultation(token,admin,message.from.id,q.text,result)}catch{console.error('Admin copy unavailable');}
   return new Response('OK');
  } catch(error) { console.error('Webhook processing failed:',error.message?.startsWith('telegram_')?error.message:'internal'); return new Response('Retry',{status:503}); }
