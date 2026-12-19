@@ -1,0 +1,47 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const src=readFileSync(new URL('../public/app/exercises.js',import.meta.url),'utf8');
+class Element{
+ constructor(tag,text){this.tag=tag;this.textContent=text||'';this.children=[];this.listeners={};this.value='';this.hidden=false;this.attrs={}}
+ append(...nodes){this.children.push(...nodes)}
+ replaceChildren(...nodes){this.children=nodes}
+ setAttribute(k,v){this.attrs[k]=v}
+ addEventListener(k,f){this.listeners[k]=f}
+ click(){this.listeners.click?.()}
+ change(){this.listeners.change?.()}
+}
+function setup(){
+ const ids=new Map(),opened=[],tabs=[];
+ const $=id=>{if(!ids.has(id))ids.set(id,new Element('div'));return ids.get(id)};
+ const context=vm.createContext({$,el:(tag,text)=>new Element(tag,text),tg:{openLink:url=>opened.push(url)},selectTab:t=>tabs.push(t),window:{open:url=>opened.push(url)}});
+ vm.runInContext(src,context);return {context,$,opened,tabs,run:code=>vm.runInContext(code,context)}
+}
+test('catalog has unique ids, real HTTPS publisher links and all eight HYROX stations',()=>{
+ const {run}=setup(),items=run('exerciseCatalog');assert.equal(items.length,25);
+ assert.equal(new Set(items.map(x=>x.id)).size,items.length);assert.equal(run("findExercises('','hyrox').length"),8);
+ for(const x of items){assert.ok(x.name&&x.tip&&x.publisher&&x.equipment);const u=new URL(x.url);assert.equal(u.protocol,'https:');assert.ok(['www.youtube.com','www.crossfit.com','www.puregym.com','barbend.com','nl.esn.com','www.esn.com','www.teamfitnesse.com'].includes(u.hostname));assert.equal(u.username,'');assert.equal(u.password,'');if(u.hostname==='www.youtube.com')assert.match(u.searchParams.get('v'),/^[\w-]{11}$/)}
+});
+test('case-insensitive Russian and English search, group filters and strength-only picker',()=>{
+ const {run}=setup();assert.equal(run("findExercises('ЖИМ ЛЕЖА').map(x=>x.id).join(',')"),'bench');
+ assert.equal(run("findExercises('ski erg','hyrox')[0].id"),'ski');
+ assert.equal(run("findExercises('','core',true).length"),0);
+ assert.equal(run("findExercises('','hyrox',true).map(x=>x.id).join(',')"),'wallball');
+ assert.equal(run("findExercises('zzzz').length"),0);
+});
+test('navigation, catalog cards and selected videos use exact curated links; custom names remain possible',()=>{
+ const {run,$,tabs,opened,context}=setup();
+ $('exercise-hyrox').click();assert.equal(tabs.at(-1),'exercises');run('renderExerciseCatalog()');assert.equal($('exercise-list').children.length,8);assert.equal($('exercise-count').textContent,'8 из 25');
+ const first=$('exercise-list').children[0];first.children[0].children[1].click();assert.equal(opened.at(-1),'https://www.youtube.com/watch?v=B0lIgT5PHc8');
+ $('exercise-back').click();assert.equal(tabs.at(-1),'hyrox');
+ const input=new Element('input');input.value='Своя тяга';context.testInput=input;const picker=run('exercisePicker(testInput)');const select=picker.children[0].children[0],video=picker.children[1];assert.equal(video.hidden,true);
+ select.value='bench';select.change();assert.equal(input.value,'Жим штанги лёжа');assert.equal(video.hidden,false);video.click();assert.equal(opened.at(-1),'https://www.youtube.com/watch?v=CjHIKDQ4RQo');
+ input.value='Своя тяга';input.listeners.input();assert.equal(video.hidden,true);assert.equal(input.value,'Своя тяга');
+});
+test('HTML includes all navigation targets and loads catalog before diary; diary uses exercise picker',()=>{
+ const html=readFileSync(new URL('../public/app/index.html',import.meta.url),'utf8');
+ for(const id of ['exercises','exercise-search','exercise-home','exercise-hyrox','exercise-back','exercise-journal','exercise-list','exercise-filters','exercise-count'])assert.ok(html.includes('id="'+id+'"'),id);
+ assert.ok(html.indexOf('/app/exercises.js')<html.indexOf('/app/journal.js'));
+ assert.match(readFileSync(new URL('../public/app/journal.js',import.meta.url),'utf8'),/exercisePicker\(exercise.input\)/);
+});

@@ -15,7 +15,7 @@ function trainingFields(container,initial,planMode){
   const box=el('div',undefined,'journal-exercise'),heading=el('div',undefined,'section-title');
   const field={box,sets:[]};fields.push(field);
   heading.append(el('h3','Упражнение'),jbutton('Убрать',()=>{fields.splice(fields.indexOf(field),1);box.remove()},'text-button'));box.append(heading);
-  const exercise=jfield('Название','text',x.name,{maxLength:60,placeholder:'Например, жим лёжа'});field.name=exercise.input;box.append(exercise.wrap);
+  const exercise=jfield('Название','text',x.name,{maxLength:60,placeholder:'Например, жим лёжа'});field.name=exercise.input;box.append(exercise.wrap);if(typeof exercisePicker==='function')box.append(exercisePicker(exercise.input));
   if(planMode){
    const grid=el('div',undefined,'journal-fields');
    const sets=jfield('Подходы','number',x.sets??3,{min:1,max:10,step:1}),reps=jfield('Повторения','number',x.reps??10,{min:1,max:100,step:1}),weight=jfield('Вес, кг','number',x.weight??'',{min:0,max:1000,step:0.01,required:false,placeholder:'По желанию'});
