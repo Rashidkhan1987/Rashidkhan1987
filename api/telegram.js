@@ -1,3 +1,4 @@
+import {entryCommand,publishGroupEntry} from '../lib/entry.mjs';
 import {clubUpdate} from '../lib/club.mjs';
 import {fitnessEnabledFor,fitnessUpdate,fitnessMenu,getFitnessContext,reserveAI} from '../lib/fitness.mjs';
 import { verify, telegram, question, welcome, answer } from '../lib/bot.mjs';
@@ -27,6 +28,13 @@ export default { async fetch(request) {
   if(message.from?.is_bot) return new Response('OK');
   const bot=await telegram(token,'getMe');
   if(isGroup){
+   if(entryCommand(message.text,bot.username)){
+    if(message.from?.id===administratorId()){
+     const r=await publishGroupEntry(token,message.chat.id,{manual:true});
+     if(r.status!=='pinned'&&r.status!=='already_pinned')await telegram(token,'sendMessage',{chat_id:message.from.id,text:r.status==='posted_not_pinned'?'Сообщение с кнопками опубликовано, но не удалось закрепить. Дай боту право закреплять сообщения и повтори /pin_entry.':'Не удалось подтвердить закрепление. Проверь привязку и права администратора.',disable_notification:true});
+    }
+    return new Response('OK');
+   }
    if(isDailyBind(message.text,bot.username)){
     if(await bindDaily(message,token))await telegram(token,'sendMessage',{chat_id:message.chat.id,text:'✅ Ежедневная рубрика подключена. Публикация в 08:00 по Сахалину.',...(message.message_thread_id?{message_thread_id:message.message_thread_id}:{})});
     return new Response('OK');
