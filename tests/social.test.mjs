@@ -1,0 +1,39 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {socialAction,socialId} from '../lib/social.mjs';
+import {storyAction} from '../lib/stories.mjs';
+import handler from '../api/social.js';
+const token='social-test',base=Date.parse('2026-12-19T12:00Z');
+function setup(){const rows=new Map();let n=0,now=base;const db={read:async k=>structuredClone(rows.get(k)),write:async(k,profile,etag)=>{assert.equal(rows.get(k)?.etag,etag);rows.set(k,{profile:structuredClone(profile),etag:String(++n)})},remove:async k=>rows.delete(k)};
+ const access=async(t,id)=>[1,2,3].includes(id)?'allowed':'denied';const run=(id,action,b={})=>socialAction(token,id,action,b,{db,access,now:now+=1500}),story=(id,action,b={})=>storyAction(token,id,action,b,{db,access,now:now+=1500});
+ const join=(id,name)=>run(id,'join',{name,focus:'HYROX',confirm:true});return {run,story,join}}
+test('opt-in, consent gated DMs, block, private reports, and owner moderation',async()=>{
+ const old=process.env.ADMIN_TELEGRAM_CHAT_ID;process.env.ADMIN_TELEGRAM_CHAT_ID='99';
+ try{const {run,join}=setup(),a=socialId(token,1),b=socialId(token,2);
+ await assert.rejects(run(4,'state'),{status:403});assert.deepEqual((await run(1,'state')).people,[]);
+ await assert.rejects(run(1,'send',{room:'club',text:'hello',nonce:randomUUID()}),{status:403});
+ await join(1,'Alpha');await join(2,'Beta');await join(3,'Gamma');
+ assert.equal((await run(1,'state')).people[0].id,b);
+ await assert.rejects(run(1,'send',{peer:b,text:'secret',nonce:randomUUID()}),{status:403});
+ await run(1,'request',{peer:b});await assert.rejects(run(1,'respond',{peer:b,accept:true}),{status:404});await run(2,'respond',{peer:a,accept:true});
+ await run(1,'send',{peer:b,text:'secret',nonce:randomUUID()});const message=(await run(2,'messages',{peer:a})).messages[0];assert.equal(message.text,'secret');assert.equal(message.author.id,a);assert.notEqual(message.author.id,'1');
+ await assert.rejects(run(3,'messages',{peer:a}),{status:403});assert.deepEqual((await run(99,'state')).reports,[]);
+ await assert.rejects(run(3,'report',{message:message.id}),{status:404});await run(2,'report',{message:message.id});const report=(await run(99,'state')).reports[0];assert.equal(report.text,'secret');
+ await assert.rejects(run(3,'moderate',{report:report.id,decision:'delete'}),{status:403});await run(99,'moderate',{report:report.id,decision:'delete'});assert.equal((await run(2,'messages',{peer:a})).messages.length,0);
+ await run(2,'block',{peer:a});await assert.rejects(run(1,'request',{peer:b}),{status:404});assert.equal((await run(1,'state')).people.some(p=>p.id===b),false);
+ await run(1,'leave',{confirm:true});assert.equal((await run(1,'state')).profile,null);
+ }finally{if(old===undefined)delete process.env.ADMIN_TELEGRAM_CHAT_ID;else process.env.ADMIN_TELEGRAM_CHAT_ID=old}
+});
+test('member stories require profile, author-only deletion and views, reports, opt-out hides stories',async()=>{
+ const old=process.env.ADMIN_TELEGRAM_CHAT_ID;process.env.ADMIN_TELEGRAM_CHAT_ID='99';
+ try{const {run,join,story}=setup(),id=randomUUID(),fields={id,kind:'text',category:'club',caption:'Тренировка',confirm:true};
+ await assert.rejects(story(1,'publish',fields),{status:403});await join(1,'Alpha');await join(2,'Beta');
+ assert.equal((await story(1,'publish',fields)).stories[0].label,'Alpha');await story(2,'open',{id});assert.equal((await story(1,'list')).stories[0].views,1);assert.equal((await story(2,'list')).stories[0].views,undefined);
+ await assert.rejects(story(2,'delete',{id,confirm:true}),{status:403});await story(2,'report',{id});assert.equal((await story(99,'list')).stories[0].reports,1);
+ await run(2,'block',{peer:socialId(token,1)});assert.equal((await story(2,'list')).stories.length,0);await assert.rejects(story(2,'open',{id}),{status:404});
+ await run(1,'leave',{confirm:true});await join(1,'Alpha');assert.equal((await story(3,'list')).stories.length,0);await story(99,'delete',{id,confirm:true});
+ }finally{if(old===undefined)delete process.env.ADMIN_TELEGRAM_CHAT_ID;else process.env.ADMIN_TELEGRAM_CHAT_ID=old}
+});
+test('group messages are visible to opted-in members, not outside club or private bystanders',async()=>{const {run,join}=setup();await join(1,'Alpha');await join(2,'Beta');await run(1,'send',{room:'hyrox',text:'Тренируемся?',nonce:randomUUID()});assert.equal((await run(2,'messages',{room:'hyrox'})).messages.length,1);await assert.rejects(run(3,'messages',{room:'hyrox'}),{status:403});await assert.rejects(run(4,'messages',{room:'hyrox'}),{status:403})});
+test('unsigned social API rejected',async()=>{const old=process.env.VERCEL_ENV;process.env.VERCEL_ENV='production';try{const r=await handler.fetch(new Request('https://test/api/social',{method:'POST',body:JSON.stringify({action:'state',id:99})}));assert.equal(r.status,401)}finally{if(old===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=old}});

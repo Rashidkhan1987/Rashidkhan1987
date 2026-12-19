@@ -19,6 +19,7 @@
 <script defer src="/app/hyrox-live.js"></script>
 <script defer src="/app/personal.js"></script>
 <script defer src="/app/stories.js"></script>
+<script defer src="/app/social.js"></script>
 </head>
 <body>
 <main class="shell">
@@ -149,9 +150,14 @@
   <div class="garmin-heading"><button data-tab="profile" class="icon" aria-label="Назад">‹</button><h1>Достижения</h1></div>
   <p id="community-status" class="status" role="status"></p><div id="community-content"></div>
  </section>
+ <section id="social" class="screen" hidden>
+  <div class="social-hero"><div><span class="social-kicker">GSPORT / CLUB</span><h1>Вместе сильнее<span>.</span></h1><p>Общение, результаты и команда.</p></div></div>
+  <div class="social-tabs" id="social-tabs"><button data-social-tab="groups" class="active">Группы</button><button data-social-tab="direct">Личные</button><button data-social-tab="feed">Лента</button><button data-social-tab="settings">Профиль</button></div>
+  <p id="social-status" class="status" role="status"></p><div id="social-content"></div>
+ </section>
  <section id="outside" class="screen" hidden><h1>Открой в Telegram</h1><p>Личный кабинет доступен только через кнопку Gsport Fitness в нашем боте.</p></section>
 </main>
 <div id="story-overlay" class="story-overlay" role="dialog" aria-modal="true" aria-label="История Gsport" hidden><div id="story-dialog" class="story-dialog"></div></div>
-<nav id="nav" hidden><button data-tab="home" class="active"><span>⌂</span>Главная</button><button data-tab="training"><span aria-hidden="true">▤</span>Силовые</button><button data-tab="hyrox"><span class="nav-hy">H</span>HYROX</button><button data-tab="profile"><span>◎</span>Профиль</button><button id="coach-nav" data-tab="coach" hidden><span>⚙</span>Тренер</button></nav>
+<nav id="nav" hidden><button data-tab="home" class="active"><span>⌂</span>Главная</button><button data-tab="training"><span aria-hidden="true">▤</span>Силовые</button><button data-tab="hyrox"><span class="nav-hy">H</span>HYROX</button><button data-tab="social"><span aria-hidden="true">◉</span>Общение</button><button data-tab="profile"><span>◎</span>Профиль</button><button id="coach-nav" data-tab="coach" hidden><span>⚙</span>Тренер</button></nav>
 </body>
 </html>

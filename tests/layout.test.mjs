@@ -21,9 +21,9 @@ test('home contains no profile information and personal routes remain accessible
  for(const id of ['training','journal','garmin','exercises'])assert.ok(section(id));
  assert.match(section('training'),/data-tab="journal"/);assert.match(section('training'),/data-tab="garmin"/);
 });
-test('four public tabs, fifth only owner, and child screens highlight their parent',()=>{
+test('five public tabs, sixth only owner, and child screens highlight their parent',()=>{
  const {ids,nav,ctx,run}=setup();
- assert.deepEqual(nav.map(b=>b.dataset.tab),['home','training','hyrox','profile','coach']);
+ assert.deepEqual(nav.map(b=>b.dataset.tab),['home','training','hyrox','social','profile','coach']);
  ctx.fixture={member:true,isOwner:false,slots:[],account:{units:8,visits:2,paid:42,debt:0},code:'ABC',program:'План',remind:true};
  run('data=fixture;render();selectTab("home")');
  assert.equal(ids.get('coach-nav').hidden,true);assert.equal(ids.get('profile-units').textContent,8);assert.equal(ids.get('profile-visits').textContent,2);
@@ -59,7 +59,7 @@ test('HYROX no longer offers a live simulation but race date is retained in My p
  assert.match(section('hyrox'),/id="hy-training" hidden><div id="hy-plan"><\/div><div id="hy-live"><\/div>/);
  assert.doesNotMatch(section('hyrox'),/Таймер симуляции/);
 });
-test('club stories appear above the sport cards without adding a public nav tab',()=>{
+test('club stories appear above the sport cards alongside the new community nav tab',()=>{
  const home=section('home');
  assert.ok(home.indexOf('id="stories"')>=0&&home.indexOf('id="stories"')<home.indexOf('class="sport-directions"'));
  assert.match(html,/id="story-overlay"[^>]*role="dialog"/);

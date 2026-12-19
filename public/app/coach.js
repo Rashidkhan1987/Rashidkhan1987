@@ -6,7 +6,7 @@ const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefine
 const btn=(text,fn,cls='secondary')=>{const b=el('button',text,cls);b.type='button';b.disabled=coachBusy;b.addEventListener('click',fn);return b};
 const card=()=>el('div',undefined,'coach-card');
 const empty=text=>el('div',text,'empty');
-const nonce=()=>{if(crypto.randomUUID)return crypto.randomUUID();return Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('')};
+const nonce=()=>{if(crypto.randomUUID)return crypto.randomUUID();return Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5')};
 const cdate=at=>date(at,{day:'numeric',month:'short',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const clientName=code=>coachData?.clients.find(c=>c.code===code)?.name||'Клиент';
 function clearCoach(){coachData=null;coachClient=null;coachEditor=null;rootCoach().replaceChildren()}

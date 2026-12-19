@@ -32,6 +32,9 @@
     },
     "api/garmin.js": {
       "maxDuration": 60
+    },
+    "api/social.js": {
+      "maxDuration": 60
     }
   },
   "schedules": {
