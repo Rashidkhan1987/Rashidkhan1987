@@ -14,6 +14,12 @@
     },
     "api/reminders.js": {
       "maxDuration": 60
+    },
+    "api/backup.js": {
+      "maxDuration": 60
+    },
+    "api/miniapp.js": {
+      "maxDuration": 60
     }
   },
   "schedules": {
@@ -34,6 +40,35 @@
       "timezone": "Asia/Sakhalin",
       "path": "/api/reminders",
       "requestMethod": "GET"
+    },
+    "business-backup": {
+      "schedule": "0 3 * * *",
+      "timezone": "Asia/Sakhalin",
+      "path": "/api/backup",
+      "requestMethod": "GET"
     }
-  }
+  },
+  "headers": [
+    {
+      "source": "/app/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"
+        }
+      ]
+    }
+  ]
 }

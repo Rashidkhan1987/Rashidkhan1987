@@ -1,0 +1,45 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createHmac} from 'node:crypto';
+import {validateInitData,miniDashboard,miniAction} from '../lib/miniapp.mjs';
+import {clubPath} from '../lib/club.mjs';
+import {recordFinance} from '../lib/finance.mjs';
+import handler from '../api/miniapp.js';
+const token='test-mini-token';
+const sign=(id,now=Date.now())=>{
+ const p=new URLSearchParams({auth_date:String(Math.floor(now/1000)),user:JSON.stringify({id,first_name:'Test'}),query_id:'AA'});
+ const text=[...p].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>k+'='+v).join('\n');
+ p.set('hash',createHmac('sha256',createHmac('sha256','WebAppData').update(token).digest()).update(text).digest('hex'));return p.toString()
+};
+test('Telegram signature gives only trusted id; forged, duplicate, expired and wrong-token data rejected',()=>{
+ const now=Date.now(),raw=sign(23,now);assert.deepEqual(validateInitData(raw,token,now),{id:23});
+ assert.equal(validateInitData(raw.replace('23','24'),token,now),null);
+ assert.equal(validateInitData(raw+'&user=x',token,now),null);assert.equal(validateInitData(raw,'other',now),null);
+ assert.equal(validateInitData(raw,token,now+31*60000),null);
+});
+test('Mini App booking, private accounts and notifications use the existing booking engine',async()=>{
+ const rows=new Map();let n=0;
+ const db={read:async k=>rows.get(k),write:async(k,profile,etag)=>{assert.equal(rows.get(k)?.etag,etag);rows.set(k,{profile:structuredClone(profile),etag:String(++n)})}};
+ const previous=process.env.ADMIN_TELEGRAM_CHAT_ID;process.env.ADMIN_TELEGRAM_CHAT_ID='99';
+ const sent=[],send=async(t,method,body)=>{sent.push({method,...body});return {}};
+ const opts={db,send};
+ try{
+ await db.write(clubPath(token),{version:1,members:{},slots:[{id:'slot-a',at:Date.now()+3600000,booked:null,attended:false}],notified:{},coachState:null});
+ assert.equal((await miniDashboard(token,1,db)).member,false);
+ assert.equal((await miniAction(token,1,'join',null,opts)).dashboard.member,true);
+ await miniAction(token,2,'join',null,opts);const row=await db.read(clubPath(token));
+ const a=Object.keys(row.profile.members)[0];row.profile.members[a].program='SECRET PLAN';await db.write(clubPath(token),row.profile,row.etag);
+ await recordFinance(token,a,'pack1','pack',{units:8,price:3000,paid:2000},db);
+ const result=await miniAction(token,1,'book','slot-a',opts);assert.equal(result.dashboard.slots[0].mine,true);assert.equal(result.dashboard.account.units,8);assert.equal(result.dashboard.account.debt,1000);assert.equal(result.dashboard.program,'SECRET PLAN');
+ const other=await miniDashboard(token,2,db);assert.equal(other.slots.length,0);assert.equal(other.account.units,0);assert.equal(other.program,null);assert.equal(other.isOwner,false);
+ assert.equal((await miniAction(token,2,'cancel','slot-a',opts)).dashboard.slots.length,0);
+ assert.equal((await miniAction(token,1,'remind_on',null,opts)).dashboard.remind,true);
+ assert.equal((await miniAction(token,1,'remind_on',null,opts)).dashboard.remind,true);
+ assert.equal((await miniAction(token,1,'cancel','slot-a',opts)).dashboard.slots[0].mine,false);
+ assert.equal(sent.length,2);assert.ok(sent.every(x=>x.chat_id===99));
+ }finally{if(previous===undefined)delete process.env.ADMIN_TELEGRAM_CHAT_ID;else process.env.ADMIN_TELEGRAM_CHAT_ID=previous}
+});
+test('Mini App API rejects unsigned requests even with claimed client id',async()=>{
+ const old=process.env.VERCEL_ENV;process.env.VERCEL_ENV='production';
+ try{const res=await handler.fetch(new Request('https://example.test/api/miniapp',{method:'POST',body:JSON.stringify({id:99,action:'dashboard',initData:'fake'})}));assert.equal(res.status,401);assert.equal(res.headers.get('cache-control'),'no-store')}finally{if(old===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=old}
+});
