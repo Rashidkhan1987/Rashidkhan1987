@@ -101,3 +101,8 @@ body:has(#home:not([hidden])){background:#101010}
 .hy-custom-details{margin-top:8px;font-size:13px}
 .hy-custom-details summary{color:var(--lime);cursor:pointer;padding:8px 0}
 .hy-custom-details p{margin:5px 0;overflow-wrap:anywhere}
+
+.rest-tracker{padding:14px;border:1px solid #665718;border-radius:15px;background:#1c1a10;display:grid;gap:8px}.rest-tracker .section-title{margin:0}.rest-tracker strong{font-size:32px;color:var(--lime);font-variant-numeric:tabular-nums}.set-mark{grid-column:1/-1;background:#272727;border:1px solid var(--line);border-radius:9px;font-size:14px}.journal-set.done .set-mark{background:var(--lime);color:#111;font-weight:750}.activity-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.activity-grid span{border-radius:6px;background:#292929;color:#bcbcbc;padding:8px 2px;text-align:center;font-size:12px}.activity-grid span.active{background:var(--lime);color:#111;font-weight:800}
+.live-clock{font-variant-numeric:tabular-nums;font-size:43px;color:var(--lime);text-align:center}
+.personal-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:5px;border:1px solid var(--line);border-radius:13px;background:#1e1e1e}.personal-tabs button{background:transparent;border-radius:9px;font-weight:700;color:var(--muted)}.personal-tabs button.active{background:var(--lime);color:#111}.photo-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.photo-compare img{width:100%;aspect-ratio:3/4;object-fit:contain;background:#111;border-radius:10px}.photo-compare p{font-size:12px}.personal-tabs+ .status{margin-top:8px}
+.coach-month{display:grid;gap:5px;padding:9px 0;border-top:1px solid var(--line)}.coach-month progress{width:100%;accent-color:var(--lime)}

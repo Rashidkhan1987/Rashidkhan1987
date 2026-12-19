@@ -1,3 +1,4 @@
+import {communityAction,CommunityError} from '../lib/community.mjs';
 import {journalDashboard,journalAction,JournalError} from '../lib/journal.mjs';
 import {validateInitData,miniDashboard,miniAction} from '../lib/miniapp.mjs';
 import {coachDashboard,coachAction,CoachError} from '../lib/coachapp.mjs';
@@ -16,12 +17,13 @@ export default {async fetch(request){
   if(body.action==='journal_dashboard')return json({journal:await journalDashboard(token,user.id)});
   if(['journal_save','journal_delete'].includes(body.action))return json(await journalAction(token,user.id,body.action,body));
   if(body.action==='hyrox_dashboard')return json({hyrox:await hyroxDashboard(token,user.id)});
-  if(['hyrox_save','hyrox_delete','hyrox_wod','hyrox_plan_save','hyrox_custom_save'].includes(body.action))return json(await hyroxAction(token,user.id,body.action,body));
+  if(['hyrox_save','hyrox_delete','hyrox_wod','hyrox_plan_save','hyrox_custom_save','hyrox_race_date'].includes(body.action))return json(await hyroxAction(token,user.id,body.action,body));
   if(body.action==='coach_dashboard')return json({coach:await coachDashboard(token,user.id)});
   if(body.action==='coach_action')return json(await coachAction(token,user.id,body));
+  if(['community_dashboard','community_rank','community_coach','community_publish'].includes(body.action))return json(await communityAction(token,user.id,body.action,body));
   if(body.action==='dashboard')return json({dashboard:await miniDashboard(token,user.id)});
   if(!['join','book','cancel','remind_on','remind_off'].includes(body.action))return json({error:'Неизвестное действие'},400);
   if(body.action==='join'&&body.consent!==true)return json({error:'Необходимо согласие'},400);
   return json(await miniAction(token,user.id,body.action,body.slot));
- }catch(e){if(e instanceof CoachError||e instanceof HyroxError||e instanceof JournalError)return json({error:e.message},e.status);console.error('Mini app request failed');return json({error:'Не удалось выполнить запрос. Обнови экран и попробуй ещё раз.'},503)}
+ }catch(e){if(e instanceof CommunityError||e instanceof CoachError||e instanceof HyroxError||e instanceof JournalError)return json({error:e.message},e.status);console.error('Mini app request failed');return json({error:'Не удалось выполнить запрос. Обнови экран и попробуй ещё раз.'},503)}
 }};

@@ -62,9 +62,17 @@ function renderClient(c,root){
  btn('Записать оплату',()=>showEditor('Полученная оплата',[{key:'paid',label:'Сумма, ₽',type:'number',min:1,max:Math.max(1,c.debt)}],'payment',{code:c.code})),
  btn('Назначить программу',()=>showEditor('Программа клиента',[{key:'program',label:'Тренировочный план',multiline:true,maxLength:1800,value:c.program}],'program',{code:c.code},'Не включай медицинские и чувствительные данные.')));
  actions.append(btn('Силовая программа · 1–5 дней',()=>{coachEditor={op:'training_plan'};renderCoach()}),btn('Программа HYROX · 1–5 дней',()=>{coachEditor={op:'hyrox_plan'};renderCoach()}));
+ for(const [kind,prop,label] of [['strength','trainingPlan','Силовые'],['hyrox','hyroxPlan','HYROX']]){
+  const sources=coachData.clients.filter(x=>x.code!==c.code&&x[prop]).map(x=>[x.code,x.name]);
+  if(sources.length)actions.append(btn(label+': копировать план',()=>showEditor('Копировать программу',[{key:'source',label:'Из карточки клиента',options:sources}],'copy_plan',{code:c.code,kind},'Текущий план будет заменён. История тренировок останется.')));
+  if(c[prop])actions.append(btn(label+': сохранить шаблон',()=>showEditor('Сохранить шаблон',[{key:'name',label:'Название',maxLength:40}],'template_save',{code:c.code,kind})));
+  const templates=(coachData.templates||[]).filter(t=>t.kind===kind).map(t=>[t.id,t.name]);
+  if(templates.length)actions.append(btn(label+': назначить шаблон',()=>showEditor('Назначить шаблон',[{key:'templateId',label:'Шаблон',options:templates}],'template_apply',{code:c.code,kind},'Текущий план будет заменён.')));
+ }
+
  const free=freeOptions();if(free.length)actions.append(btn('Записать на тренировку',()=>showEditor('Выбрать время',[{key:'slot',label:'Свободное время',options:free}],'book',{code:c.code})));
  if(c.manual)actions.append(action('Посещение без записи','Подтвердить одно уже проведённое занятие? Если оно есть в расписании, отметь посещение там.','manual_visit',{code:c.code,nonce:nonce()}));
- detail.append(actions);root.append(detail);
+ detail.append(actions);root.append(detail);if(c.progress){const p=card();p.append(el('h3','Активность (с согласия)'),el('p','Неделя с '+c.progress.week+' · силовые: '+c.progress.strength+' дн. · HYROX: '+c.progress.hyrox+' дн.'),el('p','Обновлено: '+cdate(c.progress.at)));root.append(p)}
  if(c.program){const p=card();p.append(el('h3','Программа'),el('p',c.program,'program'));root.append(p)}
  if(c.trainingPlan){const p=card();p.append(el('h3','Силовые · '+c.trainingPlan.title));const days=planDays(c.trainingPlan);for(const [i,d] of days.entries()){const group=el('details',undefined,'program-day-editor');group.append(el('summary','День '+(i+1)+' · '+d.title));for(const x of d.exercises)group.append(el('p',planExerciseText(x)));p.append(group)}p.append(action('Убрать план','Удалить назначенный план? История клиента останется.','training_plan_clear',{code:c.code}));root.append(p)}
  if(c.hyroxPlan){const p=card();p.append(el('h3','HYROX · '+c.hyroxPlan.title));for(const [i,d] of c.hyroxPlan.days.entries()){const group=el('details',undefined,'program-day-editor');group.append(el('summary','День '+(i+1)+' · '+d.title));for(const x of d.blocks)group.append(el('p',hyroxBlockText(x)));p.append(group)}p.append(action('Убрать план HYROX','Удалить только программу HYROX? Силовая программа и история останутся.','hyrox_plan_clear',{code:c.code}));root.append(p)}
@@ -79,6 +87,7 @@ function renderClient(c,root){
 function renderClients(root){
  const c=coachData.clients.find(c=>c.code===coachClient);if(c){renderClient(c,root);return}
  if(coachEditor){root.append(editor());return}
+ for(const t of coachData.templates||[]){const x=card();x.append(el('h3',t.name),el('p',t.kind==='hyrox'?'Шаблон HYROX':'Силовой шаблон'),action('Удалить шаблон','Удалить только шаблон? Назначенные программы останутся.','template_delete',{kind:t.kind,templateId:t.id}));root.append(x)}
  root.append(btn('＋ Добавить клиента',()=>showEditor('Новый клиент',[{key:'name',label:'Согласованное имя или псевдоним',maxLength:40}],'new_client',{},'Ручная карточка — Telegram не требуется. Не указывай контакты, документы или медицинские сведения.'),'primary'));
  const search=el('input',undefined,'coach-search');search.placeholder='Поиск по имени или коду';search.value=coachQuery;root.append(search);
  const list=el('div',undefined,'coach-stack');const update=()=>{list.replaceChildren();const filtered=coachData.clients.filter(c=>(c.name+' '+c.code).toLowerCase().includes(coachQuery.toLowerCase()));for(const c of filtered){const item=card();item.append(el('h3',c.name),el('p',(c.manual?'Ручная карточка':'Telegram')+' · '+c.code.slice(0,8)),el('p','Осталось: '+c.units+' · К оплате: '+rub(c.debt),'strong'),btn('Открыть карточку',()=>{coachClient=c.code;renderCoach()}));list.append(item)}if(!filtered.length)list.append(empty('Клиентов не найдено.'))};search.addEventListener('input',()=>{coachQuery=search.value;update()});update();root.append(list)
@@ -99,6 +108,7 @@ function renderSchedule(root){
 }
 function renderFinance(root){
  const s=coachData.summary,stats=el('div',undefined,'stats');for(const [name,value] of [['Поступления за '+s.month,rub(s.receipts)],['Общая задолженность',rub(s.debt)],['Посещений за месяц',s.visits],['Запросов ИИ за месяц',s.aiRequests]]){const c=el('article');c.append(el('span',name),el('strong',value));stats.append(c)}root.append(stats,el('p','Ручной учёт, не банковская выписка. Запросы ИИ — не сумма расходов.','muted'));
+ if(coachData.months?.length){const chart=card();chart.append(el('h2','Последние 6 месяцев'));const max=Math.max(1,...coachData.months.map(x=>Math.max(0,x.receipts)));for(const x of coachData.months){const row=el('div',undefined,'coach-month'),bar=el('progress');bar.max=max;bar.value=Math.max(0,x.receipts);row.append(el('strong',x.month),el('p',rub(x.receipts)+' · посещений: '+x.visits),bar);chart.append(row)}root.append(chart)}
  const debt=coachData.clients.filter(c=>c.debt>0);if(debt.length){root.append(el('h2','К оплате'));for(const c of debt){const x=card();x.append(el('h3',c.name),el('p',rub(c.debt)),btn('Открыть карточку',()=>{coachTab='clients';coachClient=c.code;renderCoach()}));root.append(x)}}
  root.append(action('Проверить резервную копию','Проверить или создать сегодняшнюю зашифрованную копию?','backup'));
 }

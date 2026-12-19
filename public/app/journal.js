@@ -8,7 +8,7 @@ function jfield(label,type,value,options={}){
  for(const [key,val] of Object.entries(options))if(key!=='required')input[key]=val;
  wrap.append(input);return {wrap,input};
 }
-function trainingFields(container,initial,planMode){
+function trainingFields(container,initial,planMode,tracker=null){
  const fields=[];
  function addExercise(x={}){
   if(fields.length>=12)return;
@@ -26,15 +26,17 @@ function trainingFields(container,initial,planMode){
     if(field.sets.length>=10)return;
     const line=el('div',undefined,'journal-set');
     const reps=jfield('Повт.','number',s.reps??'',{min:1,max:100,step:1}),weight=jfield('Кг','number',s.weight??'',{min:0,max:1000,step:0.01});
-    const set={reps:reps.input,weight:weight.input};field.sets.push(set);line.append(reps.wrap,weight.wrap,jbutton('×',()=>{field.sets.splice(field.sets.indexOf(set),1);line.remove()},'journal-remove'));rows.append(line);
+    const set={reps:reps.input,weight:weight.input,done:!tracker};field.sets.push(set);line.append(reps.wrap,weight.wrap,jbutton('×',()=>{field.sets.splice(field.sets.indexOf(set),1);line.remove()},'journal-remove'));rows.append(line);
+    if(tracker){reps.input.required=false;weight.input.required=false;const mark=jbutton('✓ Подход',()=>{if(set.done){set.done=false;mark.textContent='✓ Подход';line.classList.toggle('done',false);mark.setAttribute('aria-pressed','false');return}if(!reps.input.value||weight.input.value===''||!reps.input.checkValidity()||!weight.input.checkValidity()){tracker.notice('Укажи фактические повторения и вес (0 кг без отягощения).');return}set.done=true;mark.textContent='✓ Выполнено';line.classList.toggle('done',true);mark.setAttribute('aria-pressed','true');tracker.complete() },'set-mark');mark.setAttribute('aria-pressed','false');line.append(mark);const unmark=()=>{if(set.done){set.done=false;mark.textContent='✓ Подход';line.classList.toggle('done',false);mark.setAttribute('aria-pressed','false')}};reps.input.addEventListener('input',unmark);weight.input.addEventListener('input',unmark)}
    };
    (Array.isArray(x.sets)?x.sets:[{}]).forEach(addSet);box.append(jbutton('＋ Подход',()=>addSet(),'text-button'));
+   if(tracker){const last=el('p',undefined,'muted');const update=()=>{const best=tracker.previous(exercise.input.value);last.textContent=best?'Прошлая тренировка: '+best.reps+' × '+best.weight+' кг':''};exercise.input.addEventListener('input',update);exercise.input.addEventListener('change',update);update();box.append(last,jbutton('Подставить прошлые веса',()=>{const best=tracker.previous(exercise.input.value);if(!best){tracker.notice('Для этого упражнения нет истории.');return}for(const a of field.sets){if(!a.done){a.weight.value=best.weight;if(!a.reps.value)a.reps.value=best.reps}}},'text-button'));}
   }
   container.insertBefore(box,add);
  }
  const add=jbutton('＋ Упражнение',()=>addExercise(),'secondary');container.append(add);
  (initial?.length?initial:[{}]).forEach(addExercise);
- return ()=>fields.map(f=>planMode?{name:f.name.value,sets:Number(f.count.value),reps:Number(f.reps.value),weight:f.weight.value===''?null:Number(f.weight.value)}:{name:f.name.value,sets:f.sets.map(s=>({reps:Number(s.reps.value),weight:Number(s.weight.value)}))});
+ return ()=>fields.map(f=>planMode?{name:f.name.value,sets:Number(f.count.value),reps:Number(f.reps.value),weight:f.weight.value===''?null:Number(f.weight.value)}:{name:f.name.value,sets:f.sets.filter(s=>!tracker||s.done).map(s=>({reps:Number(s.reps.value),weight:s.weight.value===''?null:Number(s.weight.value)}))});
 }
 function planDays(plan){
  if(!plan)return [];
@@ -94,17 +96,17 @@ async function journalRequest(action,extra={}){
 async function loadJournal(){if(await journalRequest('journal_dashboard')){if(!journalDraft)renderJournal()}}
 function startJournal(plan){
  if(journalBusy)return;
- journalDraft={id:nonce(),title:plan?.title||'',date:dayKey(Date.now()),exercises:plan?.exercises.map(x=>({name:x.name,sets:Array.from({length:x.sets},()=>({reps:x.reps,weight:x.weight??''}))}))||[]};
+ journalDraft={id:nonce(),title:plan?.title||'',date:dayKey(Date.now()),exercises:plan?.exercises.map(x=>({name:x.name,sets:Array.from({length:x.sets},()=>({reps:x.reps,weight:x.weight??previousStrengthSet(journalData?.sessions||[],x.name)?.weight??''}))}))||[]};
  renderJournal();
 }
 function renderJournalForm(root){
  const draft=journalDraft,form=el('form',undefined,'panel hy-form');
- form.append(el('h2','Выполненная тренировка'),el('p','Оставь только выполненные подходы. Укажи фактический вес и повторения; для упражнений без дополнительного веса введи 0 кг.'));
+ form.append(el('h2','Тренировка'),el('p','Отметь каждый выполненный подход. Для упражнений без дополнительного веса введи 0 кг.'));const tracker=restTracker(form,draft);
  const title=jfield('Название','text',draft.title,{maxLength:80,placeholder:'Например, Спина'}),dateInput=jfield('Дата','date',draft.date,{max:dayKey(Date.now()),min:'2000-01-01'});form.append(title.wrap,dateInput.wrap);
- const exercises=el('div',undefined,'journal-exercises');form.append(exercises);const read=trainingFields(exercises,draft.exercises,false);
+ const exercises=el('div',undefined,'journal-exercises');form.append(exercises);const read=trainingFields(exercises,draft.exercises,false,tracker);
  const consent=el('input');consent.type='checkbox';consent.required=true;const label=el('label',undefined,'check');label.append(consent,document.createTextNode('Согласен сохранять личные результаты до 90 дней после последнего изменения. Они не видны тренеру и другим клиентам, не отправляются ИИ.'));form.append(label);
  const save=el('button','Сохранить тренировку','primary');save.type='submit';form.append(save,jbutton('Отмена',()=>{journalDraft=null;renderJournal()}));
- form.addEventListener('submit',async e=>{e.preventDefault();if(await journalRequest('journal_save',{id:draft.id,title:title.input.value,date:dateInput.input.value,exercises:read(),consent:consent.checked})){journalDraft=null;renderJournal()}});
+ form.addEventListener('submit',async e=>{e.preventDefault();const completed=read().filter(x=>x.sets.length);if(!completed.length){tracker.notice('Отметь хотя бы один выполненный подход.');return}const pr=personalRecords(journalData?.sessions||[],completed);if(await journalRequest('journal_save',{id:draft.id,title:title.input.value,date:dateInput.input.value,exercises:completed,consent:consent.checked})){journalDraft=null;renderJournal();if(pr.length)jstatus('Тренировка сохранена. Новый записанный рекорд: '+pr.join(', '))}});
  root.append(form);
 }
 function journalConfirm(message,fn){try{if(tg?.showConfirm){tg.showConfirm(message,ok=>{if(ok)fn()});return}}catch{}if(window.confirm(message))fn()}
@@ -128,9 +130,36 @@ function renderJournal(){
   const chart=el('div',undefined,'journal-progress');progress.append(chart);
   const update=()=>{chart.replaceChildren();const points=sessions.map(s=>({date:s.date,sets:s.exercises.filter(e=>e.name.toLocaleLowerCase('ru')===select.value).flatMap(e=>e.sets)})).filter(p=>p.sets.length);const max=Math.max(...points.flatMap(p=>p.sets.map(r=>r.weight)));chart.append(el('strong','Лучший вес: '+max+' кг'));for(const p of points.slice(0,8)){const best=Math.max(...p.sets.map(r=>r.weight)),row=el('div',undefined,'journal-bar-row'),bar=el('progress');bar.max=max||1;bar.value=best;row.append(el('span',p.date.slice(5)),bar,el('b',best+' кг'));chart.append(row)}};
   select.addEventListener('change',update);update();
- }root.append(progress,el('h2','История'));
+ }root.append(progress,trainingAnalytics(sessions),el('h2','История'));
  if(!sessions.length)root.append(el('p','Тренировок пока нет.','empty'));
  for(const s of sessions){const item=el('details',undefined,'panel journal-history'),summary=el('summary',s.title+' · '+s.date);item.append(summary);for(const x of s.exercises){item.append(el('h3',x.name),el('p',x.sets.map(z=>z.reps+' × '+z.weight+' кг').join(' · ')))}item.append(jbutton('Удалить запись',()=>journalConfirm('Удалить эту тренировку?',async()=>{if(await journalRequest('journal_delete',{id:s.id,confirm:true}))renderJournal()}),'text-button'));root.append(item)}
  if(sessions.length)root.append(jbutton('Удалить весь дневник',()=>journalConfirm('Удалить все записи дневника? Это необратимо.',async()=>{if(await journalRequest('journal_delete',{id:'all',confirm:true}))renderJournal()})));
  root.append(el('p','До 60 тренировок. Записи хранятся до 90 дней после последнего изменения. Отметка посещения и абонемент от дневника не зависят.','muted'));
+}
+
+function previousStrengthSet(sessions,exercise){
+ const key=String(exercise||'').trim().toLocaleLowerCase('ru');if(!key)return null;
+ for(const s of sessions){const x=s.exercises.find(e=>e.name.trim().toLocaleLowerCase('ru')===key);if(x?.sets?.length)return x.sets.at(-1)}
+ return null;
+}
+function personalRecords(sessions,exercises){
+ const past=new Map();for(const s of sessions)for(const e of s.exercises){const k=e.name.trim().toLocaleLowerCase('ru');past.set(k,Math.max(past.get(k)??-1,...e.sets.map(x=>x.weight)))}
+ return exercises.filter(e=>past.has(e.name.trim().toLocaleLowerCase('ru'))&&Math.max(...e.sets.map(x=>x.weight))>past.get(e.name.trim().toLocaleLowerCase('ru'))).map(e=>e.name+' '+Math.max(...e.sets.map(x=>x.weight))+' кг');
+}
+function restTracker(form,draft){
+ const panel=el('div',undefined,'rest-tracker'),bar=el('div',undefined,'section-title'),clock=el('strong','00:00'),note=el('p','','muted'),seconds=jfield('Отдых, секунд','number',90,{min:15,max:600,step:5,required:false});clock.setAttribute('role','timer');bar.append(el('h3','Таймер отдыха'),clock);panel.append(bar,seconds.wrap,note);form.append(panel);
+ let end=0,handle=null;
+ const update=()=>{if(!form.isConnected){clearInterval(handle);handle=null;return}const remaining=Math.max(0,Math.ceil((end-Date.now())/1000));clock.textContent=String(Math.floor(remaining/60)).padStart(2,'0')+':'+String(remaining%60).padStart(2,'0');if(!remaining&&end){end=0;note.textContent='Отдых завершён.';try{tg?.HapticFeedback?.notificationOccurred('success')}catch{}clearInterval(handle);handle=null}};
+ function start(){const n=Number(seconds.input.value);if(!Number.isFinite(n)||n<15||n>600){note.textContent='Выбери отдых 15–600 секунд.';return}end=Date.now()+n*1000;note.textContent='Отдых';clearInterval(handle);update();handle=setInterval(update,250)}
+ panel.append(jbutton('Начать отдых',start,'secondary'),jbutton('Сбросить',()=>{end=0;clearInterval(handle);handle=null;clock.textContent='00:00';note.textContent=''},'text-button'));
+ return {complete:start,notice:t=>{note.textContent=t},previous:name=>previousStrengthSet(journalData?.sessions||[],name)};
+}
+function periodTotals(sessions,days,now=Date.now()){
+ const today=dayKey(now),first=dayKey(now-(days-1)*dayms),list=sessions.filter(s=>s.date>=first&&s.date<=today),sets=list.flatMap(s=>s.exercises.flatMap(e=>e.sets));
+ return {sessions:list.length,sets:sets.length,volume:sets.reduce((sum,s)=>sum+s.weight*s.reps,0),active:new Set(list.map(s=>s.date))};
+}
+function trainingAnalytics(sessions){
+ const p=el('div',undefined,'panel'),title=el('h2','Статистика тренировок'),tabs=el('div',undefined,'program-day-choices'),content=el('div');p.append(title,tabs,content);
+ const show=days=>{content.replaceChildren();const t=periodTotals(sessions,days),stats=el('div',undefined,'stats');for(const [label,value] of [['Тренировок',t.sessions],['Подходов',t.sets],['Объём, кг',Math.round(t.volume)]]){const a=el('article');a.append(el('span',label),el('strong',String(value)));stats.append(a)}content.append(stats,el('p','По сохранённым записям (до 60 тренировок).','muted'),el('h3','Активность · последние 28 дней'));const heat=el('div',undefined,'activity-grid');const active=periodTotals(sessions,28).active;for(let i=27;i>=0;i--){const day=dayKey(Date.now()-i*dayms),cell=el('span',day.slice(-2),active.has(day)?'active':'');cell.setAttribute('aria-label',day+(active.has(day)?' · тренировался':' · нет записи'));heat.append(cell)}content.append(heat);for(const b of tabs.children)b.classList.toggle('active',Number(b.dataset.days)===days)};
+ for(const [n,label] of [[7,'Неделя'],[30,'Месяц'],[365,'Год']]){const b=jbutton(label,()=>show(n),'program-day-button');b.dataset.days=n;tabs.append(b)}show(30);return p;
 }

@@ -16,6 +16,8 @@
 <script defer src="/app/exercises.js"></script>
 <script defer src="/app/journal.js"></script>
 <script defer src="/app/hyrox-plan.js"></script>
+<script defer src="/app/hyrox-live.js"></script>
+<script defer src="/app/personal.js"></script>
 </head>
 <body>
 <main class="shell">
@@ -85,8 +87,8 @@
     <button type="submit" class="primary">Сохранить результат</button><button type="button" id="hy-cancel" class="secondary">Отмена</button>
    </form>
   </div>
-  <div id="hy-stations" hidden><button id="exercise-hyrox" class="primary">Видео техники всех станций →</button><p class="muted">Стандартный взрослый формат: перед каждой станцией — 1 км бега. Вес зависит от категории.</p><div id="hy-station-list" class="hy-history"></div><button id="hy-official" class="secondary">Официальное описание гонки ↗</button></div>
-  <div id="hy-training" hidden><div id="hy-plan"></div>
+  <div id="hy-stations" hidden><div id="hy-live"></div><button id="exercise-hyrox" class="primary">Видео техники всех станций →</button><p class="muted">Стандартный взрослый формат: перед каждой станцией — 1 км бега. Вес зависит от категории.</p><div id="hy-station-list" class="hy-history"></div><button id="hy-official" class="secondary">Официальное описание гонки ↗</button></div>
+  <div id="hy-training" hidden><div id="hy-plan"></div><button data-hy-tab="stations" class="secondary">Таймер симуляции и дата гонки →</button>
    <div class="panel"><h2>Направления работы</h2><div class="hy-training-row"><strong>Бег</strong><span>Выносливость и устойчивый темп</span></div><div class="hy-training-row"><strong>Станции</strong><span>Техника и экономичность движений</span></div><div class="hy-training-row"><strong>Комбинации</strong><span>Переходы между бегом и упражнениями</span></div><div class="hy-training-row"><strong>Восстановление</strong><span>Отдых и постепенная нагрузка</span></div></div><button id="hy-coach" class="primary">Связаться с тренером ↗</button>
   </div>
  </section>
@@ -96,7 +98,7 @@
   <div class="panel profile-pass"><div class="section-title"><h2>Мой абонемент</h2><button class="text-button" data-tab="pass">Подробнее →</button></div><div class="profile-stats"><div><span>Осталось занятий</span><strong id="profile-units">—</strong></div><div><span>Посещено</span><strong id="profile-visits">—</strong></div></div></div>
   <div class="panel"><h2>Моя программа</h2><p id="program" class="program">—</p><button data-tab="journal" class="secondary">План и дневник →</button></div>
   <div class="panel profile-settings"><div class="section-title"><h2>Мой код</h2><strong id="profile-code">—</strong></div><div class="reminders"><div><strong>Напоминания</strong><p>За сутки и примерно за 2 часа</p></div><button id="reminder" class="switch" role="switch" aria-checked="false" aria-label="Напоминания"></button></div></div>
-  <div class="links profile-links"><button id="coach-main">Связаться с тренером <b aria-hidden="true">→</b></button><button id="close-app">Вернуться в бот <b aria-hidden="true">→</b></button></div>
+  <div class="links profile-links"><button data-tab="personal">Питание и замеры <b aria-hidden="true">→</b></button><button data-tab="community">Достижения и челленджи <b aria-hidden="true">→</b></button><button id="coach-main">Связаться с тренером <b aria-hidden="true">→</b></button><button id="close-app">Вернуться в бот <b aria-hidden="true">→</b></button></div>
  </section>
  <section id="journal" class="screen" hidden>
   <div class="garmin-heading"><button data-tab="training" class="icon" aria-label="Назад к тренировкам">‹</button><div><h1>Дневник</h1><p class="muted">Силовые тренировки и прогресс</p></div></div>
@@ -135,6 +137,15 @@
   <h1>Кабинет тренера</h1><p class="muted">Закрытый раздел владельца · время по Сахалину</p>
   <div id="coach-tabs" class="coach-tabs"><button data-coach-tab="clients" class="active">Клиенты</button><button data-coach-tab="schedule">Расписание</button><button data-coach-tab="finance">Финансы</button></div>
   <p id="coach-status" class="status" role="status"></p><div id="coach-content"></div>
+ </section>
+ <section id="personal" class="screen" hidden>
+  <div class="garmin-heading"><button data-tab="profile" class="icon" aria-label="Назад">‹</button><h1>Мой дневник</h1></div>
+  <div class="personal-tabs"><button data-personal-tab="food" class="active">Питание</button><button data-personal-tab="body">Замеры</button><button data-personal-tab="photos">Фото</button></div>
+  <p id="personal-status" class="status" role="status"></p><div id="personal-content"></div>
+ </section>
+ <section id="community" class="screen" hidden>
+  <div class="garmin-heading"><button data-tab="profile" class="icon" aria-label="Назад">‹</button><h1>Достижения</h1></div>
+  <p id="community-status" class="status" role="status"></p><div id="community-content"></div>
  </section>
  <section id="outside" class="screen" hidden><h1>Открой в Telegram</h1><p>Личный кабинет доступен только через кнопку Gsport Fitness в нашем боте.</p></section>
 </main>

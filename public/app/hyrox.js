@@ -26,9 +26,9 @@ for(const [i,k] of ['ski','push','pull','burpee','row','carry','lunges','wall'].
  const row=hyEl('div',undefined,'hy-station'),info=hyEl('div');info.append(hyEl('h3',hyTypes[k].name),hyEl('p',hyTypes[k].desc));row.append(hyEl('span',String(i+1).padStart(2,'0'),'number'),info);$('hy-station-list').append(row)
 }
 function hySelectTab(name){hyTab=name;for(const t of ['today','journal','stations','training'])$('hy-'+t).hidden=t!==name;for(const b of document.querySelectorAll('[data-hy-tab]'))b.classList.toggle('active',b.dataset.hyTab===name)}
-function clearHyrox(){hyData=null;if(typeof clearHyroxPlan==='function')clearHyroxPlan();$('wod-content').replaceChildren();closeWodForm();$('hy-results').hidden=true;$('hy-form').hidden=true;$('hy-join').hidden=false;$('hy-history').replaceChildren();$('hy-records').replaceChildren()}
+function clearHyrox(){hyData=null;if(typeof clearHyroxPlan==='function')clearHyroxPlan();if(typeof clearHyroxLive==='function')clearHyroxLive();$('wod-content').replaceChildren();closeWodForm();$('hy-results').hidden=true;$('hy-form').hidden=true;$('hy-join').hidden=false;$('hy-history').replaceChildren();$('hy-records').replaceChildren()}
 function hyRender(){
- renderWod();if(typeof renderHyroxPlan==='function')renderHyroxPlan();
+ renderWod();if(typeof renderHyroxLive==='function')renderHyroxLive();if(typeof renderHyroxPlan==='function')renderHyroxPlan();
  if(!hyData){$('hy-join').hidden=!!data?.member;$('hy-results').hidden=true;return}
  $('hy-join').hidden=hyData.member;$('hy-results').hidden=!hyData.member||!$('hy-form').hidden;
  if(!hyData.member)return;

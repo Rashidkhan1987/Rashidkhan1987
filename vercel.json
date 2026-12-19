@@ -24,6 +24,9 @@
     "api/workout.js": {
       "maxDuration": 60
     },
+    "api/personal.js": {
+      "maxDuration": 60
+    },
     "api/garmin.js": {
       "maxDuration": 60
     }

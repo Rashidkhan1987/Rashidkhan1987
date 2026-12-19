@@ -81,3 +81,10 @@ test('custom HYROX training without coach plan is private, validated, idempotent
  await run(2,'hyrox_delete',{confirm:true,resultId:workout.nonce});assert.equal((await hyroxDashboard(token,1,db,now)).results.length,1);
  await run(1,'hyrox_delete',{confirm:true,resultId:workout.nonce});assert.equal((await hyroxDashboard(token,1,db,now)).results.length,0);
 });
+test('complete simulation records exactly 16 timings and race date is private',async()=>{
+ const {run,db}=setup(),blocks=['SkiErg','Толкание саней','Тяга саней','Бёрпи с прыжком в длину','RowErg','Фермерская прогулка','Выпады с сэндбэгом','Wall Balls'].flatMap((name,i)=>['Бег '+(i+1)+' км',name]).map(name=>({name,unit:'seconds',amount:60,rounds:1,load:null}));
+ const b={confirm:true,nonce:randomUUID(),title:'Симуляция HYROX',date:day,seconds:960,completion:'complete',blocks,simulation:true};
+ await assert.rejects(run(1,'hyrox_custom_save',{...b,seconds:959}),{status:400});await assert.rejects(run(1,'hyrox_custom_save',{...b,simulation:false}),{status:400});
+ const result=await run(1,'hyrox_custom_save',b);assert.equal(result.hyrox.results[0].blocks.length,16);assert.equal(result.hyrox.results[0].simulation,true);
+ const race=await run(1,'hyrox_race_date',{confirm:true,date:'2027-01-01'});assert.equal(race.hyrox.raceDate,'2027-01-01');assert.equal((await hyroxDashboard(token,2,db,now)).raceDate,null);
+});
