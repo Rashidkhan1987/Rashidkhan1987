@@ -1,3 +1,4 @@
+import {channelRequest,connectChannel,channelResult} from '../lib/channel.mjs';
 import {entryCommand,publishGroupEntry} from '../lib/entry.mjs';
 import {clubUpdate} from '../lib/club.mjs';
 import {fitnessEnabledFor,fitnessUpdate,fitnessMenu,getFitnessContext,reserveAI} from '../lib/fitness.mjs';
@@ -14,6 +15,13 @@ export default { async fetch(request) {
  try {
   const update=await request.json();
   const message=update.message;
+  if(channelRequest(message)){
+   if(message.from?.id!==administratorId()||!personalChat(message))return new Response('OK');
+   let status;
+   try{status=(await connectChannel(message,token)).status;}catch{console.error('Channel setup unavailable');status='error';}
+   await telegram(token,'sendMessage',{chat_id:message.from.id,text:channelResult(status)});
+   return new Response('OK');
+  }
   const cb=update.callback_query;
   if(cb&&typeof cb.data==='string'&&cb.data.startsWith('context:')){
    const chat=cb.message?.chat,id=cb.from?.id;
