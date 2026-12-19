@@ -2,7 +2,7 @@ import { verify, telegram, question, welcome, answer } from '../lib/bot.mjs';
 import {profilePath,memoryCommand,handleMemory,storage,safeProfile,rememberTopic} from '../lib/memory.mjs';
 import {dialogPath,dialogCommand,handleDialog,priorReply,rememberReply,quotedReply} from '../lib/dialog.mjs';
 import {administratorId,personalChat,groupEntry,groupButton,groupNotice,sharePath,shareCommand,handleShare,copyConsultation} from '../lib/privacy.mjs';
-import {menuAction,menuKeyboard} from '../lib/menu.mjs';
+import {menuAction,memoryTerms,removeMenu} from '../lib/menu.mjs';
 export default { async fetch(request) {
  if(request.method!=='POST') return Response.json({service:'fitness-ai-bot',ready:true});
  const token=process.env.TELEGRAM_BOT_TOKEN;
@@ -28,18 +28,22 @@ export default { async fetch(request) {
   const dp=dialogPath(token,message.chat.id,message.from?.id);
   const path=profilePath(token,message.chat.id,message.from?.id);
   if(action==='menu'||question(message,bot.username)?.welcome){
-   await telegram(token,'sendMessage',{chat_id:message.chat.id,text:welcome,reply_markup:menuKeyboard()});
+   await telegram(token,'sendMessage',{chat_id:message.chat.id,text:welcome,reply_markup:removeMenu});
    return new Response('OK');
   }
-  if(action==='memoryOn'||action==='memoryOff'){
-   const enabling=action==='memoryOn';
+  if(action==='memoryOn'){
+   await telegram(token,'sendMessage',{chat_id:message.chat.id,text:memoryTerms,reply_markup:removeMenu});
+   return new Response('OK');
+  }
+  if(action==='memoryConsent'||action==='memoryOff'){
+   const enabling=action==='memoryConsent';
    const results=await Promise.allSettled([
     handleMemory({name:enabling?'memory_on':'forget'},path),
     handleDialog(enabling?'dialog_on':'dialog_off',dp)
    ]);
    const complete=results.every(r=>r.status==='fulfilled');
    const result=complete?(enabling?'Память профиля и краткая память диалога включены. Просто продолжай задавать вопросы.':'Память профиля и диалога выключена и удалена. Настройка передачи администратору не изменена.'):'Не удалось изменить обе настройки памяти. '+results.map((r,i)=>(i===0?'Профиль: ':'Диалог: ')+(r.status==='fulfilled'?(enabling?'включён':'выключен'):'не удалось изменить')).join('\n')+'. Попробуй ещё раз.';
-   await telegram(token,'sendMessage',{chat_id:message.chat.id,text:result,reply_markup:menuKeyboard()});
+   await telegram(token,'sendMessage',{chat_id:message.chat.id,text:result,reply_markup:removeMenu});
    return new Response('OK');
   }
   const shareAction={shareOn:'share_on',shareConfirm:'share_confirm',shareOff:'share_off'};
@@ -48,8 +52,8 @@ export default { async fetch(request) {
    let result;
    try{result=sc==='myid'?'Твой Telegram ID: '+message.from.id:await handleShare(sc,sp,admin)}catch{console.error('Share command failed');result='Настройки передачи временно недоступны. Попробуй позже.';}
    const confirm=sc==='share_on'&&result.includes('/share_confirm');
-   if(confirm)result=result.replace('отправь /share_confirm','нажми «Согласен на передачу»');
-   await telegram(token,'sendMessage',{chat_id:message.chat.id,text:result,reply_markup:menuKeyboard(confirm)});
+   if(confirm)result=result.replace('отправь /share_confirm','напиши «Согласен на передачу»');
+   await telegram(token,'sendMessage',{chat_id:message.chat.id,text:result,reply_markup:removeMenu});
    return new Response('OK');
   }
   const cmd=memoryCommand(message.text,bot.username);
@@ -75,7 +79,7 @@ export default { async fetch(request) {
    }
    catch(error) { console.error('AI request failed:',error.message); if(q.uncertain)return new Response('OK'); result='Извините, ИИ временно недоступен. Попробуйте позже. При медицинских вопросах обратитесь к врачу.'; }
   }
-  await telegram(token,'sendMessage',{chat_id:message.chat.id,text:result,reply_parameters:{message_id:message.message_id,allow_sending_without_reply:true},...(message.message_thread_id?{message_thread_id:message.message_thread_id}:{})});
+  await telegram(token,'sendMessage',{chat_id:message.chat.id,text:result,reply_markup:removeMenu,reply_parameters:{message_id:message.message_id,allow_sending_without_reply:true},...(message.message_thread_id?{message_thread_id:message.message_thread_id}:{})});
   if(isGroup) console.info('Group reply delivered');
   if(saveDialog&&dialogOld)try{await rememberReply(dp,dialogOld,result,thread)}catch{console.error('Dialog update unavailable');}
   if(saveDialog&&admin)try{await copyConsultation(token,admin,message.from.id,q.text,result)}catch{console.error('Admin copy unavailable');}

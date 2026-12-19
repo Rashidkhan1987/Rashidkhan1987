@@ -7,7 +7,7 @@ import {dialogPath} from '../lib/dialog.mjs';
 import {sharePath,mayShare} from '../lib/privacy.mjs';
 import {labels} from '../lib/menu.mjs';
 
-test('private onboarding and buttons: explicit independent consents, no AI or storage on entry',async()=>{
+test('private onboarding without commands or keyboard: independent consent, no AI or storage on entry',async()=>{
  const oldStorage={...storage},oldFetch=globalThis.fetch,oldEnv={...process.env},rows=new Map();
  let seq=0,calls=0,mid=0;
  Object.assign(storage,{
@@ -28,23 +28,23 @@ test('private onboarding and buttons: explicit independent consents, no AI or st
   assert.equal(r.status,200);
  };
  const pp=profilePath(token,1,1),dp=dialogPath(token,1,1),sp=sharePath(token,1);
- const buttons=()=>sent.at(-1).reply_markup.keyboard.flat().map(x=>x.text);
+ const noKeyboard=()=>assert.deepEqual(sent.at(-1).reply_markup,{remove_keyboard:true});
  try{
   await run('/start consult');
-  assert.equal(rows.size,0);assert.equal(calls,0);assert.match(sent.at(-1).text,/Просто напиши вопрос/);assert.ok(buttons().includes(labels.memoryOn));
-  await run('Для чего нужен креатин?');assert.equal(calls,1);assert.equal(rows.size,0);assert.equal(sent.at(-1).chat_id,1);
+  assert.equal(rows.size,0);assert.equal(calls,0);assert.match(sent.at(-1).text,/Просто напиши свой вопрос/);noKeyboard();assert.doesNotMatch(sent.at(-1).text,/\/(?:ask|start|memory|dialog|share)|администратор|память/i);
+  await run('Для чего нужен креатин?');assert.equal(calls,1);assert.equal(rows.size,0);assert.equal(sent.at(-1).chat_id,1);noKeyboard();
   await run(labels.memoryOn,1,'group');assert.equal(rows.size,0);
-  await run(labels.memoryOn);assert.ok(rows.has(pp));assert.ok(rows.has(dp));assert.ok(!rows.has(sp));
+  await run(labels.memoryOn);assert.equal(rows.size,0);assert.match(sent.at(-1).text,/90 дней/);noKeyboard();await run(labels.memoryConsent);assert.ok(rows.has(pp));assert.ok(rows.has(dp));assert.ok(!rows.has(sp));
   await run('Креатин');assert.equal(calls,2);assert.match(rows.get(dp).profile.reply,/Спортивный совет/);
-  await run(labels.memoryOn);assert.match(rows.get(dp).profile.reply,/Спортивный совет/);
+  await run(labels.memoryConsent);assert.match(rows.get(dp).profile.reply,/Спортивный совет/);
   await run(labels.shareConfirm);assert.ok(!rows.has(sp));
-  await run(labels.shareOn);assert.equal(rows.get(sp).profile.active,false);assert.ok(buttons().includes(labels.shareConfirm));assert.match(sent.at(-1).text,/30 дней/);
+  await run(labels.shareOn);assert.equal(rows.get(sp).profile.active,false);noKeyboard();assert.match(sent.at(-1).text,/напиши «Согласен на передачу»/);assert.match(sent.at(-1).text,/30 дней/);
   await run('Питание');assert.equal(sent.filter(x=>x.chat_id===99).length,0);
   await run(labels.shareConfirm,2);assert.equal(rows.get(sp).profile.active,false);
   await run(labels.shareConfirm);assert.ok(mayShare(rows.get(sp).profile,99));
   await run(labels.memoryOff);assert.ok(!rows.has(pp));assert.ok(!rows.has(dp));assert.ok(mayShare(rows.get(sp).profile,99));
   await run('Питание');assert.equal(sent.filter(x=>x.chat_id===99).length,1);
   await run(labels.shareOff);assert.ok(!rows.has(sp));await run('Креатин');assert.equal(sent.filter(x=>x.chat_id===99).length,1);
-  await run('/start consult');assert.equal(rows.size,0);assert.equal(calls,5);
+  await run('/start consult');assert.equal(rows.size,0);assert.equal(calls,5);noKeyboard();
  }finally{Object.assign(storage,oldStorage);globalThis.fetch=oldFetch;for(const k of ['TELEGRAM_BOT_TOKEN','AI_GATEWAY_API_KEY','ADMIN_TELEGRAM_CHAT_ID']){if(oldEnv[k]===undefined)delete process.env[k];else process.env[k]=oldEnv[k];}}
 });
