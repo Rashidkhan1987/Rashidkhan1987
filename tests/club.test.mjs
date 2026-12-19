@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {clubUpdate,clubPath,parseSlot,morningReminders,bookingRoute} from '../lib/club.mjs';
+import {clubUpdate,clubPath,parseSlot,parseSlots,morningReminders,bookingRoute} from '../lib/club.mjs';
 import {fitnessPath} from '../lib/fitness.mjs';
 import {validTechniqueVideo,analyzeTechniqueVideo} from '../lib/video.mjs';
 import {default as morningHandler} from '../api/morning.js';
@@ -79,4 +79,23 @@ test('booking start lists open time before consent, reserves for ordinary client
  assert.equal(f.record().slots[0].booked,Object.keys(f.record().members)[0]);assert.equal(f.sent.at(-1).chat_id,99);
  await run(f.msg('/start book',2));assert.match(f.sent.at(-1).text,/нет свободных/);assert.doesNotMatch(f.sent.at(-1).text,/18:00/);
  assert.equal(bookingRoute(f.cb('coach',2)),false);await run(f.cb('cancel:'+slot.id));assert.equal(f.record().slots[0].booked,null);
+});
+
+test('weekly schedule batch input, week navigation and one independent reservation',async()=>{
+ const f=fake(),date=n=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Sakhalin',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+n*86400000));
+ const batch=date(1)+' 10:00, 14:00\n'+date(8)+' 19:00';
+ assert.equal(parseSlots(batch).length,3);
+ assert.equal(parseSlots(batch+'\nневерная строка'),null);
+ await f.run(f.cb('co:addslot',99));await f.run(f.msg(batch,99));assert.equal(f.record().slots.length,3);
+ await f.run(f.cb('co:addslot',99));await f.run(f.msg(batch,99));assert.equal(f.record().slots.length,3);
+ const run=u=>clubUpdate(u,f.token,{db:f.db,send:f.send,adminId:f.adminId,bookingOnly:true});
+ await run(f.msg('/start book',1));assert.match(f.sent.at(-1).text,/10:00, 14:00/);assert.doesNotMatch(f.sent.at(-1).text,/19:00/);
+ assert.ok(bookingRoute(f.cb('week:1:0')));await run(f.cb('week:1:0'));assert.match(f.sent.at(-1).text,/19:00/);assert.doesNotMatch(f.sent.at(-1).text,/14:00/);
+ assert.ok(bookingRoute(f.cb('join_booking:1:0')));await run(f.cb('join_booking:1:0'));
+ assert.match(f.sent.at(-1).text,/19:00/);
+ const slot=f.record().slots.find(x=>x.at===parseSlot(date(8)+' 19:00'));
+ await run(f.cb('book:'+slot.id));assert.equal(f.record().slots.filter(x=>x.booked).length,1);assert.equal(f.record().slots.filter(x=>!x.booked).length,2);
+ await run(f.cb('week:1:0',2));assert.match(f.sent.at(-1).text,/нет свободных/);
+ await f.run(f.cb('schedule',99));assert.match(f.sent.at(-1).text,/10:00, 14:00/);assert.doesNotMatch(f.sent.at(-1).text,/19:00/);
+ await f.run(f.cb('co:week:1:0',99));assert.match(f.sent.at(-1).text,/19:00 \(занято\)/);
 });
