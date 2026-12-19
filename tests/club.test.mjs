@@ -134,3 +134,28 @@ test('move booking is atomic, no cross-client moves, coach move notifies client;
  assert.equal((await bookingReminders(f.token,{db:f.db,send:f.send,now:now+21*3600000})).sent,0);
  assert.equal((await remindersHandler.fetch(new Request('https://test.example/api/reminders'))).status,401);
 });
+
+
+test('owner can add an offline client, record subscription, book and record attendance without Telegram',async()=>{
+ const f=fake();await f.run(f.cb('coach',99));
+ assert.ok(f.sent.at(-1).reply_markup.inline_keyboard.flat().some(b=>b.callback_data==='club:co:new_client'));
+ await f.run(f.cb('co:new_client',1));assert.match(f.sent.at(-1).text,/только владельцу/);assert.equal(f.record(),undefined);
+ await f.run(f.cb('co:new_client',99));await f.run(f.msg('@private',99));assert.match(f.sent.at(-1).text,/без контактов/);
+ await f.run(f.msg('Тестовый клиент',99));const confirm='co:new_confirm:'+f.record().coachState.nonce;
+ await f.run(f.cb(confirm,99));await f.run(f.cb(confirm,99));
+ const [code,client]=Object.entries(f.record().members)[0];assert.equal(Object.keys(f.record().members).length,1);assert.equal(client.manual,true);assert.equal(client.id,null);
+ await f.run(f.cb('co:client:'+code,2));assert.match(f.sent.at(-1).text,/только владельцу/);
+ await f.run(f.cb('co:pack:'+code,99));await f.run(f.msg('10 15000',99));await f.run(f.cb('co:finconfirm:'+f.record().coachState.nonce,99));
+ const visit='co:visit_manual:'+code;await f.run(f.cb(visit,99));const v='co:visit_confirm:'+f.record().coachState.nonce;await f.run(f.cb(v,99));await f.run(f.cb(v,99));
+ let acc=account(await loadFinance(f.token,f.db),code);assert.equal(acc.units,9);assert.equal(acc.visits,1);
+ const now=Date.now();const row=await f.db.read(clubPath(f.token)),r=structuredClone(row.profile);r.slots.push({id:'available',at:now+3600000,booked:null,attended:false},{id:'available2',at:now+7200000,booked:null,attended:false});await f.db.write(clubPath(f.token),r,row.etag);
+ await f.run(f.cb('co:book_for:'+code,99));await f.run(f.cb('co:book_confirm:'+code+':available',99));assert.equal(f.record().slots[0].booked,code);
+ await f.run(f.cb('co:move_to:available:available2',99));assert.equal(f.record().slots[1].booked,code);assert.equal(f.record().slots[0].booked,null);
+ await f.run(f.cb('co:plan:'+code,99));await f.run(f.msg('Тестовая программа',99));assert.equal(f.record().members[code].program,'Тестовая программа');
+ await f.run(f.cb('co:client:'+code,99));assert.match(f.sent.at(-1).text,/Ручная карточка/);assert.match(f.sent.at(-1).text,/Тестовая программа/);
+ assert.equal((await bookingReminders(f.token,{db:f.db,send:f.send,now})).sent,0);
+ assert.equal((await morningReminders(f.token,{db:f.db,send:f.send,now,enabledFor:()=>true})).sent,0);
+ assert.ok(f.sent.filter(x=>x.method==='sendMessage').every(x=>Number.isSafeInteger(x.chat_id)&&x.chat_id>0));
+ await f.run(f.cb('join',2));assert.equal(Object.keys(f.record().members).length,2);
+ await f.run(f.cb('pass',2));assert.match(f.sent.at(-1).text,/Осталось тренировок: 0/);
+});
