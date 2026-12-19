@@ -11,6 +11,9 @@
     },
     "api/morning.js": {
       "maxDuration": 60
+    },
+    "api/reminders.js": {
+      "maxDuration": 60
     }
   },
   "schedules": {
@@ -24,6 +27,12 @@
       "schedule": "0 8 * * *",
       "timezone": "Asia/Sakhalin",
       "path": "/api/morning",
+      "requestMethod": "GET"
+    },
+    "booking-reminders": {
+      "schedule": "*/15 * * * *",
+      "timezone": "Asia/Sakhalin",
+      "path": "/api/reminders",
       "requestMethod": "GET"
     }
   }

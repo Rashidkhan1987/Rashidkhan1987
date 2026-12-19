@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {clubUpdate,clubPath,parseSlot,parseSlots,morningReminders,bookingRoute} from '../lib/club.mjs';
+import {clubUpdate,clubPath,parseSlot,parseSlots,morningReminders,bookingReminders,bookingRoute} from '../lib/club.mjs';
 import {fitnessPath} from '../lib/fitness.mjs';
 import {validTechniqueVideo,analyzeTechniqueVideo} from '../lib/video.mjs';
 import {default as morningHandler} from '../api/morning.js';
@@ -98,4 +98,39 @@ test('weekly schedule batch input, week navigation and one independent reservati
  await run(f.cb('week:1:0',2));assert.match(f.sent.at(-1).text,/нет свободных/);
  await f.run(f.cb('schedule',99));assert.match(f.sent.at(-1).text,/10:00, 14:00/);assert.doesNotMatch(f.sent.at(-1).text,/19:00/);
  await f.run(f.cb('co:week:1:0',99));assert.match(f.sent.at(-1).text,/19:00 \(занято\)/);
+});
+
+
+import {loadFinance,account,recordFinance,parsePackage,monthlyReport} from '../lib/finance.mjs';
+import remindersHandler from '../api/reminders.js';
+test('manual coach finance, private balance, idempotent attendance and payment',async()=>{
+ const f=fake();await f.run(f.cb('join',1));await f.run(f.cb('join',2));const [code,other]=Object.keys(f.record().members);
+ await f.run(f.cb('co:pack:'+code,1));assert.match(f.sent.at(-1).text,/только владельцу/);
+ await f.run(f.cb('co:pack:'+code,99));await f.run(f.msg('10 15000 10000',99));
+ const click='co:finconfirm:'+f.record().coachState.nonce;await f.run(f.cb(click,99));await f.run(f.cb(click,99));
+ let ledger=await loadFinance(f.token,f.db);assert.equal(account(ledger,code).units,10);assert.equal(account(ledger,code).price-account(ledger,code).paid,5000);
+ await f.run(f.cb('pass',1));assert.match(f.sent.at(-1).text,/Осталось тренировок: 10/);
+ await f.run(f.cb('pass',2));assert.match(f.sent.at(-1).text,/Осталось тренировок: 0/);
+ await f.run(f.cb('co:pay:'+code,99));await f.run(f.msg('5000',99));await f.run(f.cb('co:finconfirm:'+f.record().coachState.nonce,99));
+ let row=await f.db.read(clubPath(f.token));let r=structuredClone(row.profile);r.slots.push({id:'pastslot',at:Date.now()-60000,booked:code,attended:false});await f.db.write(clubPath(f.token),r,row.etag);
+ await f.run(f.cb('co:att:pastslot',99));await f.run(f.cb('co:att:pastslot',99));
+ ledger=await loadFinance(f.token,f.db);assert.equal(account(ledger,code).units,9);assert.equal(account(ledger,code).visits,1);assert.equal(account(ledger,code).paid,15000);assert.equal(account(ledger,other).paid,0);
+ assert.match(monthlyReport(ledger),/15.?000/);
+ assert.equal((await recordFinance(f.token,code,'over','payment',{paid:1},f.db)).status,'invalid_payment');assert.equal(parsePackage('0 1000'),null);
+});
+test('move booking is atomic, no cross-client moves, coach move notifies client; reminders opt-in and two phases',async()=>{
+ const f=fake();await f.run(f.cb('join',1));await f.run(f.cb('join',2));const [code,other]=Object.keys(f.record().members);
+ const now=Date.now();let row=await f.db.read(clubPath(f.token)),r=structuredClone(row.profile);
+ r.slots.push({id:'old',at:now+86400000,booked:code,attended:false},{id:'next',at:now+20*3600000,booked:null,attended:false},{id:'coach',at:now+22*3600000,booked:null,attended:false},{id:'busy',at:now+3600000,booked:other,attended:false});
+ await f.db.write(clubPath(f.token),r,row.etag);
+ await f.run(f.cb('move_to:old:next',2));assert.equal(f.record().slots[0].booked,code);
+ await f.run(f.cb('move_to:old:busy',1));assert.equal(f.record().slots[0].booked,code);
+ await f.run(f.cb('move_to:old:next',1));assert.equal(f.record().slots[0].booked,null);assert.equal(f.record().slots[1].booked,code);
+ await f.run(f.cb('co:move_to:next:coach',99));assert.equal(f.record().slots[2].booked,code);assert.equal(f.sent.at(-1).chat_id,1);
+ assert.equal((await bookingReminders(f.token,{db:f.db,send:f.send,now})).sent,0);
+ await f.run(f.cb('booking_remind_toggle',1));assert.equal((await bookingReminders(f.token,{db:f.db,send:f.send,now})).sent,1);assert.equal(f.sent.at(-1).chat_id,1);
+ assert.equal((await bookingReminders(f.token,{db:f.db,send:f.send,now})).sent,0);
+ assert.equal((await bookingReminders(f.token,{db:f.db,send:f.send,now:now+21*3600000})).sent,1);
+ assert.equal((await bookingReminders(f.token,{db:f.db,send:f.send,now:now+21*3600000})).sent,0);
+ assert.equal((await remindersHandler.fetch(new Request('https://test.example/api/reminders'))).status,401);
 });
