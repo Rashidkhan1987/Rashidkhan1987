@@ -5,14 +5,14 @@ import {bindDaily,publishDaily} from '../lib/daily.mjs';
 
 test('channel switch requires authenticated owner, private channel and rights, then pins before switching the daily destination',async()=>{
  const old=process.env.ADMIN_TELEGRAM_CHAT_ID;process.env.ADMIN_TELEGRAM_CHAT_ID='99';
- const rows=new Map(),calls=[];let seq=0,publicChannel=false,allowPin=false,allowRights=true;
+ const rows=new Map(),calls=[];let seq=0,mid=41,publicChannel=false,allowPin=false,allowRights=true;
  const db={read:async k=>rows.get(k)||null,write:async(k,v,etag)=>{assert.equal(rows.get(k)?.etag,etag);rows.set(k,{profile:structuredClone(v),etag:String(++seq)})}};
  const send=async(token,method,body)=>{
   calls.push({method,body});
-  if(method==='getChat')return {id:-100222,title:'Gsport Fitness',type:'channel',...(allowPin?{pinned_message:{message_id:42}}:{}),...(publicChannel?{username:'public'}:{})};
+  if(method==='getChat')return {id:-100222,title:'Gsport Fitness',type:'channel',...(allowPin?{pinned_message:{message_id:mid}}:{}),...(publicChannel?{username:'public'}:{})};
   if(method==='getChatMember')return body.user_id===99?{status:'creator'}:{status:'administrator',can_post_messages:allowRights,can_edit_messages:allowRights};
   if(method==='getMe')return {id:123,username:'FitBot'};
-  if(method==='sendMessage')return {message_id:42};
+  if(method==='sendMessage')return {message_id:++mid,chat:{id:body.chat_id},text:body.text};
   if(method==='pinChatMessage')return allowPin;
   throw Error('unexpected '+method);
  };
@@ -33,6 +33,10 @@ test('channel switch requires authenticated owner, private channel and rights, t
   const checked=await connectChannel({...m,text:'Проверить канал',forward_origin:undefined},'test',{db,send});assert.equal(checked.link,connected.link);
   assert.equal(binding().chatId,-100222);assert.equal(binding().chatType,'channel');
   assert.equal(calls.filter(c=>c.method==='sendMessage').length,1);
+  const repair=await connectChannel({...m,text:'Восстановить меню канала',forward_origin:undefined},'test',{db,send});
+  assert.equal(repair.link,'https://t.me/c/222/43');assert.equal(calls.filter(c=>c.method==='sendMessage').length,2);
+  await connectChannel({...m,text:'Восстановить меню канала',forward_origin:undefined},'test',{db,send});
+  assert.equal(calls.filter(c=>c.method==='sendMessage').length,2);
   let posts=0;const fetcher=async(url,opts)=>{posts++;assert.equal(opts.body.get('chat_id'),'-100222');return Response.json({ok:true})};
   const date=new Date('2026-12-20T00:00:00Z');
   publicChannel=true;assert.equal((await publishDaily('test',date,db,send,fetcher)).status,'channel_not_verified');assert.equal(posts,0);
