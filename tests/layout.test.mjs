@@ -34,3 +34,5 @@ test('four public tabs, fifth only owner, and child screens highlight their pare
  run('selectTab("coach")');assert.equal(ids.get('coach').hidden,true);assert.equal(ids.get('home').hidden,false);
  run('data.isOwner=true;render();selectTab("coach")');assert.equal(ids.get('coach').hidden,false);assert.equal(ids.get('coach-nav').hidden,false);
 });
+
+test('Garmin is only accessible through training, not home',()=>{assert.ok(!/Garmin|data-tab="garmin"/.test(section("home")));assert.match(section("training"),/data-tab="garmin"/);assert.match(section("home"),/home-grid-single/);assert.ok(section("garmin"));});
