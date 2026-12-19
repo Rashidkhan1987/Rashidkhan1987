@@ -7,7 +7,7 @@ const date=(at,opts)=>new Intl.DateTimeFormat('ru-RU',{timeZone:zone,...opts}).f
 const dayKey=at=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(at));
 const rub=value=>value==null?'—':new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:0}).format(value);
 const status=t=>{$('status').textContent=t||''};
-function selectTab(name){if(name==='coach'&&!data?.isOwner)name='home';tab=name;for(const t of ['home','schedule','pass','profile','coach'])$(t).hidden=t!==name;for(const b of document.querySelectorAll('nav button'))b.classList.toggle('active',b.dataset.tab===name);window.scrollTo(0,0);if(name==='coach'&&typeof loadCoach==='function')loadCoach()}
+function selectTab(name){if(name==='coach'&&!data?.isOwner)name='home';tab=name;for(const t of ['home','schedule','pass','hyrox','profile','coach'])$(t).hidden=t!==name;for(const b of document.querySelectorAll('nav button'))b.classList.toggle('active',b.dataset.tab===name);window.scrollTo(0,0);if(name==='coach'&&typeof loadCoach==='function')loadCoach();if(name==='hyrox'&&typeof loadHyrox==='function')loadHyrox()}
 function coach(){if(data?.coachUrl)tg.openTelegramLink(data.coachUrl)}
 function buildSlots(){
  const start=Date.parse(dayKey(Date.now())+'T00:00:00+11:00')+week*7*dayms,end=start+7*dayms;
@@ -32,7 +32,7 @@ function confirmAction(action,slot){
 }
 function render(){
  if(!data)return;
- $('nav').hidden=false;$('outside').hidden=true;$('coach-nav').hidden=!data.isOwner;$('nav').classList.toggle('owner',!!data.isOwner);if(!data.isOwner&&typeof clearCoach==='function')clearCoach();
+ $('nav').hidden=false;$('outside').hidden=true;$('coach-nav').hidden=!data.isOwner;$('nav').classList.toggle('owner',!!data.isOwner);if(!data.isOwner&&typeof clearCoach==='function')clearCoach();if(!data.member&&typeof clearHyrox==='function')clearHyrox();
  const a=data.account,first=data.slots.filter(s=>s.mine)[0];
  $('next-caption').textContent=first?'Твоя ближайшая тренировка':'Расписание';
  $('next-value').textContent=first?date(first.at,{weekday:'short',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}):'Нет записей';

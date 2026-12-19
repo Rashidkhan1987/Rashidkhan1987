@@ -1,0 +1,85 @@
+'use strict';
+const hyTypes={
+ run:{name:'Бег 1 км'},ski:{name:'SkiErg · 1000 м',desc:'Лыжный тренажёр'},
+ push:{name:'Sled Push · 50 м',desc:'Толкание саней',weighted:true},
+ pull:{name:'Sled Pull · 50 м',desc:'Тяга саней',weighted:true},
+ burpee:{name:'Burpee Broad Jumps · 80 м',desc:'Бёрпи с прыжками'},
+ row:{name:'Rowing · 1000 м',desc:'Гребля'},
+ carry:{name:'Farmers Carry · 200 м',desc:'Перенос гирь',weighted:true},
+ lunges:{name:'Sandbag Lunges · 100 м',desc:'Выпады с мешком',weighted:true},
+ wall:{name:'Wall Balls · 100 повторений',desc:'Броски мяча',weighted:true},
+ simulation:{name:'Полная симуляция',format:true},race:{name:'Соревнование',format:true}
+};
+const hyFormats={solo_open:'Solo Open',solo_pro:'Solo Pro',doubles_open:'Doubles Open',doubles_pro:'Doubles Pro',relay:'Relay',other:'Другая категория'};
+const hyEl=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
+let hyData=null,hyBusy=false,hyTab='journal',hyNonce=null,hySelected=false;
+const hyStatus=t=>{$('hy-status').textContent=t||''};
+const hyTime=s=>s==null?'—':Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+const hyVariant=r=>r.load!==null&&r.load!==undefined?r.load+' кг':r.format?hyFormats[r.format]||r.format:'';
+const hyDate=s=>date(Date.parse(s+'T12:00:00+11:00'),{day:'numeric',month:'short',year:'numeric'});
+const hyNewNonce=()=>crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+function hySelect(select,items){for(const [value,name] of items){const option=hyEl('option',name);option.value=value;select.append(option)}}
+hySelect($('hy-kind'),Object.entries(hyTypes).map(([k,v])=>[k,v.name]));
+hySelect($('hy-filter'),Object.entries(hyTypes).map(([k,v])=>[k,v.name]));
+hySelect($('hy-format'),Object.entries(hyFormats));
+for(const [i,k] of ['ski','push','pull','burpee','row','carry','lunges','wall'].entries()){
+ const row=hyEl('div',undefined,'hy-station'),info=hyEl('div');info.append(hyEl('h3',hyTypes[k].name),hyEl('p',hyTypes[k].desc));row.append(hyEl('span',String(i+1).padStart(2,'0'),'number'),info);$('hy-station-list').append(row)
+}
+function hySelectTab(name){hyTab=name;for(const t of ['journal','stations','training'])$('hy-'+t).hidden=t!==name;for(const b of document.querySelectorAll('[data-hy-tab]'))b.classList.toggle('active',b.dataset.hyTab===name)}
+function clearHyrox(){hyData=null;$('hy-results').hidden=true;$('hy-form').hidden=true;$('hy-join').hidden=false;$('hy-history').replaceChildren();$('hy-records').replaceChildren()}
+function hyRender(){
+ if(!hyData){$('hy-join').hidden=!!data?.member;$('hy-results').hidden=true;return}
+ $('hy-join').hidden=hyData.member;$('hy-results').hidden=!hyData.member||!$('hy-form').hidden;
+ if(!hyData.member)return;
+ const all=hyData.results||[],structured=all.filter(r=>r.benchmark&&hyTypes[r.benchmark]&&Number.isFinite(r.seconds));
+ if(!hySelected&&structured.length){$('hy-filter').value=structured.at(-1).benchmark;hySelected=true}
+ const list=structured.filter(r=>r.benchmark===$('hy-filter').value),root=$('hy-records');root.replaceChildren();
+ if(!list.length)root.append(hyEl('div','Нет результатов по этой дисциплине. Добавь первый тест.','empty'));
+ else{
+  const recent=[...list].sort((a,b)=>a.date.localeCompare(b.date)),last=recent.at(-1);
+  const comparable=recent.filter(r=>r.load===last.load&&r.format===last.format),best=Math.min(...comparable.map(r=>r.seconds)),previous=comparable.at(-2);
+  const grid=hyEl('div',undefined,'hy-record-grid');for(const [title,time,desc] of [['Лучшее время',best,'Личный рекорд'],['Последний тест',last.seconds,hyDate(last.date)]]){const box=hyEl('article');box.append(hyEl('span',title),hyEl('strong',hyTime(time)),hyEl('small',desc));grid.append(box)}root.append(grid);
+  const delta=previous?previous.seconds-last.seconds:null;
+  root.append(hyEl('div',(hyVariant(last)?'Условия: '+hyVariant(last)+' · ':'')+(delta===null?'Добавь второй сопоставимый результат для сравнения.':delta===0?'Время без изменений.':delta>0?'Быстрее предыдущего на '+hyTime(delta):'Медленнее предыдущего на '+hyTime(-delta)),'hy-compare'));
+ }
+ $('hy-count').textContent=all.length+' / 60';const history=$('hy-history');history.replaceChildren();
+ if(!all.length)history.append(hyEl('div','Твои результаты появятся здесь.','empty'));
+ for(const r of [...all].reverse().sort((a,b)=>b.date.localeCompare(a.date))){
+  const item=hyEl('div',undefined,'hy-result'),left=hyEl('div'),right=hyEl('aside');
+  left.append(hyEl('h3',r.benchmark?hyTypes[r.benchmark]?.name||'Результат':r.text),hyEl('p',hyDate(r.date)+(hyVariant(r)?' · '+hyVariant(r):'')+(!r.benchmark?' · запись из бота':'')));
+  if(r.seconds)right.append(hyEl('strong',hyTime(r.seconds)));
+  if(r.id){const del=hyEl('button','Удалить');del.type='button';del.disabled=hyBusy;del.addEventListener('click',()=>hyConfirm('Удалить этот личный результат?',()=>hyRequest('hyrox_delete',{confirm:true,resultId:r.id})));right.append(del)}
+  item.append(left,right);history.append(item)
+ }
+}
+async function hyRequest(action,extra={}){
+ if(hyBusy)return false;hyBusy=true;hyStatus('Загрузка…');for(const e of $('hy-form').elements)e.disabled=true;$('hy-add').disabled=true;
+ try{const response=await fetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});const out=await response.json();
+  if(!response.ok){if(response.status===401){clearHyrox();$('hy-join').hidden=true}throw Error(out.error||'Не удалось загрузить результаты.')}
+  hyData=out.hyrox;hyStatus(out.message||'');if(action==='hyrox_save'){$('hy-filter').value=extra.benchmark;hySelected=true;closeHyForm()}hyRender();return true;
+ }catch(e){hyStatus(e.message||'Ошибка соединения.');return false}
+ finally{hyBusy=false;for(const e of $('hy-form').elements)e.disabled=false;$('hy-add').disabled=false;for(const b of $('hy-history').querySelectorAll('button'))b.disabled=false;hyUpdateForm()}
+}
+async function loadHyrox(){
+ if(!data?.member){clearHyrox();return}
+ if(hyData)hyRender();await hyRequest('hyrox_dashboard')
+}
+function hyUpdateForm(){
+ const kind=$('hy-kind').value,b=hyTypes[kind];$('hy-load-label').hidden=!b.weighted;$('hy-load-hint').hidden=!b.weighted;$('hy-load').required=!!b.weighted;
+ $('hy-format-label').hidden=!b.format;$('hy-format').required=!!b.format;
+ $('hy-load-hint').textContent=kind==='carry'?'Укажи вес одной гири.':kind==='push'||kind==='pull'?'Укажи общий вес саней с блинами.':'Укажи фактический вес снаряда.';
+}
+function openHyForm(){
+ if(hyBusy||!data?.member||!hyData?.member)return;
+ const form=$('hy-form');form.reset();$('hy-kind').value=$('hy-filter').value;$('hy-date').value=dayKey(Date.now());$('hy-date').max=dayKey(Date.now());$('hy-date').min=dayKey(Date.now()-365*dayms);
+ hyNonce=hyNewNonce();form.hidden=false;$('hy-results').hidden=true;hyUpdateForm();form.scrollIntoView({block:'start',behavior:'smooth'});
+}
+function closeHyForm(){$('hy-form').hidden=true;hyNonce=null;$('hy-results').hidden=!hyData?.member}
+function hyConfirm(message,fn){try{if(tg?.showConfirm){tg.showConfirm(message,ok=>{if(ok)fn()});return}}catch{}if(confirm(message))fn()}
+for(const b of document.querySelectorAll('[data-hy-tab]'))b.addEventListener('click',()=>{if(!hyBusy){closeHyForm();hySelectTab(b.dataset.hyTab);hyRender()}});
+$('hy-add').addEventListener('click',openHyForm);$('hy-cancel').addEventListener('click',closeHyForm);$('hy-kind').addEventListener('change',hyUpdateForm);
+$('hy-filter').addEventListener('change',()=>{hySelected=true;hyRender()});
+$('hy-form').addEventListener('submit',e=>{e.preventDefault();if(hyBusy||!hyNonce)return;const kind=$('hy-kind').value,b=hyTypes[kind],seconds=60*Number($('hy-min').value)+Number($('hy-sec').value);if(!Number.isInteger(seconds)||seconds<1||seconds>36000){hyStatus('Укажи время от 1 секунды до 600 минут.');return}
+ hyRequest('hyrox_save',{confirm:$('hy-consent').checked,nonce:hyNonce,benchmark:kind,date:$('hy-date').value,seconds,...(b.weighted?{load:Number($('hy-load').value)}:{}),...(b.format?{format:$('hy-format').value}:{})})
+});
+$('hy-coach').addEventListener('click',coach);$('hy-official').addEventListener('click',()=>{try{tg.openLink('https://hyrox.com/the-fitness-race/')}catch{window.open('https://hyrox.com/the-fitness-race/','_blank','noopener')}});

@@ -1,5 +1,6 @@
 import {validateInitData,miniDashboard,miniAction} from '../lib/miniapp.mjs';
 import {coachDashboard,coachAction,CoachError} from '../lib/coachapp.mjs';
+import {hyroxDashboard,hyroxAction,HyroxError} from '../lib/hyrox.mjs';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
 export default {async fetch(request){
  if(request.method!=='POST'||process.env.VERCEL_ENV!=='production')return json({error:'Unavailable'},405);
@@ -9,11 +10,13 @@ export default {async fetch(request){
   const raw=await request.text();if(raw.length>12000)return json({error:'Bad request'},400);
   const body=JSON.parse(raw);const user=validateInitData(body.initData,token);
   if(!user)return json({error:'Открой приложение заново из Telegram.'},401);
+  if(body.action==='hyrox_dashboard')return json({hyrox:await hyroxDashboard(token,user.id)});
+  if(['hyrox_save','hyrox_delete'].includes(body.action))return json(await hyroxAction(token,user.id,body.action,body));
   if(body.action==='coach_dashboard')return json({coach:await coachDashboard(token,user.id)});
   if(body.action==='coach_action')return json(await coachAction(token,user.id,body));
   if(body.action==='dashboard')return json({dashboard:await miniDashboard(token,user.id)});
   if(!['join','book','cancel','remind_on','remind_off'].includes(body.action))return json({error:'Неизвестное действие'},400);
   if(body.action==='join'&&body.consent!==true)return json({error:'Необходимо согласие'},400);
   return json(await miniAction(token,user.id,body.action,body.slot));
- }catch(e){if(e instanceof CoachError)return json({error:e.message},e.status);console.error('Mini app request failed');return json({error:'Не удалось выполнить запрос. Обнови экран и попробуй ещё раз.'},503)}
+ }catch(e){if(e instanceof CoachError||e instanceof HyroxError)return json({error:e.message},e.status);console.error('Mini app request failed');return json({error:'Не удалось выполнить запрос. Обнови экран и попробуй ещё раз.'},503)}
 }};

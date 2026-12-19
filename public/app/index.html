@@ -7,18 +7,21 @@
 <meta name="theme-color" content="#101211">
 <title>Gsport Fitness</title>
 <link rel="stylesheet" href="/app/style.css">
+<link rel="stylesheet" href="/app/premium.css">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script defer src="/app/app.js"></script>
 <script defer src="/app/coach.js"></script>
+<script defer src="/app/hyrox.js"></script>
 </head>
 <body>
 <main class="shell">
- <header><div class="brand"><div class="mark">G</div><div><strong>GSPORT</strong><small>FITNESS</small></div></div><button id="refresh" class="icon" aria-label="Обновить">↻</button></header>
+ <header><div class="brand"><div class="mark" aria-hidden="true">G<span></span></div><div><strong>GSPORT<span>.</span></strong><small>FITNESS CLUB</small></div></div><button id="refresh" class="icon" aria-label="Обновить">↻</button></header>
  <p id="status" role="status" class="status">Загружаем твой кабинет…</p>
  <section id="home" class="screen" hidden>
-  <div class="hero"><div class="eyebrow">ТВОЙ КЛУБ</div><h1>Время<br>тренироваться.</h1><p id="next-caption">Твоя следующая тренировка</p><strong id="next-value">—</strong><button class="primary" data-tab="schedule">Открыть расписание <span>↗</span></button></div>
+  <div class="hero"><div class="hero-top"><span class="eyebrow">GSPORT / TRAINING</span><span class="hero-stamp" aria-hidden="true">G.</span></div><h1>Время<br><em>тренироваться.</em></h1><div class="hero-next"><p id="next-caption">Твоя следующая тренировка</p><strong id="next-value">—</strong></div><button class="primary" data-tab="schedule">Открыть расписание <span>↗</span></button></div>
   <div class="section-title"><h2>Мой абонемент</h2><button class="text-button" data-tab="pass">Подробнее →</button></div>
   <div class="stats"><article><span>Осталось занятий</span><strong id="home-units">—</strong></article><article><span>Посещено</span><strong id="home-visits">—</strong></article></div>
+  <button class="hy-feature" data-tab="hyrox"><div><small>Подготовка к соревнованиям</small><strong>HYROX</strong><span>Тесты, рекорды, прогресс</span></div><b aria-hidden="true">↗</b></button>
   <div class="links"><button data-tab="profile">Моя программа <b>→</b></button><button id="coach-main">Связаться с тренером <b>→</b></button></div>
  </section>
  <section id="schedule" class="screen" hidden>
@@ -29,6 +32,29 @@
  <section id="pass" class="screen" hidden>
   <h1>Абонемент</h1><div class="pass-card"><small>ОСТАЛОСЬ ТРЕНИРОВОК</small><strong id="pass-units">—</strong><span>Списание после отметки тренера</span></div>
   <div class="stats"><article><span>Оплачено</span><strong id="pass-paid">—</strong></article><article><span>К оплате</span><strong id="pass-debt">—</strong></article></div><p class="muted">Оплаты вносит тренер вручную. Деньги через приложение не переводятся.</p><button id="coach-pass" class="secondary">Связаться с тренером</button>
+ </section>
+ <section id="hyrox" class="screen" hidden>
+  <div class="hy-hero"><div class="hy-hero-inner"><span class="eyebrow">GSPORT / HYBRID TRAINING</span><h1>HYROX<span>.</span></h1><p>Подготовка, результаты и личный прогресс</p><div class="hy-facts"><div><strong>8 км</strong><span>бег</span></div><div><strong>8</strong><span>станций</span></div></div></div></div>
+  <div class="hy-segments" aria-label="Разделы HYROX"><button data-hy-tab="journal" class="active">Результаты</button><button data-hy-tab="stations">Станции</button><button data-hy-tab="training">Подготовка</button></div>
+  <p id="hy-status" class="status" role="status"></p>
+  <div id="hy-journal"><div id="hy-join" class="panel" hidden><h2>Твой журнал HYROX</h2><p>Подключи участие в клубе, чтобы сохранять результаты.</p><button data-tab="schedule" class="primary">Подключиться</button></div>
+   <div id="hy-results" hidden><div class="section-title"><h2>Личные рекорды</h2><button id="hy-add" class="text-button">＋ Результат</button></div>
+    <label class="hy-label">Дисциплина<select id="hy-filter"></select></label><div id="hy-records"></div>
+    <div class="section-title"><h2>История результатов</h2><span id="hy-count" class="muted"></span></div><div id="hy-history" class="hy-history"></div>
+   </div>
+   <form id="hy-form" class="panel hy-form" hidden><h2>Добавить результат</h2><label>Дисциплина<select id="hy-kind" required></select></label>
+    <label>Дата<input id="hy-date" type="date" required></label><div class="hy-form-grid"><label>Минуты<input id="hy-min" type="number" min="0" max="600" step="1" required placeholder="0"></label><label>Секунды<input id="hy-sec" type="number" min="0" max="59" step="1" required placeholder="00"></label></div>
+    <label id="hy-load-label" hidden>Вес, кг<input id="hy-load" type="number" min="0" max="600" step="0.1" placeholder="Фактический вес"></label>
+    <p id="hy-load-hint" class="muted" hidden></p><label id="hy-format-label" hidden>Формат<select id="hy-format"></select></label>
+    <label class="check"><input id="hy-consent" type="checkbox" required> Согласен сохранять личные результаты клуба до 90 дней после активности. Они не видны другим клиентам и тренеру.</label>
+    <p class="muted">Результаты вносятся самостоятельно и не являются официальным протоколом. До 60 записей.</p>
+    <button type="submit" class="primary">Сохранить результат</button><button type="button" id="hy-cancel" class="secondary">Отмена</button>
+   </form>
+  </div>
+  <div id="hy-stations" hidden><p class="muted">Стандартный взрослый формат: перед каждой станцией — 1 км бега. Вес зависит от категории.</p><div id="hy-station-list" class="hy-history"></div><button id="hy-official" class="secondary">Официальное описание гонки ↗</button></div>
+  <div id="hy-training" hidden><div class="panel"><h2>Подготовка с тренером</h2><p>Твой план зависит от уровня подготовки, выбранной категории и восстановления. Согласуй нагрузку с тренером.</p><button data-tab="profile" class="secondary">Моя программа →</button></div>
+   <div class="panel"><h2>Направления работы</h2><div class="hy-training-row"><strong>Бег</strong><span>Выносливость и устойчивый темп</span></div><div class="hy-training-row"><strong>Станции</strong><span>Техника и экономичность движений</span></div><div class="hy-training-row"><strong>Комбинации</strong><span>Переходы между бегом и упражнениями</span></div><div class="hy-training-row"><strong>Восстановление</strong><span>Отдых и постепенная нагрузка</span></div></div><button id="hy-coach" class="primary">Связаться с тренером ↗</button>
+  </div>
  </section>
  <section id="profile" class="screen" hidden>
   <h1>Мой профиль</h1><div class="panel"><div class="section-title"><h2>Мой код</h2><strong id="profile-code">—</strong></div><div class="reminders"><div><strong>Напоминания</strong><p>За сутки и примерно за 2 часа</p></div><button id="reminder" class="switch" role="switch" aria-checked="false" aria-label="Напоминания"></button></div></div>
@@ -41,6 +67,6 @@
  </section>
  <section id="outside" class="screen" hidden><h1>Открой в Telegram</h1><p>Личный кабинет доступен только через кнопку Gsport Fitness в нашем боте.</p></section>
 </main>
-<nav id="nav" hidden><button data-tab="home" class="active"><span>⌂</span>Главная</button><button data-tab="schedule"><span>▦</span>Запись</button><button data-tab="pass"><span>▤</span>Абонемент</button><button data-tab="profile"><span>◎</span>Профиль</button><button id="coach-nav" data-tab="coach" hidden><span>⚙</span>Тренер</button></nav>
+<nav id="nav" hidden><button data-tab="home" class="active"><span>⌂</span>Главная</button><button data-tab="schedule"><span>▦</span>Запись</button><button data-tab="pass"><span>▤</span>Абонемент</button><button data-tab="hyrox"><span class="nav-hy">H</span>HYROX</button><button data-tab="profile"><span>◎</span>Профиль</button><button id="coach-nav" data-tab="coach" hidden><span>⚙</span>Тренер</button></nav>
 </body>
 </html>
