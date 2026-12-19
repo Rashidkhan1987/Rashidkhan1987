@@ -1,3 +1,4 @@
+import {workoutRoute,replyWorkout} from '../lib/workout-publish.mjs';
 import {memberAccess,claimConsultation} from '../lib/access.mjs';
 import {channelRequest,connectChannel,channelResult,channelPicker} from '../lib/channel.mjs';
 import {entryCommand,publishGroupEntry} from '../lib/entry.mjs';
@@ -25,6 +26,7 @@ export default { async fetch(request) {
    return new Response('OK');
   }
   const cb=update.callback_query;
+  if(workoutRoute(update)){if(await replyWorkout(update,token))return new Response('OK');if(cb)return new Response('OK');}
   if(cb&&typeof cb.data==='string'&&cb.data.startsWith('context:')){
    const chat=cb.message?.chat,id=cb.from?.id;
    if(chat?.type!=='private'||chat.id!==id||!Number.isSafeInteger(id))return new Response('OK');

@@ -1,7 +1,7 @@
 'use strict';
 const tg=window.Telegram?.WebApp;
 const $=id=>document.getElementById(id);
-let data=null,busy=false,week=0,tab='home';
+let data=null,busy=false,week=0,tab=(new URLSearchParams(location.search).get('tab')==='hyrox'||location.hash==='#hyrox')?'hyrox':'home';
 const zone='Asia/Sakhalin',dayms=86400000;
 const date=(at,opts)=>new Intl.DateTimeFormat('ru-RU',{timeZone:zone,...opts}).format(new Date(at));
 const dayKey=at=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(at));

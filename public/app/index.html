@@ -34,10 +34,19 @@
   <div class="stats"><article><span>Оплачено</span><strong id="pass-paid">—</strong></article><article><span>К оплате</span><strong id="pass-debt">—</strong></article></div><p class="muted">Оплаты вносит тренер вручную. Деньги через приложение не переводятся.</p><button id="coach-pass" class="secondary">Связаться с тренером</button>
  </section>
  <section id="hyrox" class="screen" hidden>
-  <div class="hy-hero"><div class="hy-hero-inner"><span class="eyebrow">GSPORT / HYBRID TRAINING</span><h1>HYROX<span>.</span></h1><p>Подготовка, результаты и личный прогресс</p><div class="hy-facts"><div><strong>8 км</strong><span>бег</span></div><div><strong>8</strong><span>станций</span></div></div></div></div>
-  <div class="hy-segments" aria-label="Разделы HYROX"><button data-hy-tab="journal" class="active">Результаты</button><button data-hy-tab="stations">Станции</button><button data-hy-tab="training">Подготовка</button></div>
+  <div class="hy-hero"><div class="hy-hero-inner"><span class="eyebrow">GSPORT / HYBRID TRAINING</span><h1>HYROX<span>.</span></h1><p>Тренировка дня, результаты и личный прогресс</p><div class="hy-facts"><div><strong>8 км</strong><span>бег</span></div><div><strong>8</strong><span>станций</span></div></div></div></div>
+  <div class="hy-segments" aria-label="Разделы HYROX"><button data-hy-tab="today" class="active">Сегодня</button><button data-hy-tab="journal">Результаты</button><button data-hy-tab="stations">Станции</button><button data-hy-tab="training">Подготовка</button></div>
   <p id="hy-status" class="status" role="status"></p>
-  <div id="hy-journal"><div id="hy-join" class="panel" hidden><h2>Твой журнал HYROX</h2><p>Подключи участие в клубе, чтобы сохранять результаты.</p><button data-tab="schedule" class="primary">Подключиться</button></div>
+  <div id="hy-today"><div id="wod-content"></div>
+   <form id="wod-form" class="panel hy-form" hidden><h2>Записать тренировку</h2>
+    <label>Вариант<select id="wod-variant"><option value="base">Основной</option><option value="adapted">Адаптированный</option></select></label>
+    <label>Выполнение<select id="wod-completion"><option value="complete">Завершено</option><option value="partial">Частично</option></select></label>
+    <div class="hy-form-grid"><label>Минуты<input id="wod-min" type="number" min="0" max="600" step="1" required></label><label>Секунды<input id="wod-sec" type="number" min="0" max="59" step="1" required value="0"></label></div>
+    <label>Результат (необязательно)<input id="wod-detail" type="text" maxlength="100" placeholder="Например: 3 круга, гири 12 кг"></label><p class="muted">Не указывай личные или медицинские сведения.</p>
+    <label class="check"><input id="wod-consent" type="checkbox" required> Согласен сохранять личный результат клуба до 90 дней после активности.</label>
+    <button type="submit" class="primary">Сохранить</button><button type="button" id="wod-cancel" class="secondary">Отмена</button>
+   </form>
+  </div><div id="hy-journal" hidden><div id="hy-join" class="panel" hidden><h2>Твой журнал HYROX</h2><p>Подключи участие в клубе, чтобы сохранять результаты.</p><button data-tab="schedule" class="primary">Подключиться</button></div>
    <div id="hy-results" hidden><div class="section-title"><h2>Личные рекорды</h2><button id="hy-add" class="text-button">＋ Результат</button></div>
     <label class="hy-label">Дисциплина<select id="hy-filter"></select></label><div id="hy-records"></div>
     <div class="section-title"><h2>История результатов</h2><span id="hy-count" class="muted"></span></div><div id="hy-history" class="hy-history"></div>

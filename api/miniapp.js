@@ -11,7 +11,7 @@ export default {async fetch(request){
   const body=JSON.parse(raw);const user=validateInitData(body.initData,token);
   if(!user)return json({error:'Открой приложение заново из Telegram.'},401);
   if(body.action==='hyrox_dashboard')return json({hyrox:await hyroxDashboard(token,user.id)});
-  if(['hyrox_save','hyrox_delete'].includes(body.action))return json(await hyroxAction(token,user.id,body.action,body));
+  if(['hyrox_save','hyrox_delete','hyrox_wod'].includes(body.action))return json(await hyroxAction(token,user.id,body.action,body));
   if(body.action==='coach_dashboard')return json({coach:await coachDashboard(token,user.id)});
   if(body.action==='coach_action')return json(await coachAction(token,user.id,body));
   if(body.action==='dashboard')return json({dashboard:await miniDashboard(token,user.id)});
