@@ -17,10 +17,10 @@ export default { async fetch(request) {
   const message=update.message;
   if(channelRequest(message)){
    if(message.from?.id!==administratorId()||!personalChat(message))return new Response('OK');
-   let status;
-   try{status=(await connectChannel(message,token)).status;}catch(e){console.error('Channel setup unavailable:',e.message?.startsWith('telegram_')?e.message:'internal');status='error';}
-   console.info('Channel setup status:',status);
-   await telegram(token,'sendMessage',{chat_id:message.from.id,text:channelResult(status),reply_markup:status==='choose_channel'?channelPicker:removeMenu});
+   let result;
+   try{result=await connectChannel(message,token);}catch(e){console.error('Channel setup unavailable:',e.message?.startsWith('telegram_')?e.message:'internal');result={status:'error'};}
+   console.info('Channel setup status:',result.status);
+   await telegram(token,'sendMessage',{chat_id:message.from.id,text:channelResult(result),reply_markup:result.status==='choose_channel'?channelPicker:removeMenu,link_preview_options:{is_disabled:true}});
    return new Response('OK');
   }
   const cb=update.callback_query;
