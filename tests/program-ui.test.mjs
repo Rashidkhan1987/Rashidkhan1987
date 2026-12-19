@@ -39,3 +39,17 @@ test('client may choose any day in any order; legacy single day opens unchanged'
  assert.deepEqual(started.map(x=>x.title),['Тренировка 5','Тренировка 2']);assert.equal(started[0].exercises[0].sets,5);
  ctx.legacy=days[0];ctx.panel=new Node('div');run('renderPlanChoices(panel,legacy)');find(ctx.panel,'Начать по плану').click();assert.equal(started.at(-1).title,'Тренировка 1');
 });
+test('HYROX editor has independent blocks/units and sends the separate operation',()=>{
+ const {ctx,run,sent}=setup();vm.runInContext(readFileSync(new URL('../public/app/hyrox-plan.js',import.meta.url),'utf8'),ctx);
+ ctx.client={code:'c',trainingPlan:{title:'Strength',days},hyroxPlan:{title:'HYROX',days:[{title:'Бег',blocks:[{name:'Бег',unit:'meters',amount:800,rounds:2,load:null}]}]}};
+ const view=run('hyroxPlanEditor(client)');assert.equal(all(view,n=>n.tag==='details').length,1);
+ const form=all(view,n=>n.tag==='form')[0];form.listeners.submit({preventDefault(){}});
+ assert.equal(sent[0].op,'hyrox_plan');assert.equal(sent[0].values.days[0].blocks[0].unit,'meters');assert.equal(sent[0].values.days[0].blocks[0].amount,800);
+ assert.equal(sent[0].values.days[0].exercises,undefined);
+});
+test('HYROX client sees only HYROX plan, can select day 2 and clear without touching strength',()=>{
+ const {ctx,root,run}=setup();vm.runInContext(readFileSync(new URL('../public/app/hyrox-plan.js',import.meta.url),'utf8'),ctx);
+ ctx.hyData={member:true,plan:{id:'plan',title:'HYROX',days:[{title:'Run',blocks:[{name:'Бег',unit:'meters',amount:500,rounds:1,load:null}]},{title:'Wall',blocks:[{name:'Wall Balls',unit:'reps',amount:20,rounds:2,load:6}]}]}};
+ ctx.$=id=>id==='hy-plan'?root:null;ctx.hyBusy=false;run('renderHyroxPlan()');find(root,'День 2').click();assert.ok(find(root,'Wall Balls · 2 × 20 повторений · 6 кг'));assert.equal(find(root,'Бег · 500 метров'),undefined);
+ run('clearHyroxPlan()');assert.equal(root.children.length,0);
+});

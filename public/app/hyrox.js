@@ -26,9 +26,9 @@ for(const [i,k] of ['ski','push','pull','burpee','row','carry','lunges','wall'].
  const row=hyEl('div',undefined,'hy-station'),info=hyEl('div');info.append(hyEl('h3',hyTypes[k].name),hyEl('p',hyTypes[k].desc));row.append(hyEl('span',String(i+1).padStart(2,'0'),'number'),info);$('hy-station-list').append(row)
 }
 function hySelectTab(name){hyTab=name;for(const t of ['today','journal','stations','training'])$('hy-'+t).hidden=t!==name;for(const b of document.querySelectorAll('[data-hy-tab]'))b.classList.toggle('active',b.dataset.hyTab===name)}
-function clearHyrox(){hyData=null;$('wod-content').replaceChildren();closeWodForm();$('hy-results').hidden=true;$('hy-form').hidden=true;$('hy-join').hidden=false;$('hy-history').replaceChildren();$('hy-records').replaceChildren()}
+function clearHyrox(){hyData=null;if(typeof clearHyroxPlan==='function')clearHyroxPlan();$('wod-content').replaceChildren();closeWodForm();$('hy-results').hidden=true;$('hy-form').hidden=true;$('hy-join').hidden=false;$('hy-history').replaceChildren();$('hy-records').replaceChildren()}
 function hyRender(){
- renderWod();
+ renderWod();if(typeof renderHyroxPlan==='function')renderHyroxPlan();
  if(!hyData){$('hy-join').hidden=!!data?.member;$('hy-results').hidden=true;return}
  $('hy-join').hidden=hyData.member;$('hy-results').hidden=!hyData.member||!$('hy-form').hidden;
  if(!hyData.member)return;
@@ -47,7 +47,7 @@ function hyRender(){
  if(!all.length)history.append(hyEl('div','Твои результаты появятся здесь.','empty'));
  for(const r of [...all].reverse().sort((a,b)=>b.date.localeCompare(a.date))){
   const item=hyEl('div',undefined,'hy-result'),left=hyEl('div'),right=hyEl('aside');
-  left.append(hyEl('h3',r.benchmark==='wod'?('Тренировка дня: '+r.title):r.benchmark?hyTypes[r.benchmark]?.name||'Результат':r.text),hyEl('p',hyDate(r.date)+(r.benchmark==='wod'?' · '+(r.format==='base'?'Основной':'Адаптированный')+' · '+(r.completion==='complete'?'Завершено':'Частично')+(r.detail?' · '+r.detail:''):(hyVariant(r)?' · '+hyVariant(r):'')+(!r.benchmark?' · запись из бота':''))));
+  left.append(hyEl('h3',r.benchmark==='wod'?('Тренировка дня: '+r.title):r.benchmark==='plan'?('План HYROX: '+r.title):r.benchmark?hyTypes[r.benchmark]?.name||'Результат':r.text),hyEl('p',hyDate(r.date)+(r.benchmark==='wod'?' · '+(r.format==='base'?'Основной':'Адаптированный')+' · '+(r.completion==='complete'?'Завершено':'Частично')+(r.detail?' · '+r.detail:''):(r.benchmark==='plan'?' · День '+(r.dayIndex+1)+' · '+(r.completion==='complete'?'Завершено':'Частично'):(hyVariant(r)?' · '+hyVariant(r):''))+(!r.benchmark?' · запись из бота':''))));
   if(r.seconds)right.append(hyEl('strong',hyTime(r.seconds)));
   if(r.id){const del=hyEl('button','Удалить');del.type='button';del.disabled=hyBusy;del.addEventListener('click',()=>hyConfirm('Удалить этот личный результат?',()=>hyRequest('hyrox_delete',{confirm:true,resultId:r.id})));right.append(del)}
   item.append(left,right);history.append(item)
@@ -57,7 +57,7 @@ async function hyRequest(action,extra={}){
  if(hyBusy)return false;hyBusy=true;hyStatus('Загрузка…');for(const e of [...$('hy-form').elements,...$('wod-form').elements])e.disabled=true;$('hy-add').disabled=true;
  try{const response=await fetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});const out=await response.json();
   if(!response.ok){if(response.status===401){clearHyrox();$('hy-join').hidden=true}throw Error(out.error||'Не удалось загрузить результаты.')}
-  hyData=out.hyrox;hyStatus(out.message||'');if(action==='hyrox_save'){$('hy-filter').value=extra.benchmark;hySelected=true;closeHyForm()}if(action==='hyrox_wod')closeWodForm();hyRender();return true;
+  hyData=out.hyrox;hyStatus(out.message||'');if(action==='hyrox_save'){$('hy-filter').value=extra.benchmark;hySelected=true;closeHyForm()}if(action==='hyrox_wod')closeWodForm();if(action==='hyrox_plan_save'&&typeof closeHyroxPlanForm==='function')closeHyroxPlanForm();hyRender();return true;
  }catch(e){hyStatus(e.message||'Ошибка соединения.');return false}
  finally{hyBusy=false;for(const e of [...$('hy-form').elements,...$('wod-form').elements])e.disabled=false;$('hy-add').disabled=false;for(const b of $('hy-history').querySelectorAll('button'))b.disabled=false;hyUpdateForm()}
 }
@@ -76,7 +76,7 @@ function openHyForm(){
 }
 function closeHyForm(){$('hy-form').hidden=true;hyNonce=null;$('hy-results').hidden=!hyData?.member}
 function hyConfirm(message,fn){try{if(tg?.showConfirm){tg.showConfirm(message,ok=>{if(ok)fn()});return}}catch{}if(confirm(message))fn()}
-for(const b of document.querySelectorAll('[data-hy-tab]'))b.addEventListener('click',()=>{if(!hyBusy){closeHyForm();closeWodForm();hySelectTab(b.dataset.hyTab);hyRender()}});
+for(const b of document.querySelectorAll('[data-hy-tab]'))b.addEventListener('click',()=>{if(!hyBusy){closeHyForm();closeWodForm();if(typeof closeHyroxPlanForm==='function')closeHyroxPlanForm();hySelectTab(b.dataset.hyTab);hyRender()}});
 $('hy-add').addEventListener('click',openHyForm);$('hy-cancel').addEventListener('click',closeHyForm);$('hy-kind').addEventListener('change',hyUpdateForm);
 $('hy-filter').addEventListener('change',()=>{hySelected=true;hyRender()});
 $('hy-form').addEventListener('submit',e=>{e.preventDefault();if(hyBusy||!hyNonce)return;const kind=$('hy-kind').value,b=hyTypes[kind],seconds=60*Number($('hy-min').value)+Number($('hy-sec').value);if(!Number.isInteger(seconds)||seconds<1||seconds>36000){hyStatus('Укажи время от 1 секунды до 600 минут.');return}

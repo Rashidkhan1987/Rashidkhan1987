@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID,createHmac} from 'node:crypto';
-import {hyroxAction,hyroxDashboard,parseBenchmark} from '../lib/hyrox.mjs';
+import {hyroxAction,hyroxDashboard,parseBenchmark,parseHyroxPlan} from '../lib/hyrox.mjs';
 import {clubUpdate,clubPath} from '../lib/club.mjs';
-import {coachDashboard} from '../lib/coachapp.mjs';
+import {coachDashboard,coachAction} from '../lib/coachapp.mjs';
 import handler from '../api/miniapp.js';
 const token='hyrox-test',now=Date.parse('2026-12-19T10:00:00Z');
 const code=id=>createHmac('sha256',token).update('club-member/v1:'+id).digest('hex').slice(0,16);
@@ -40,4 +40,27 @@ test('HYROX results stop at 60, expired data cannot be read, API rejects unsigne
  await assert.rejects(run(1,'hyrox_save',{...input,nonce:randomUUID()}),{status:409});
  r.members[code(2)].until=now-1;assert.equal((await hyroxDashboard(token,2,db,now)).member,false);
  const old=process.env.VERCEL_ENV;process.env.VERCEL_ENV='production';try{const res=await handler.fetch(new Request('https://test.example/api/miniapp',{method:'POST',body:JSON.stringify({action:'hyrox_dashboard',id:1,initData:'fake'})}));assert.equal(res.status,401);assert.equal(res.headers.get('cache-control'),'no-store')}finally{if(old===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=old}
+});
+test('independent strength and HYROX plans, owner authorization, results and clear without altering strength',async()=>{
+ const {db,rows,run}=setup(),old=process.env.ADMIN_TELEGRAM_CHAT_ID;process.env.ADMIN_TELEGRAM_CHAT_ID='99';
+ try{
+  const live=rows.get(clubPath(token));live.profile.members[code(1)].until=Date.now()+86400000;live.profile.members[code(2)].until=Date.now()+86400000;
+  const strength={title:'Силовая',exercises:[{name:'Жим',sets:3,reps:10,weight:30}]};live.profile.members[code(1)].trainingPlan=strength;
+  const days=[{title:'Интервалы',blocks:[{name:'Бег',unit:'meters',amount:500,rounds:3,load:null},{name:'Wall Balls',unit:'reps',amount:20,rounds:3,load:6}]},{title:'Гребля',blocks:[{name:'RowErg',unit:'seconds',amount:120,rounds:4,load:null}]}];
+  const request={op:'hyrox_plan',confirm:true,code:code(1),title:'HYROX неделя',days},sent=[];
+  const ctx={db,send:async(t,m,b)=>sent.push(b)};
+  await assert.rejects(coachAction(token,2,request,ctx),{status:403});await coachAction(token,99,request,ctx);
+  const d=await hyroxDashboard(token,1,db,now);assert.equal(d.plan.days.length,2);assert.equal(d.plan.days[1].blocks[0].unit,'seconds');assert.equal((await hyroxDashboard(token,2,db,now)).plan,null);assert.equal(sent[0].chat_id,1);
+  assert.deepEqual(rows.get(clubPath(token)).profile.members[code(1)].trainingPlan,strength);
+  const payload={confirm:true,nonce:randomUUID(),planId:d.plan.id,dayIndex:1,date:day,seconds:600,completion:'complete'};
+  await assert.rejects(run(2,'hyrox_plan_save',payload),{status:409});await assert.rejects(run(1,'hyrox_plan_save',{...payload,dayIndex:5}),{status:409});
+  const result=await run(1,'hyrox_plan_save',payload);assert.equal(result.hyrox.results[0].title,'Гребля');assert.equal(result.hyrox.results[0].benchmark,'plan');assert.equal(result.hyrox.results[0].dayIndex,1);
+  assert.equal((await run(1,'hyrox_plan_save',payload)).hyrox.results.length,1);
+  assert.equal((await hyroxDashboard(token,2,db,now)).results.length,0);
+  assert.doesNotMatch(JSON.stringify(await coachDashboard(token,99,db,now)),/"seconds":600/);
+  await coachAction(token,99,{op:'hyrox_plan_clear',confirm:true,code:code(1)},ctx);
+  const after=await hyroxDashboard(token,1,db,now);assert.equal(after.plan,null);assert.equal(after.results.length,1);assert.deepEqual(rows.get(clubPath(token)).profile.members[code(1)].trainingPlan,strength);
+  for(const bad of [{unit:'kg'},{rounds:0},{amount:0},{load:-1}])assert.throws(()=>parseHyroxPlan('План',[{title:'День',blocks:[{...days[0].blocks[0],...bad}]}]),{status:400});
+  assert.throws(()=>parseHyroxPlan('План',Array(6).fill(days[0])),{status:400});
+ }finally{if(old===undefined)delete process.env.ADMIN_TELEGRAM_CHAT_ID;else process.env.ADMIN_TELEGRAM_CHAT_ID=old}
 });

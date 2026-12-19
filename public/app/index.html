@@ -15,6 +15,7 @@
 <script defer src="/app/garmin.js"></script>
 <script defer src="/app/exercises.js"></script>
 <script defer src="/app/journal.js"></script>
+<script defer src="/app/hyrox-plan.js"></script>
 </head>
 <body>
 <main class="shell">
@@ -46,7 +47,7 @@
  </section>
  <section id="hyrox" class="screen" hidden>
   <div class="hy-hero"><div class="hy-hero-inner"><span class="eyebrow">GSPORT / HYBRID TRAINING</span><h1>HYROX<span>.</span></h1><p>Тренировка дня, результаты и личный прогресс</p><div class="hy-facts"><div><strong>8 км</strong><span>бег</span></div><div><strong>8</strong><span>станций</span></div></div></div></div>
-  <div class="hy-segments" aria-label="Разделы HYROX"><button data-hy-tab="today" class="active">Сегодня</button><button data-hy-tab="journal">Результаты</button><button data-hy-tab="stations">Станции</button><button data-hy-tab="training">Подготовка</button></div>
+  <div class="hy-segments" aria-label="Разделы HYROX"><button data-hy-tab="today" class="active">Сегодня</button><button data-hy-tab="journal">Результаты</button><button data-hy-tab="stations">Станции</button><button data-hy-tab="training">Мой план</button></div>
   <p id="hy-status" class="status" role="status"></p>
   <div id="hy-today"><div id="wod-content"></div>
    <form id="wod-form" class="panel hy-form" hidden><h2>Записать тренировку</h2>
@@ -72,7 +73,7 @@
    </form>
   </div>
   <div id="hy-stations" hidden><button id="exercise-hyrox" class="primary">Видео техники всех станций →</button><p class="muted">Стандартный взрослый формат: перед каждой станцией — 1 км бега. Вес зависит от категории.</p><div id="hy-station-list" class="hy-history"></div><button id="hy-official" class="secondary">Официальное описание гонки ↗</button></div>
-  <div id="hy-training" hidden><div class="panel"><h2>Подготовка с тренером</h2><p>Твой план зависит от уровня подготовки, выбранной категории и восстановления. Согласуй нагрузку с тренером.</p><button data-tab="profile" class="secondary">Моя программа →</button></div>
+  <div id="hy-training" hidden><div id="hy-plan"></div>
    <div class="panel"><h2>Направления работы</h2><div class="hy-training-row"><strong>Бег</strong><span>Выносливость и устойчивый темп</span></div><div class="hy-training-row"><strong>Станции</strong><span>Техника и экономичность движений</span></div><div class="hy-training-row"><strong>Комбинации</strong><span>Переходы между бегом и упражнениями</span></div><div class="hy-training-row"><strong>Восстановление</strong><span>Отдых и постепенная нагрузка</span></div></div><button id="hy-coach" class="primary">Связаться с тренером ↗</button>
   </div>
  </section>

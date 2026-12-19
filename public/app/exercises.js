@@ -32,7 +32,7 @@ const exerciseCatalog=[
 const normalizeExercise=s=>String(s||'').toLocaleLowerCase('ru').replace(/ё/g,'е').trim();
 function findExercises(query='',group='all',strengthOnly=false){
  const terms=normalizeExercise(query).split(/\s+/).filter(Boolean);
- return exerciseCatalog.filter(e=>(group==='all'||e.group===group)&&(!strengthOnly||e.strength)&&terms.every(t=>normalizeExercise([e.name,e.aliases,e.equipment,e.muscles,exerciseGroups[e.group]].join(' ')).includes(t)));
+ return exerciseCatalog.filter(e=>(group==='all'||e.group===group)&&(!strengthOnly||e.strength&&e.group!=='hyrox')&&terms.every(t=>normalizeExercise([e.name,e.aliases,e.equipment,e.muscles,exerciseGroups[e.group]].join(' ')).includes(t)));
 }
 function exerciseVideo(e){
  // Curated HTTPS links only; no client IDs, initData, health or fitness logs are attached.

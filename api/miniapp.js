@@ -12,11 +12,11 @@ export default {async fetch(request){
   const body=JSON.parse(raw);const user=validateInitData(body.initData,token);
   if(!user)return json({error:'Открой приложение заново из Telegram.'},401);
   // Only a signed coach program submission can use the larger bounded payload.
-  if((length>12000||Buffer.byteLength(raw,'utf8')>12000)&&!(body.action==='coach_action'&&body.op==='training_plan'&&Array.isArray(body.days)))return json({error:'Слишком большой запрос.'},400);
+  if((length>12000||Buffer.byteLength(raw,'utf8')>12000)&&!(body.action==='coach_action'&&['training_plan','hyrox_plan'].includes(body.op)&&Array.isArray(body.days)))return json({error:'Слишком большой запрос.'},400);
   if(body.action==='journal_dashboard')return json({journal:await journalDashboard(token,user.id)});
   if(['journal_save','journal_delete'].includes(body.action))return json(await journalAction(token,user.id,body.action,body));
   if(body.action==='hyrox_dashboard')return json({hyrox:await hyroxDashboard(token,user.id)});
-  if(['hyrox_save','hyrox_delete','hyrox_wod'].includes(body.action))return json(await hyroxAction(token,user.id,body.action,body));
+  if(['hyrox_save','hyrox_delete','hyrox_wod','hyrox_plan_save'].includes(body.action))return json(await hyroxAction(token,user.id,body.action,body));
   if(body.action==='coach_dashboard')return json({coach:await coachDashboard(token,user.id)});
   if(body.action==='coach_action')return json(await coachAction(token,user.id,body));
   if(body.action==='dashboard')return json({dashboard:await miniDashboard(token,user.id)});

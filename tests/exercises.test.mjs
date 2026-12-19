@@ -27,7 +27,7 @@ test('case-insensitive Russian and English search, group filters and strength-on
  const {run}=setup();assert.equal(run("findExercises('ЖИМ ЛЕЖА').map(x=>x.id).join(',')"),'bench');
  assert.equal(run("findExercises('ski erg','hyrox')[0].id"),'ski');
  assert.equal(run("findExercises('','core',true).length"),0);
- assert.equal(run("findExercises('','hyrox',true).map(x=>x.id).join(',')"),'wallball');
+ assert.equal(run("findExercises('','hyrox',true).length"),0);
  assert.equal(run("findExercises('zzzz').length"),0);
 });
 test('navigation, catalog cards and selected videos use exact curated links; custom names remain possible',()=>{
