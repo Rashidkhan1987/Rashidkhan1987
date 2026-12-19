@@ -1,0 +1,36 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const html=readFileSync(new URL('../public/app/index.html',import.meta.url),'utf8');
+const script=readFileSync(new URL('../public/app/app.js',import.meta.url),'utf8');
+const section=id=>html.match(new RegExp('<section id="'+id+'"[^>]*>([\\s\\S]*?)</section>'))?.[1];
+function setup(){
+ const ids=new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(x=>[x[1],element()]));
+ function element(){const classes=new Set();return {hidden:true,dataset:{},classList:{toggle:(k,v)=>{if(v)classes.add(k);else classes.delete(k)},contains:k=>classes.has(k)},addEventListener(){},replaceChildren(){this.children=[]},append(...c){this.children=(this.children||[]).concat(c)},setAttribute(){},children:[]}}
+ const nav=Array.from(html.match(/<nav id="nav"[\s\S]*?<\/nav>/)[0].matchAll(/<button[^>]*data-tab="([^"]+)"/g),m=>Object.assign(element(),{dataset:{tab:m[1]}}));
+ const document={getElementById:id=>ids.get(id),querySelectorAll:q=>q==='nav button'?nav:nav,createElement:element};
+ const ctx=vm.createContext({document,window:{scrollTo(){}},location:{search:'',hash:''},URLSearchParams,Intl,Date,console});vm.runInContext(script,ctx);return {ids,nav,ctx,run:s=>vm.runInContext(s,ctx)}
+}
+test('home contains no profile information and personal routes remain accessible',()=>{
+ const home=section('home'),profile=section('profile');assert.ok(home&&profile);
+ for(const id of ['next-value','next-caption','profile-units','profile-visits','profile-code','program']){assert.ok(profile.includes('id="'+id+'"'));assert.ok(!home.includes('id="'+id+'"'))}
+ assert.ok(!/data-tab="(?:schedule|pass)"/.test(home));
+ assert.match(profile,/data-tab="schedule"/);assert.match(profile,/data-tab="pass"/);
+ assert.match(section('schedule'),/data-tab="profile"/);assert.match(section('pass'),/data-tab="profile"/);
+ for(const id of ['training','journal','garmin','exercises'])assert.ok(section(id));
+ assert.match(section('training'),/data-tab="journal"/);assert.match(section('training'),/data-tab="garmin"/);
+});
+test('four public tabs, fifth only owner, and child screens highlight their parent',()=>{
+ const {ids,nav,ctx,run}=setup();
+ assert.deepEqual(nav.map(b=>b.dataset.tab),['home','training','hyrox','profile','coach']);
+ ctx.fixture={member:true,isOwner:false,slots:[],account:{units:8,visits:2,paid:42,debt:0},code:'ABC',program:'План',remind:true};
+ run('data=fixture;render();selectTab("home")');
+ assert.equal(ids.get('coach-nav').hidden,true);assert.equal(ids.get('profile-units').textContent,8);assert.equal(ids.get('profile-visits').textContent,2);
+ assert.equal(ids.get('home').hidden,false);assert.equal(ids.get('profile').hidden,true);
+ for(const [child,parent] of [['schedule','profile'],['pass','profile'],['journal','training'],['garmin','training'],['exercises','training']]){
+  run('selectTab('+JSON.stringify(child)+')');assert.equal(ids.get(child).hidden,false);assert.equal(nav.find(b=>b.dataset.tab===parent).classList.contains('active'),true);
+ }
+ run('selectTab("coach")');assert.equal(ids.get('coach').hidden,true);assert.equal(ids.get('home').hidden,false);
+ run('data.isOwner=true;render();selectTab("coach")');assert.equal(ids.get('coach').hidden,false);assert.equal(ids.get('coach-nav').hidden,false);
+});

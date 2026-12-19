@@ -82,6 +82,7 @@ function exercisePicker(input){
  input.addEventListener('input',match);video.addEventListener('click',()=>{if(current)exerciseVideo(current)});match();return wrap;
 }
 $('exercise-home').addEventListener('click',()=>openExerciseCatalog('all','home'));
+$('exercise-training').addEventListener('click',()=>openExerciseCatalog('all','training'));
 $('exercise-hyrox').addEventListener('click',()=>openExerciseCatalog('hyrox','hyrox'));
 $('exercise-journal').addEventListener('click',()=>openExerciseCatalog('all','journal'));
 $('exercise-back').addEventListener('click',()=>selectTab(exerciseBack));
