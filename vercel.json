@@ -8,6 +8,9 @@
     },
     "api/daily.js": {
       "maxDuration": 60
+    },
+    "api/morning.js": {
+      "maxDuration": 60
     }
   },
   "schedules": {
@@ -15,6 +18,12 @@
       "schedule": "0 8 * * *",
       "timezone": "Asia/Sakhalin",
       "path": "/api/daily",
+      "requestMethod": "GET"
+    },
+    "morning-recovery": {
+      "schedule": "0 8 * * *",
+      "timezone": "Asia/Sakhalin",
+      "path": "/api/morning",
       "requestMethod": "GET"
     }
   }
