@@ -23,12 +23,12 @@ test('home contains no profile information and personal routes remain accessible
 });
 test('five public tabs, sixth only owner, and child screens highlight their parent',()=>{
  const {ids,nav,ctx,run}=setup();
- assert.deepEqual(nav.map(b=>b.dataset.tab),['home','training','hyrox','social','profile','coach']);
+ assert.deepEqual(nav.map(b=>b.dataset.tab),['home','training','social','feed','profile','coach']);
  ctx.fixture={member:true,isOwner:false,slots:[],account:{units:8,visits:2,paid:42,debt:0},code:'ABC',program:'План',remind:true};
  run('data=fixture;render();selectTab("home")');
  assert.equal(ids.get('coach-nav').hidden,true);assert.equal(ids.get('profile-units').textContent,8);assert.equal(ids.get('profile-visits').textContent,2);
  assert.equal(ids.get('home').hidden,false);assert.equal(ids.get('profile').hidden,true);
- for(const [child,parent] of [['schedule','profile'],['pass','profile'],['journal','training'],['garmin','training'],['exercises','training']]){
+ for(const [child,parent] of [['schedule','profile'],['pass','profile'],['journal','training'],['garmin','training'],['exercises','training'],['hyrox','training']]){
   run('selectTab('+JSON.stringify(child)+')');assert.equal(ids.get(child).hidden,false);assert.equal(nav.find(b=>b.dataset.tab===parent).classList.contains('active'),true);
  }
  run('selectTab("coach")');assert.equal(ids.get('coach').hidden,true);assert.equal(ids.get('home').hidden,false);
@@ -48,7 +48,7 @@ test('new home uses local photo cards and real month totals, with unavailable to
 test('approved home concept preserves the clean brand-first layout and original card copy',()=>{
  const home=section('home');
  assert.ok(!home.includes('class="home-title"'));assert.ok(!home.includes('sport-arrow'));
- assert.match(home,/Твой план\. Твой результат\./);assert.match(home,/Подготовка · Тренировки · Рекорды/);
+ assert.match(home,/Программа · Дневник · Прогресс/);assert.match(home,/Подготовка · Результаты · Команда/);
  assert.match(html,/class="mark" aria-hidden="true">G\.<\/div>/);
  assert.match(home,/width="1000" height="563"/);
 });

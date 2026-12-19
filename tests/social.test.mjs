@@ -37,3 +37,29 @@ test('member stories require profile, author-only deletion and views, reports, o
 });
 test('group messages are visible to opted-in members, not outside club or private bystanders',async()=>{const {run,join}=setup();await join(1,'Alpha');await join(2,'Beta');await run(1,'send',{room:'hyrox',text:'Тренируемся?',nonce:randomUUID()});assert.equal((await run(2,'messages',{room:'hyrox'})).messages.length,1);await assert.rejects(run(3,'messages',{room:'hyrox'}),{status:403});await assert.rejects(run(4,'messages',{room:'hyrox'}),{status:403})});
 test('unsigned social API rejected',async()=>{const old=process.env.VERCEL_ENV;process.env.VERCEL_ENV='production';try{const r=await handler.fetch(new Request('https://test/api/social',{method:'POST',body:JSON.stringify({action:'state',id:99})}));assert.equal(r.status,401)}finally{if(old===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=old}});
+test('media is private, explicit consent required, replies and reactions scoped to room; unread count updates',async()=>{
+ const {run,join}=setup(),a=socialId(token,1),b=socialId(token,2);await join(1,'Alpha');await join(2,'Beta');await join(3,'Gamma');
+ await run(1,'request',{peer:b});await run(2,'respond',{peer:a,accept:true});
+ const data=Buffer.from([255,216,...Array(30).fill(5),255,217]).toString('base64'),media={type:'image/jpeg',data};
+ await assert.rejects(run(1,'send',{peer:b,text:'Фото',nonce:randomUUID(),media}),{status:400});
+ await run(1,'send',{peer:b,text:'Фото',nonce:randomUUID(),media,thumbnail:data,confirmMedia:true});
+ const msg=(await run(2,'messages',{peer:a})).messages[0];assert.equal(msg.media,'image/jpeg');assert.equal(msg.thumbnail,data);assert.equal(msg.data,undefined);
+ assert.deepEqual((await run(2,'media',{message:msg.id})).media,media);
+ await assert.rejects(run(3,'media',{message:msg.id}),{status:404});
+ await assert.rejects(run(3,'send',{room:'club',text:'oops',nonce:randomUUID(),reply:msg.id}),{status:404});
+ await assert.rejects(run(3,'react',{message:msg.id,reaction:'like'}),{status:404});
+ assert.equal(Object.values((await run(2,'state')).unread).reduce((x,y)=>x+y,0),1);
+ await run(2,'read',{peer:a});assert.equal(Object.values((await run(2,'state')).unread).reduce((x,y)=>x+y,0),0);
+ await run(2,'send',{peer:a,text:'Ответ',nonce:randomUUID(),reply:msg.id});
+ await run(2,'react',{message:msg.id,reaction:'fire'});
+ const list=(await run(1,'messages',{peer:b})).messages;assert.equal(list[0].fire,1);assert.equal(list[1].reply.text,'Фото');
+ await run(2,'block',{peer:a});await assert.rejects(run(2,'media',{message:msg.id}),{status:404});
+});
+test('feed supports comments and likes, suppresses deleted parents and cross-room references',async()=>{
+ const {run,join}=setup();await join(1,'Alpha');await join(2,'Beta');
+ await run(1,'send',{room:'feed',text:'Рекорд',nonce:randomUUID()});const post=(await run(2,'messages',{room:'feed'})).messages[0];
+ await run(2,'send',{room:'feed',text:'Молодец',reply:post.id,nonce:randomUUID()});
+ await run(2,'react',{message:post.id,reaction:'like'});
+ const list=(await run(1,'messages',{room:'feed'})).messages;assert.equal(list[0].likes,1);assert.equal(list[1].reply.id,post.id);
+ await run(1,'delete',{message:post.id});assert.equal((await run(2,'messages',{room:'feed'})).messages.length,0)
+});
