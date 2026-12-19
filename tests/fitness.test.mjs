@@ -1,0 +1,66 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {fitnessUpdate,fitnessPath,parseWorkout,parsePortions,reserveAI,analyzeFoodPhoto,estimateNutrition,getFitnessContext} from '../lib/fitness.mjs';
+function fake(){
+ const rows=new Map(),sent=[];let n=0,u=0;
+ const db={read:async k=>rows.get(k)??null,write:async(k,profile,etag)=>{assert.equal(rows.get(k)?.etag,etag);rows.set(k,{profile:structuredClone(profile),etag:String(++n)})},remove:async(k,etag)=>{assert.equal(rows.get(k)?.etag,etag);rows.delete(k)}};
+ const send=async(t,method,body)=>{sent.push({method,...body});return {}};
+ const token='test-secret';
+ const callback=(action,id=1,type='private')=>({update_id:++u,callback_query:{id:String(u),data:'fit:'+action,from:{id,is_bot:false},message:{message_id:u,chat:{id:type==='private'?id:-20,type},from:{id:99,is_bot:true}}}});
+ const message=(text,id=1,extra={})=>({update_id:++u,message:{message_id:u,chat:{id,type:'private'},from:{id,is_bot:false},text,...extra}});
+ return {db,rows,sent,send,token,callback,message,run:(update,fetcher)=>fitnessUpdate(update,token,{db,send,fetcher})};
+}
+test('workout parsing supports structured and natural text without AI',()=>{
+ assert.deepEqual(parseWorkout('Жим лёжа; 4х10; 80 кг'),{exercise:'Жим лёжа',sets:4,reps:10,kg:80});
+ assert.deepEqual(parseWorkout('Сегодня жим лёжа 80 кг, 4 подхода по 10 повторений'),{exercise:'жим лёжа',sets:4,reps:10,kg:80});
+ assert.equal(parseWorkout('Жим; 0х10; 80'),null);
+ assert.equal(parseWorkout('Жим; 4х10; 999'),null);
+});
+test('private profile consent, isolation, save, export, delete and progress',async()=>{
+ const f=fake();const p=fitnessPath(f.token,1);
+ await f.run(f.message('/start'));assert.equal(f.rows.size,0);
+ assert.equal(await f.run(f.callback('profile',1,'group')),false);
+ await f.run(f.callback('profile'));assert.equal(f.rows.size,0);
+ await f.run(f.callback('consent'));assert.ok(f.rows.has(p));
+ await f.run(f.callback('set:goal:strength'));assert.match((await getFitnessContext(f.token,1,f.db)).goal,/Сила/);
+ await f.run(f.callback('workout_add'));const u=f.message('Жим лёжа; 4х10; 80 кг');await f.run(u);await f.run(u);
+ assert.equal(f.rows.get(p).profile.workouts.length,1);
+ await f.run(f.callback('progress'));assert.match(f.sent.at(-1).text,/3200 кг/);
+ await f.run(f.callback('export',2));assert.ok(!f.rows.has(fitnessPath(f.token,2)));assert.doesNotMatch(f.sent.at(-1).text,/Жим/);
+ await f.run(f.callback('food_add'));await f.run(f.message('Курица и рис'));assert.equal(f.rows.get(p).profile.meals.length,1);
+ await f.run(f.callback('delete'));assert.ok(f.rows.has(p));await f.run(f.callback('delete_confirm'));assert.ok(!f.rows.has(p));
+});
+test('quotas are independent by user and limited globally',async()=>{
+ const f=fake();const prior=process.env.FITNESS_MONTHLY_REQUEST_LIMIT;process.env.FITNESS_MONTHLY_REQUEST_LIMIT='2';
+ try{assert.equal(await reserveAI(f.token,1,'text',f.db),true);assert.equal(await reserveAI(f.token,2,'photo',f.db),true);assert.equal(await reserveAI(f.token,1,'text',f.db),false)}finally{if(prior===undefined)delete process.env.FITNESS_MONTHLY_REQUEST_LIMIT;else process.env.FITNESS_MONTHLY_REQUEST_LIMIT=prior}
+});
+test('vision uploads only image bytes, no Telegram token or URL, rejects nonfood',async()=>{
+ const images=[];
+ const fetcher=async(url,opts)=>{
+  if(url.endsWith('/getFile'))return Response.json({ok:true,result:{file_path:'photos/file_1.jpg',file_size:4}});
+  if(url.includes('/file/bot'))return new Response(Uint8Array.from([255,216,255,217]));
+  if(url.includes('ai-gateway')){const body=JSON.parse(opts.body);images.push(body);assert.ok(!opts.body.includes('telegram-secret'));assert.match(body.messages[1].content[1].image_url.url,/^data:image\/jpeg;base64,/);return Response.json({choices:[{message:{content:'{"food":true,"description":"рис и курица"}'}}]})}
+  throw Error('unexpected');
+ };
+ assert.equal(await analyzeFoodPhoto('telegram-secret',{file_id:'x',file_size:4},'gateway-auth',fetcher),'рис и курица');assert.equal(images.length,1);
+ await assert.rejects(analyzeFoodPhoto('telegram-secret',{file_id:'x',file_size:4000000},'gateway-auth',fetcher));
+});
+test('portion estimates require explicit grams, validated structured results',async()=>{
+ assert.deepEqual(parsePortions('рис 150 г, курица 100 г'),[{food:'рис',grams:150},{food:'курица',grams:100}]);
+ assert.equal(parsePortions('голодание 10 г'),null);assert.equal(parsePortions('рис'),null);
+ const resp=content=>async()=>Response.json({choices:[{message:{content:JSON.stringify(content)}}]});
+ assert.equal(await estimateNutrition([{food:'рис',grams:150}],'auth',resp({ok:false})),null);
+ assert.equal(await estimateNutrition([{food:'рис',grams:150}],'auth',resp({ok:true,kcal:[200,100]})),null);
+ assert.deepEqual(await estimateNutrition([{food:'рис',grams:150}],'auth',resp({ok:true,kcal:[180,220],protein:[3,5],fat:[0,2],carbs:[38,48]})),{kcal:[180,220],protein:[3,5],fat:[0,2],carbs:[38,48]});
+});
+test('photo flow requires consent, draft confirmation, avoids raw photo retention and gates numeric estimates',async()=>{
+ const f=fake(),p=fitnessPath(f.token,1);
+ await f.run(f.callback('consent'));await f.run(f.callback('food_photo'));
+ const old=process.env.AI_GATEWAY_API_KEY;process.env.AI_GATEWAY_API_KEY='fake';
+ const fetcher=async url=>url.endsWith('/getFile')?Response.json({ok:true,result:{file_path:'photos/file_1.jpg',file_size:4}}):url.includes('/file/bot')?new Response(Uint8Array.from([255,216,255,217])):Response.json({choices:[{message:{content:'{"food":true,"description":"рис"}'}}]});
+ try{await f.run(f.message('',1,{photo:[{file_id:'sensitive-id',file_size:4,width:400,height:400}]}),fetcher);
+ assert.equal(f.rows.get(p).profile.meals.length,0);assert.equal(f.rows.get(p).profile.state.description,'рис');assert.ok(!JSON.stringify(f.rows.get(p)).includes('sensitive-id'));
+ await f.run(f.callback('food_estimate'));assert.match(f.sent.at(-1).text,/только взрослым/);
+ await f.run(f.callback('food_save'));assert.equal(f.rows.get(p).profile.meals[0].description,'рис');
+ }finally{if(old===undefined)delete process.env.AI_GATEWAY_API_KEY;else process.env.AI_GATEWAY_API_KEY=old}
+});
