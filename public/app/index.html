@@ -24,34 +24,29 @@
 </head>
 <body>
 <main class="shell">
- <header><div class="brand"><div class="mark" aria-hidden="true">G.</div><div><strong>GSPORT<span>.</span></strong><small>FITNESS CLUB</small></div></div><button id="refresh" class="icon" aria-label="Обновить">↻</button></header>
+ <header><div class="brand"><div class="mark" aria-hidden="true">G.</div><div><strong>GSPORT<span>.</span></strong><small>FITNESS CLUB</small></div></div><button id="avatar" data-tab="profile" aria-label="Мой профиль">G</button><button hidden id="refresh" class="icon" aria-label="Обновить">↻</button></header>
  <p id="status" role="status" class="status">Загружаем твой кабинет…</p>
  <section id="home" class="screen" hidden>
-  <div id="stories" class="story-section" hidden><div class="story-heading"><h2>Истории</h2><button id="story-refresh" class="text-button" aria-label="Обновить истории" hidden>↻</button></div><div id="story-strip" class="story-strip"></div><p id="story-status" class="status" role="status"></p></div>
+  <div id="stories" class="story-section" hidden><div class="story-heading"><button id="story-refresh" class="text-button" aria-label="Обновить истории" hidden>↻</button></div><div id="story-strip" class="story-strip"></div><p id="story-status" class="status" role="status"></p></div>
+  <div class="quick-book"><button data-tab="schedule" id="quick-date"><small id="quick-label"></small><strong id="quick-time"></strong></button><button id="quick-action">Календарь</button></div>
   <div class="sport-directions">
    <button class="sport-card sport-strength" data-tab="journal">
     <img src="/app/images/strength.webp" width="1000" height="563" alt="">
-    <span class="sport-card-copy"><span class="sport-card-title">Силовые тренировки</span><small>Программа · Дневник · Прогресс</small></span>
+    <span class="sport-card-copy"><span class="sport-card-title">Силовые</span></span>
    </button>
    <button class="sport-card sport-hybrid" data-tab="hyrox">
     <img src="/app/images/hybrid.webp" width="1000" height="563" alt="">
-    <span class="sport-card-copy"><span class="sport-card-title">HYROX</span><small>Подготовка · Результаты · Команда</small></span>
+    <span class="sport-card-copy"><span class="sport-card-title">HYROX</span></span>
    </button>
   </div>
+  <button data-tab="run" class="run-card"><strong>Бег</strong><span>Интервалы · 10 км</span></button>
+  <button id="quick-ai"><strong>✦ ИИ-тренер</strong><span>План на неделю →</span></button>
  </section>
- <section id="training" class="screen" hidden>
-  <h1>Спорт<span class="accent">.</span></h1>
-  <div class="sport-directions"><button class="sport-card sport-strength" data-tab="journal"><img src="/app/images/strength.webp" width="1000" height="563" alt=""><span class="sport-card-copy"><span class="sport-card-title">Силовые тренировки</span><small>Программа · Дневник · Прогресс</small></span></button><button class="sport-card sport-hybrid" data-tab="hyrox"><img src="/app/images/hybrid.webp" width="1000" height="563" alt=""><span class="sport-card-copy"><span class="sport-card-title">HYROX</span><small>Подготовка · Результаты · Команда</small></span></button></div>
-  
-  <div class="home-progress">
-   <div class="section-title"><h2>Мой прогресс</h2><button class="text-button" data-tab="journal">Дневник →</button></div>
-   <p class="home-period" id="home-period">Силовые · текущий месяц</p>
-   <div class="stats home-stats"><article><span>Тренировок</span><strong id="home-sessions">—</strong></article><article><span>Подходов</span><strong id="home-sets">—</strong></article></div>
-  </div>
-  <div class="home-grid">
-   <button class="home-tile" id="exercise-training"><span class="tile-symbol" aria-hidden="true">▤</span><strong>Упражнения</strong><small>Техника и видео</small><span class="tile-arrow" aria-hidden="true">↗</span></button>
-   <button class="home-tile" data-tab="garmin"><span class="tile-symbol" aria-hidden="true">⌚</span><strong>Garmin</strong><small>Импорт и анализ</small><span class="tile-arrow" aria-hidden="true">↗</span></button>
-  </div>
+ <section id="run" class="screen" hidden>
+  <div class="garmin-heading"><button data-tab="home" class="icon" aria-label="На главную">‹</button><h1>Бег · 10 км</h1></div>
+  <div class="panel"><h2>5 × 1 км</h2><p>После первых четырёх отрезков — 250 м трусцой. Не быстрее 4:30 мин/км.</p>
+  <button id="run-start" class="primary">Начать тренировку</button><p id="run-stage" role="status"></p><button id="run-next" class="secondary" hidden>Следующий этап</button></div>
+  <ol id="run-list"></ol><p class="muted">Переключай этапы вручную по дистанции на часах. Прогресс сохраняется до закрытия приложения.</p>
  </section>
  <section id="schedule" class="screen" hidden>
   <div class="garmin-heading"><button data-tab="profile" class="icon" aria-label="Назад в профиль">‹</button><div><h1>Запись и расписание</h1><p class="muted">Время по Сахалину</p></div></div>
@@ -96,6 +91,16 @@
  </section>
  <section id="profile" class="screen" hidden>
   <h1>Мой профиль<span class="accent">.</span></h1>
+  <div class="home-progress">
+   <div class="section-title"><h2>Мой прогресс</h2><button class="text-button" data-tab="journal">Дневник →</button></div>
+   <p class="home-period" id="home-period">Силовые · текущий месяц</p>
+   <div class="stats home-stats"><article><span>Тренировок</span><strong id="home-sessions">—</strong></article><article><span>Подходов</span><strong id="home-sets">—</strong></article></div>
+  </div>
+  <div class="home-grid">
+   <button class="home-tile" id="exercise-training"><span class="tile-symbol" aria-hidden="true">▤</span><strong>Упражнения</strong><small>Техника и видео</small><span class="tile-arrow" aria-hidden="true">↗</span></button>
+   <button class="home-tile" data-tab="garmin"><span class="tile-symbol" aria-hidden="true">⌚</span><strong>Garmin</strong><small>Импорт и анализ</small><span class="tile-arrow" aria-hidden="true">↗</span></button>
+  </div>
+
   <button class="profile-action" data-tab="schedule"><span class="profile-icon" aria-hidden="true">▦</span><span class="profile-action-body"><small id="next-caption">Ближайшая тренировка</small><strong id="next-value">—</strong><b>Записаться / расписание</b></span><span class="profile-arrow" aria-hidden="true">›</span></button>
   <button class="profile-membership" data-tab="pass" aria-label="Мой абонемент, подробнее"><span class="section-title"><strong>Мой абонемент</strong><span class="profile-arrow" aria-hidden="true">›</span></span><span class="profile-stats"><span><small>Осталось занятий</small><strong id="profile-units">—</strong></span><span><small>Посещено</small><strong id="profile-visits">—</strong></span></span></button>
   <div class="profile-section"><h2>Мои тренировки</h2><div class="profile-training-links"><button data-tab="journal" class="profile-shortcut"><strong>Силовые</strong><span>План и дневник</span><b aria-hidden="true">→</b></button><button data-tab="hyrox" class="profile-shortcut"><strong>HYROX</strong><span>План и результаты</span><b aria-hidden="true">→</b></button></div>
@@ -105,7 +110,7 @@
   <div class="links profile-links"><button id="coach-main">Связаться с тренером <b aria-hidden="true">→</b></button><button id="close-app">Вернуться в бот <b aria-hidden="true">→</b></button></div>
  </section>
  <section id="journal" class="screen" hidden>
-  <div class="garmin-heading"><button data-tab="training" class="icon" aria-label="Назад к тренировкам">‹</button><div><h1>Дневник</h1><p class="muted">Силовые тренировки и прогресс</p></div></div>
+  <div class="garmin-heading"><button data-tab="home" class="icon" aria-label="На главную">‹</button><div><h1>Дневник</h1><p class="muted">Силовые тренировки и прогресс</p></div></div>
   <p id="journal-status" class="status" role="status"></p>
   <button id="exercise-journal" class="secondary">Библиотека упражнений →</button><div id="journal-content"></div>
  </section>
@@ -120,7 +125,7 @@
   <p class="muted">Видео открываются на внешних площадках и могут быть на английском или другом языке. Начинай с подходящей нагрузки; если техника незнакома, попроси тренера показать движение.</p>
  </section>
  <section id="garmin" class="screen" hidden>
-  <div class="garmin-heading"><button data-tab="training" class="icon" aria-label="Назад к тренировкам">‹</button><div><h1>Garmin</h1><p class="muted">Дневник тренировок</p></div></div>
+  <div class="garmin-heading"><button data-tab="profile" class="icon" aria-label="В профиль">‹</button><div><h1>Garmin</h1><p class="muted">Дневник тренировок</p></div></div>
   <div id="garmin-message" class="status" role="status"></div>
   <div id="garmin-home">
    <div class="garmin-hero"><span>ИМПОРТ ТРЕНИРОВОК</span><h2>Твои данные.<br>Твой прогресс.</h2><p>Загрузи FIT-файл из Garmin Connect и сохрани показатели в личном журнале.</p><button id="garmin-upload" class="primary">＋ Импорт FIT</button></div>
@@ -159,6 +164,7 @@
  <section id="outside" class="screen" hidden><h1>Открой в Telegram</h1><p>Личный кабинет доступен только через кнопку Gsport Fitness в нашем боте.</p></section>
 </main>
 <div id="story-overlay" class="story-overlay" role="dialog" aria-modal="true" aria-label="История Gsport" hidden><div id="story-dialog" class="story-dialog"></div></div>
-<nav id="nav" hidden><button data-tab="home" class="active"><span>⌂</span>Главная</button><button data-tab="training"><span aria-hidden="true">▤</span>Спорт</button><button data-tab="social"><span class="nav-chat-icon" aria-hidden="true"></span>Чаты<i id="chat-badge" class="nav-unread" hidden></i></button><button data-tab="profile"><span>◎</span>Профиль</button><button id="coach-nav" data-tab="coach" hidden><span>⚙</span>Тренер</button></nav>
+<nav id="nav" hidden><button data-tab="home" class="active"><span>⌂</span>Главная</button><button data-tab="schedule"><span aria-hidden="true">▦</span>Календарь</button><button data-tab="social"><span class="nav-chat-icon" aria-hidden="true"></span>Чаты<i id="chat-badge" class="nav-unread" hidden></i></button><button data-tab="profile"><span>◎</span>Профиль</button><button id="coach-nav" data-tab="coach" hidden><span>⚙</span>Тренер</button></nav>
 </body>
 </html>
+

@@ -15,20 +15,20 @@ function setup(){
 test('home contains no profile information and personal routes remain accessible',()=>{
  const home=section('home'),profile=section('profile');assert.ok(home&&profile);
  for(const id of ['next-value','next-caption','profile-units','profile-visits','profile-code','program']){assert.ok(profile.includes('id="'+id+'"'));assert.ok(!home.includes('id="'+id+'"'))}
- assert.ok(!/data-tab="(?:schedule|pass)"/.test(home));
+ assert.match(home,/data-tab="schedule"/);assert.match(home,/quick-ai/);assert.match(home,/data-tab="run"/);
  assert.match(profile,/data-tab="schedule"/);assert.match(profile,/data-tab="pass"/);
  assert.match(section('schedule'),/data-tab="profile"/);assert.match(section('pass'),/data-tab="profile"/);
- for(const id of ['training','journal','garmin','exercises'])assert.ok(section(id));
- assert.match(section('training'),/data-tab="journal"/);assert.match(section('training'),/data-tab="garmin"/);
+ for(const id of ['run','journal','garmin','exercises'])assert.ok(section(id));
+ assert.match(section('profile'),/data-tab="journal"/);assert.match(section('profile'),/data-tab="garmin"/);
 });
 test('four public tabs, fifth only owner, and child screens highlight their parent',()=>{
  const {ids,nav,ctx,run}=setup();
- assert.deepEqual(nav.map(b=>b.dataset.tab),['home','training','social','profile','coach']);
+ assert.deepEqual(nav.map(b=>b.dataset.tab),['home','schedule','social','profile','coach']);
  ctx.fixture={member:true,isOwner:false,slots:[],account:{units:8,visits:2,paid:42,debt:0},code:'ABC',program:'План',remind:true};
  run('data=fixture;render();selectTab("home")');
  assert.equal(ids.get('coach-nav').hidden,true);assert.equal(ids.get('profile-units').textContent,8);assert.equal(ids.get('profile-visits').textContent,2);
  assert.equal(ids.get('home').hidden,false);assert.equal(ids.get('profile').hidden,true);
- for(const [child,parent] of [['schedule','profile'],['pass','profile'],['journal','training'],['garmin','training'],['exercises','training'],['hyrox','training']]){
+ for(const [child,parent] of [['schedule','schedule'],['pass','profile'],['journal','home'],['garmin','profile'],['exercises','home'],['hyrox','home']]){
   run('selectTab('+JSON.stringify(child)+')');assert.equal(ids.get(child).hidden,false);assert.equal(nav.find(b=>b.dataset.tab===parent).classList.contains('active'),true);
  }
  run('selectTab("feed")');assert.equal(run('tab'),'social');assert.equal(ids.get('social').hidden,false);
@@ -36,21 +36,21 @@ test('four public tabs, fifth only owner, and child screens highlight their pare
  run('data.isOwner=true;render();selectTab("coach")');assert.equal(ids.get('coach').hidden,false);assert.equal(ids.get('coach-nav').hidden,false);
 });
 
-test('Garmin is only accessible through training, not home',()=>{assert.ok(!/Garmin|data-tab="garmin"/.test(section("home")));assert.match(section("training"),/data-tab="garmin"/);assert.ok(section("garmin"));});
-test('home keeps photo cards; monthly progress and exercise library appear only in Sport',()=>{
+test('Garmin is only accessible through profile, not home',()=>{assert.ok(!/Garmin|data-tab="garmin"/.test(section("home")));assert.match(section("profile"),/data-tab="garmin"/);assert.ok(section("garmin"));});
+test('home keeps photo cards; monthly progress and exercise library appear in profile',()=>{
  const home=section('home');assert.match(home,/strength\.webp/);assert.match(home,/hybrid\.webp/);
  assert.match(home,/class="sport-card sport-strength" data-tab="journal"/);assert.match(home,/class="sport-card sport-hybrid" data-tab="hyrox"/);
- const sport=section('training');assert.doesNotMatch(home,/Мой прогресс|home-sessions|home-sets|exercise-home|Техника и видео/);assert.match(sport,/Мой прогресс/);assert.match(sport,/id="home-sessions"/);assert.match(sport,/id="home-sets"/);assert.match(sport,/id="exercise-training"/);
+ const sport=section('profile');assert.doesNotMatch(home,/Мой прогресс|home-sessions|home-sets|exercise-home|Техника и видео/);assert.match(sport,/Мой прогресс/);assert.match(sport,/id="home-sessions"/);assert.match(sport,/id="home-sets"/);assert.match(sport,/id="exercise-training"/);
  const {ids,ctx,run}=setup();
  ctx.fixture={member:true,isOwner:false,slots:[],progress:{month:run('dayKey(Date.now()).slice(0,7)'),sessions:3,sets:21}};
  run('data=fixture;render()');assert.equal(ids.get('home-sessions').textContent,3);assert.equal(ids.get('home-sets').textContent,21);
  run('data.progress=null;render()');assert.equal(ids.get('home-sessions').textContent,'—');
  run('data.progress={month:dayKey(Date.now()).slice(0,7),sessions:0,sets:0};render()');assert.equal(ids.get('home-sessions').textContent,0);
 });
-test('approved home concept preserves the clean brand-first layout and original card copy',()=>{
+test('approved home concept preserves the clean brand-first layout and concise titles',()=>{
  const home=section('home');
  assert.ok(!home.includes('class="home-title"'));assert.ok(!home.includes('sport-arrow'));
- assert.match(home,/Программа · Дневник · Прогресс/);assert.match(home,/Подготовка · Результаты · Команда/);
+ assert.doesNotMatch(home,/Программа · Дневник|Подготовка · Результаты/);
  assert.match(html,/class="mark" aria-hidden="true">G\.<\/div>/);
  assert.match(home,/width="1000" height="563"/);
 });
@@ -82,3 +82,4 @@ test('feed has no visible navigation or badge, and profile retains client shortc
  assert.match(section('coach'),/data-coach-tab="today" class="active"/);
  assert.doesNotMatch(section('home'),/data-tab="feed"/);
 });
+
