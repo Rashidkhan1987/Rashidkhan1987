@@ -2,12 +2,13 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {socialAction,socialId} from '../lib/social.mjs';
+import {socialMediaPath} from '../lib/social-media.mjs';
 import {storyAction} from '../lib/stories.mjs';
 import handler from '../api/social.js';
 const token='social-test',base=Date.parse('2026-12-19T12:00Z');
 function setup(){const rows=new Map();let n=0,now=base;const db={read:async k=>structuredClone(rows.get(k)),write:async(k,profile,etag)=>{assert.equal(rows.get(k)?.etag,etag);rows.set(k,{profile:structuredClone(profile),etag:String(++n)})},remove:async k=>rows.delete(k)};
  const access=async(t,id)=>[1,2,3].includes(id)?'allowed':'denied';const run=(id,action,b={})=>socialAction(token,id,action,b,{db,access,now:now+=1500}),story=(id,action,b={})=>storyAction(token,id,action,b,{db,access,now:now+=1500});
- const join=(id,name)=>run(id,'join',{name,focus:'HYROX',confirm:true});return {run,story,join}}
+ const join=(id,name)=>run(id,'join',{name,focus:'HYROX',confirm:true});return {run,story,join,rows}}
 test('opt-in, consent gated DMs, block, private reports, and owner moderation',async()=>{
  const old=process.env.ADMIN_TELEGRAM_CHAT_ID;process.env.ADMIN_TELEGRAM_CHAT_ID='99';
  try{const {run,join}=setup(),a=socialId(token,1),b=socialId(token,2);
@@ -80,4 +81,17 @@ test('multiple stories share an opaque author grouping key without exposing Tele
  const list=(await story(3,'list')).stories;
  assert.equal(list[0].group,list[1].group);assert.notEqual(list[0].group,list[2].group);
  assert.equal(list[0].authorLabel,'Alpha');assert.equal(list[0].peer,undefined);assert.match(list[0].group,/^[a-f0-9]{24}$/)
+});
+
+test('author can delete a feed photo and the stored file; other members cannot delete it',async()=>{
+ const {run,join,rows}=setup();await join(1,'Alpha');await join(2,'Beta');
+ const data=Buffer.from([255,216,...Array(32).fill(10),255,217]).toString('base64');
+ await run(1,'send',{room:'feed',text:'Фото',nonce:randomUUID(),media:{type:'image/jpeg',data},confirmMedia:true,thumbnail:data});
+ const photo=(await run(1,'messages',{room:'feed'})).messages[0];assert.equal(photo.mine,true);
+ const path=socialMediaPath(token,photo.id);assert.ok(rows.has(path));
+ await assert.rejects(run(2,'delete',{message:photo.id}),{status:403});
+ await run(2,'send',{room:'feed',text:'Комментарий',reply:photo.id,nonce:randomUUID()});
+ await run(1,'delete',{message:photo.id});assert.equal(rows.has(path),false);
+ assert.equal((await run(2,'messages',{room:'feed'})).messages.length,0);
+ await assert.rejects(run(2,'media',{message:photo.id}),{status:404});
 });

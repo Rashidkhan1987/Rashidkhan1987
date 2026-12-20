@@ -16,7 +16,7 @@ function stopSocRecording(){if(socRecording){socRecording.cancel=true;try{socRec
 const socStatus=t=>{$('social-status').textContent=t||''};
 const socRoot=()=>$('social-content');
 async function socRequest(action,fields={}){
- if(!tg?.initData)return null;if(socBusy){if(action!=='state')return null;for(let i=0;i<20&&socBusy;i++)await new Promise(r=>setTimeout(r,100));if(socBusy)return null}socBusy=true;socStatus('');
+ if(!tg?.initData)return null;if(socBusy){if(!['state','delete'].includes(action)){socStatus('Подожди завершения предыдущего запроса.');return null}for(let i=0;i<80&&socBusy;i++)await new Promise(r=>setTimeout(r,100));if(socBusy){socStatus('Соединение занято. Попробуй ещё раз.');return null}}socBusy=true;socStatus('');
  try{const r=await fetch('/api/social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...fields}),cache:'no-store'}),out=await r.json();if(!r.ok){if(r.status===401||r.status===403&&action==='state'){soc=null;socRoot().replaceChildren()}throw Error(out.error||'Ошибка соединения');}return out}catch(e){socStatus(e.message);return null}finally{socBusy=false}
 }
 async function loadSocial(){
@@ -88,6 +88,22 @@ function socMediaButton(id,type){const holder=el('div',undefined,'social-media')
  if(tag==='img'){node.alt='Фото участника';node.src='data:image/jpeg;base64,'+m.data}else{const url=URL.createObjectURL(base64Blob(m.data,m.type));socMediaUrls.push(url);node.controls=true;node.playsInline=true;node.preload='metadata';node.src=url}holder.replaceChildren(node)
  });holder.append(btn);return holder}
 function setReply(m){socReply=m;const v=socRoomView;if(!v)return;v.reply.replaceChildren(el('span',(v.room.room==='feed'?'Комментарий к ':'Ответ: ')+(m.author?.name||'Публикация')+' · '+(m.text||socKind(m.media)).slice(0,80)),socialButton('✕',()=>{socReply=null;v.reply.hidden=true},'text-button'));v.reply.hidden=false;v.input.focus();if(v.room.room==='feed')v.input.scrollIntoView({block:'center',behavior:'smooth'})}
+function ownPostDelete(m,bubble){
+ const area=el('div',undefined,'post-delete-area'),button=socialButton('Удалить',()=>{button.hidden=true;confirm.hidden=false},'post-delete-button');
+ button.setAttribute('aria-label',m.isReply?'Удалить свой комментарий':'Удалить свою публикацию');
+ const confirm=el('div',undefined,'post-delete-confirm');confirm.hidden=true;
+ const label=el('span',m.isReply?'Удалить комментарий?':'Удалить публикацию со всеми вложениями?');
+ const cancel=socialButton('Отмена',()=>{confirm.hidden=true;button.hidden=false},'secondary');
+ const yes=socialButton('Удалить',async()=>{
+  if(yes.disabled)return;yes.disabled=cancel.disabled=true;
+  const v=socRoomView;
+  try{const out=await socRequest('delete',{message:m.id});if(!out)return;if(socReply?.id===m.id){socReply=null;if(v)v.reply.hidden=true}
+   // Remove only after the server confirms the deletion, then sync the feed.
+   bubble.remove();if(v===socRoomView){v.signature=null;await refreshSocialRoom();socStatus('Публикация удалена.')}
+  }finally{yes.disabled=cancel.disabled=false}
+ },'post-delete-yes');
+ confirm.append(label,cancel,yes);area.append(button,confirm);return area
+}
 function socBubble(m,feed=false){
  const bubble=el('article',undefined,feed?'feed-post':'social-message'+(m.mine?' mine':'')),meta=el('div',undefined,'social-meta'),who=el('div',undefined,'soc-person-meta');
  if(feed||!m.mine){if(feed)who.append(el('span',(m.author?.name||'G').slice(0,1).toUpperCase(),'soc-mini-avatar'));who.append(el('strong',m.mine?'Вы':m.author?.name||'Участник'))}
@@ -95,19 +111,20 @@ function socBubble(m,feed=false){
  const options=el('div',undefined,'message-options');
  if(!feed||!m.isReply)options.append(socialButton(feed?'Комментировать':'Ответить',()=>{menu.open=false;setReply(m)},'text-button'));
  if(!feed)for(const [key,label] of [['like','♥ Нравится'],['fire','🔥 Огонь']])options.append(socialButton(label,()=>socMut('react',{message:m.id,reaction:m.myReaction===key?null:key},()=>refreshSocialRoom()),'text-button'));
- options.append(socialButton(m.mine?'Удалить':'Пожаловаться',()=>journalConfirm(m.mine?'Удалить сообщение?':'Отправить выбранное сообщение тренеру?',()=>socMut(m.mine?'delete':'report',{message:m.id},()=>refreshSocialRoom())),'text-button'));menu.append(options);
+ if(!(feed&&m.mine))options.append(socialButton(m.mine?'Удалить':'Пожаловаться',()=>journalConfirm(m.mine?'Удалить сообщение?':'Отправить выбранное сообщение тренеру?',()=>socMut(m.mine?'delete':'report',{message:m.id},()=>refreshSocialRoom())),'text-button'));menu.append(options);if(feed&&m.mine&&!options.children.length)menu.hidden=true;
  meta.append(who,el('small',date(m.at,{hour:'2-digit',minute:'2-digit'})),menu);bubble.append(meta);
  if(m.reply&&!feed)bubble.append(el('div',m.reply.name+' · '+(m.reply.text||'Медиа'),'soc-quote'));
  if(m.text)bubble.append(el('p',m.text));
  if(m.thumbnail){const img=el('img',undefined,'feed-thumb');img.alt='Фото участника';img.src='data:image/jpeg;base64,'+m.thumbnail;const preview=socialButton('',()=>{const holder=socMediaButton(m.id,m.media);preview.replaceWith(holder);holder.querySelector('button')?.click()},'media-preview');preview.setAttribute('aria-label','Открыть фото');preview.append(img);bubble.append(preview)}else if(m.media)bubble.append(socMediaButton(m.id,m.media));
  if(feed||m.likes||m.fire){const actions=el('div',undefined,'soc-message-actions');for(const [key,label,num] of [['like','♡',m.likes],['fire','🔥',m.fire]])if(feed||num)actions.append(socialButton(label+(num?' '+num:''),()=>socMut('react',{message:m.id,reaction:m.myReaction===key?null:key},()=>refreshSocialRoom()),'soc-reaction'+(m.myReaction===key?' active':'')));if(feed&&!m.isReply)actions.append(socialButton('Комментарий',()=>setReply(m),'text-button'));bubble.append(actions)}
+ if(feed&&m.mine)bubble.append(ownPostDelete(m,bubble));
  return bubble
 }
 async function refreshSocialRoom(automatic=false){
  const v=socRoomView;if(!v||!isSocial()||socBusy)return;const result=await socRequest('messages',v.room);if(v!==socRoomView||!result)return;
  const signature=JSON.stringify(result.messages),changed=signature!==v.signature;
  // Never interrupt media playback or discard a selected attachment during polling.
- const canRender=!automatic||!v.list.querySelector('audio,video,.social-media img,details[open]');
+ const canRender=!automatic||!v.list.querySelector('audio,video,.social-media img,details[open],.post-delete-confirm:not([hidden])');
  if(changed&&canRender){
   const wasNearBottom=v.list.scrollHeight-v.list.scrollTop-v.list.clientHeight<100;const oldTop=v.list.scrollTop;v.signature=signature;releaseSocMedia();v.list.replaceChildren();const feed=v.room.room==='feed';
   if(feed){const top=result.messages.filter(m=>!m.isReply).reverse();for(const m of top){const card=socBubble(m,true),comments=result.messages.filter(c=>c.reply?.id===m.id);if(comments.length){const block=el('div',undefined,'feed-comments');block.append(el('small','Комментарии · '+comments.length));for(const c of comments)block.append(socBubble(c,true));card.append(block)}v.list.append(card)}if(!top.length)v.list.append(el('p','Поделись первым результатом клуба.','muted'))}
