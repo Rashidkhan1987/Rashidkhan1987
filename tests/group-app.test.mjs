@@ -1,0 +1,39 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {appHereCommand,appStartCommand,appGroupKeyboard,pinGroupApp,pinBoundGroupApp} from '../lib/group-app.mjs';
+import {bindDestination} from '../lib/daily.mjs';
+import webhook from '../api/telegram.js';
+import {secretFor} from '../lib/bot.mjs';
+
+test('one app entry is pinned only in the verified group, never in an unrelated chat',async()=>{
+ const rows=new Map(),calls=[];let n=0,ownerStatus='creator',title='Gsport Fitness',type='supergroup';
+ const db={read:async k=>rows.get(k)||null,write:async(k,v,e)=>{assert.equal(rows.get(k)?.etag,e);rows.set(k,{profile:structuredClone(v),etag:String(++n)})}};
+ const send=async(t,m,b)=>{calls.push({m,b});if(m==='getChat')return {id:b.chat_id,title,type};if(m==='getChatMember')return {status:ownerStatus};if(m==='getMe')return {username:'FitBot',has_main_web_app:true};if(m==='sendMessage')return {message_id:12};if(m==='pinChatMessage')return true;throw Error(m)};
+ const options={owner:99,db,send};
+ assert.equal((await pinBoundGroupApp('t',options)).status,'not_bound');
+ await bindDestination('t',{chatId:-100,owner:99,chatType:'channel'},db);
+ assert.equal((await pinBoundGroupApp('t',options)).status,'not_group');
+ await bindDestination('t',{chatId:-100,owner:99},db);
+ title='Other';assert.equal((await pinBoundGroupApp('t',options)).status,'different_group');
+ title='Gsport Fitness';ownerStatus='member';assert.equal((await pinBoundGroupApp('t',options)).status,'owner_not_admin');
+ ownerStatus='creator';assert.equal((await pinBoundGroupApp('t',options)).status,'pinned');
+ assert.equal((await pinBoundGroupApp('t',options)).status,'already_pinned');
+ const post=calls.filter(x=>x.m==='sendMessage');assert.equal(post.length,1);assert.equal(post[0].b.reply_markup.inline_keyboard.length,1);
+ assert.equal(post[0].b.reply_markup.inline_keyboard[0][0].url,'https://t.me/FitBot?startapp');
+ assert.equal(calls.filter(x=>x.m==='pinChatMessage').length,1);
+ assert.equal(appGroupKeyboard({username:'FitBot'}).keyboard.inline_keyboard[0][0].url,'https://t.me/FitBot?start=app');
+ assert.equal(appHereCommand('/app_here@OtherBot','FitBot'),false);
+ assert.equal(appHereCommand('/app_here@FitBot','FitBot'),true);
+ assert.equal(appStartCommand('/start app'),true);
+});
+test('private fallback opens the existing app and normal group messages stay silent',async()=>{
+ const oldToken=process.env.TELEGRAM_BOT_TOKEN,oldFetch=globalThis.fetch;process.env.TELEGRAM_BOT_TOKEN='test';let calls=0;
+ globalThis.fetch=async(url,o)=>{calls++;assert.match(url,/sendMessage$/);const body=JSON.parse(o.body);assert.equal(body.reply_markup.inline_keyboard[0][0].web_app.url,'https://fitness-ai-bot-kappa.vercel.app/app/');return Response.json({ok:true,result:{}})};
+ const run=message=>webhook.fetch(new Request('https://example.test/api/telegram',{method:'POST',headers:{'x-telegram-bot-api-secret-token':secretFor('test')},body:JSON.stringify({message})}));
+ try{
+  assert.equal((await run({chat:{type:'private',id:7},from:{id:7},message_id:1,text:'/start app'})).status,200);
+  assert.equal((await run({chat:{type:'supergroup',id:-7},from:{id:7},message_id:2,text:'/start app'})).status,200);
+  assert.equal((await run({chat:{type:'supergroup',id:-7},from:{id:7},message_id:3,text:'/app_here'})).status,200);
+  assert.equal(calls,1);
+ }finally{globalThis.fetch=oldFetch;if(oldToken===undefined)delete process.env.TELEGRAM_BOT_TOKEN;else process.env.TELEGRAM_BOT_TOKEN=oldToken;}
+});

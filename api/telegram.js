@@ -1,3 +1,5 @@
+import {appHereCommand,appStartCommand,pinGroupApp} from '../lib/group-app.mjs';
+import {miniButton} from '../lib/app-link.mjs';
 import {workoutRoute,replyWorkout} from '../lib/workout-publish.mjs';
 import {memberAccess,claimConsultation} from '../lib/access.mjs';
 import {channelRequest,connectChannel,channelResult,channelPicker} from '../lib/channel.mjs';
@@ -23,6 +25,10 @@ export default { async fetch(request) {
    try{result=await connectChannel(message,token);}catch(e){console.error('Channel setup unavailable:',e.message?.startsWith('telegram_')?e.message:'internal');result={status:'error'};}
    console.info('Channel setup status:',result.status);
    await telegram(token,'sendMessage',{chat_id:message.from.id,text:channelResult(result),reply_markup:result.status==='choose_channel'?channelPicker:removeMenu,link_preview_options:{is_disabled:true}});
+   return new Response('OK');
+  }
+  if(appStartCommand(message?.text)&&personalChat(message)){
+   await telegram(token,'sendMessage',{chat_id:message.chat.id,text:'Gsport Fitness',reply_markup:{inline_keyboard:[[miniButton]]}});
    return new Response('OK');
   }
   const cb=update.callback_query;
@@ -58,8 +64,15 @@ export default { async fetch(request) {
   if(message.from?.is_bot) return new Response('OK');
   if(isGroup){
    // Group is a publication-only destination. Only the verified owner may bind it.
-   if(message.from?.id!==administratorId()||!/^\/daily_bind(?:@\w+)?$/i.test(String(message.text||'').trim()))return new Response('OK');
+   if(message.from?.id!==administratorId()||!/^\/(?:daily_bind|app_here)(?:@\w+)?$/i.test(String(message.text||'').trim()))return new Response('OK');
    const bot=await telegram(token,'getMe');
+   if(appHereCommand(message.text,bot.username)){
+    const result=await pinGroupApp(token,message.chat.id,{manual:true});
+    if(!['pinned','already_pinned'].includes(result.status)){
+     try{await telegram(token,'sendMessage',{chat_id:message.from.id,text:'Не удалось закрепить кнопку Gsport Fitness. Проверь права бота на закрепление сообщений.'});}catch{}
+    }
+    return new Response('OK');
+   }
    if(isDailyBind(message.text,bot.username)&&await bindDaily(message,token)){
     try{await removeLegacyEntry(token,message.chat.id);}catch{console.warn('Legacy menu cleanup unavailable');}
     await telegram(token,'sendMessage',{chat_id:message.from.id,text:'✅ Рубрика аминокислот подключена к группе. Ежедневно в 08:00 по Сахалину.'});
