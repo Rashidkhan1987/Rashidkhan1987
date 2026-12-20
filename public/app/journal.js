@@ -162,7 +162,6 @@ function renderJournal(){
  if(!member)journalAIEditing=false;
  if(!member){const x=el('div',undefined,'panel');x.append(el('h2','Подключи клуб'),el('p','Новые записи доступны участникам клуба.'),jbutton('Подключить запись',()=>selectTab('schedule'),'primary'));root.append(x)}
  const rows=sessions.flatMap(s=>s.exercises.flatMap(e=>e.sets.map(z=>({...z,name:e.name}))));
- const stats=el('div',undefined,'stats');for(const [label,value] of [['Тренировок в дневнике',sessions.length],['Выполнено подходов',rows.length]]){const tile=el('article');tile.append(el('span',label),el('strong',String(value)));stats.append(tile)}root.append(stats);
  if(member){
   const p=el('div',undefined,'panel');p.append(el('h2','План тренера'));
   renderPlanChoices(p,plan);

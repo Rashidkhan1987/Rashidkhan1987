@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const src=readFileSync(new URL('../public/app/journal.js',import.meta.url),'utf8');
 class Node{
- constructor(tag,text){this.tag=tag;this.textContent=text??'';this.children=[];this.value='';this.listeners={};this.attributes={};this.classList={toggle(){}}}
+ constructor(tag,text){this.tag=tag;this.textContent=text??'';this.children=[];this.value='';this.listeners={};this.attributes={};this.dataset={};this.classList={toggle(){}}}
  append(...v){for(const n of v){n.parent=this;this.children.push(n)}}
  replaceChildren(...v){this.children=[];this.append(...v)}
  insertBefore(n,b){const i=this.children.indexOf(b);n.parent=this;this.children.splice(i,0,n)}
@@ -77,4 +77,19 @@ test('AI form sends selected days, goal, equipment and consent; separate plan da
  ctx.plan={title:'Мой план',days,generatedAt:Date.now()};ctx.panel=new Node('div');ctx.started=[];ctx.capture=d=>ctx.started.push(d);
  run('startJournal=capture;renderPlanChoices(panel,plan,"ai")');find(ctx.panel,'День 3').click();find(ctx.panel,'Начать день 3').click();
  assert.equal(ctx.started[0].title,'Тренировка 3');assert.equal(run('journalAIDay'),2);assert.equal(run('journalPlanDay'),0);
+});
+test('journal shows training and set counts only in lower period statistics, not duplicate counters above plans',()=>{
+ const {ctx,root,run}=setup();ctx.dayms=86400000;ctx.dayKey=at=>new Date(at).toISOString().slice(0,10);
+ ctx.fixture={member:true,plan:null,aiPlan:null,sessions:[]};
+ run('journalData=fixture;renderJournal()');
+ assert.equal(root.children[0].children[0].textContent,'План тренера');
+ assert.equal(find(root,'Тренировок в дневнике'),undefined);assert.equal(find(root,'Выполнено подходов'),undefined);
+ const stat=root.children.find(x=>x.children[0]?.textContent==='Статистика тренировок');
+ assert.ok(stat);assert.ok(find(stat,'Неделя'));assert.ok(find(stat,'Месяц'));assert.ok(find(stat,'Год'));
+ assert.equal(all(root,n=>n.textContent==='Тренировок').length,1);assert.equal(all(root,n=>n.textContent==='Подходов').length,1);
+ ctx.sessions=[{date:ctx.dayKey(Date.now()),exercises:[{sets:[{reps:8,weight:20},{reps:10,weight:25}]}]},{date:ctx.dayKey(Date.now()-35*ctx.dayms),exercises:[{sets:[{reps:8,weight:20}]}]}];
+ const analytics=run('trainingAnalytics(sessions)');
+ assert.equal(find(analytics,'Тренировок').parent.children[1].textContent,'1');assert.equal(find(analytics,'Подходов').parent.children[1].textContent,'2');
+ find(analytics,'Год').click();
+ assert.equal(find(analytics,'Тренировок').parent.children[1].textContent,'2');assert.equal(find(analytics,'Подходов').parent.children[1].textContent,'3');
 });
