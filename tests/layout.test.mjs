@@ -147,3 +147,8 @@ test('remaining nutrition handles exact, uncertain and exceeded targets',()=>{
  assert.equal(context.remainingFood([110,120],100,'г'),'Сверх цели 10–20 г');
  assert.equal(context.remainingFood([100,100],100,'г'),'Цель достигнута');
 });
+
+ test('HYROX has the same visible return-to-home control as the workout diary',()=>{
+  for(const id of ['hyrox','journal','run'])assert.match(section(id),/<button data-tab="home" class="icon" aria-label="На главную">‹<\/button>/);
+  const {ids,run}=setup();run('selectTab("hyrox");selectTab("home")');assert.equal(ids.get('hyrox').hidden,true);assert.equal(ids.get('home').hidden,false);
+ });
