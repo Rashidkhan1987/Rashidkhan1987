@@ -262,3 +262,9 @@ nav button,nav.owner button{font-size:clamp(10px,2.7vw,12px);min-height:52px}
 #run-summary{color:#fff;font-size:14px;line-height:1.25;text-shadow:0 1px 4px #000}
 #run-list li{line-height:1.55;padding:16px 4px}
 #run-stage:not(:empty){line-height:1.5;margin:12px 0}
+#trend-content{min-width:0;padding:12px 0;overflow-wrap:anywhere}
+#trend-content select{width:100%;max-width:100%;font-size:16px}
+.kilo-chart svg{display:block;width:100%;color:var(--lime);margin-top:10px}
+.kilo-chart strong{font-size:24px;color:var(--lime)}
+.kilo-chart .section-title{margin:0;flex-wrap:wrap;gap:6px}
+#profile .profile-links b{color:var(--lime)}

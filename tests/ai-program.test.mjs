@@ -80,3 +80,19 @@ test('generation and deletion reject unsigned Mini App requests',async()=>{
  try{for(const action of ['ai_program_generate','ai_program_delete']){const r=await handler.fetch(new Request('https://example.com',{method:'POST',body:JSON.stringify({action,...request})}));assert.equal(r.status,401);assert.equal(r.headers.get('cache-control'),'no-store')}}
  finally{if(env===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=env}
 });
+
+test('optional history is aggregate only, scoped to the athlete, and reduces sets on return',async()=>{
+ const f=fixture();
+ for(const value of [{age:15},{bodyKg:-2},{age:'23'}])assert.throws(()=>parseAIProgramRequest({...request,...value}));
+ await journalAction(token,1,'journal_save',{id:randomUUID(),date:'2026-12-04',title:'Личное',consent:true,exercises:[{name:'Тяга',sets:[{weight:20,reps:8}]}]},{db:f.db,now});
+ let seen;
+ const generate=async input=>{seen=input;const result=sample();result.days[0].exercises[0].sets=3;return result};
+ await f.run(1,request,undefined,{generate});assert.equal(seen.weeks,undefined);
+ const body={...request,useHistory:true,age:36,bodyKg:78.5};
+ const result=await f.run(1,body,undefined,{generate});
+ assert.equal(seen.age,36);assert.equal(seen.bodyKg,78.5);
+ assert.deepEqual(seen.weeks[2],{sessions:1,sets:1,reps:8,volumeKg:160});
+ assert.doesNotMatch(JSON.stringify(seen),/Личное|Тяга/);
+ assert.equal(result.journal.aiPlan.days[0].exercises[0].sets,2);
+ await f.run(2,body,undefined,{generate});assert.ok(seen.weeks.every(w=>!w.sessions));
+});

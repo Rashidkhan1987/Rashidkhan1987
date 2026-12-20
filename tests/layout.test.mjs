@@ -77,7 +77,10 @@ test('chat navigation is unified, with new chat and back controls rather than th
 
 test('feed has no visible navigation or badge, and profile retains client shortcuts and settings',()=>{
  assert.doesNotMatch(html,/data-tab="feed"|id="feed-badge"/);
- const profile=section('profile');assert.match(profile,/class="profile-membership" data-tab="pass"/);assert.match(profile,/data-tab="schedule"/);assert.match(profile,/data-tab="journal"/);assert.match(profile,/data-tab="hyrox"/);
+ const profile=section('profile');assert.match(profile,/class="profile-membership" data-tab="pass"/);assert.match(profile,/data-tab="schedule"/);assert.match(profile,/data-tab="journal"/);assert.doesNotMatch(profile,/data-tab="hyrox"|Вернуться в бот|Мои тренировки/);
+ assert.ok(profile.indexOf('profile-membership')<profile.indexOf('Мой прогресс'));
+ assert.match(profile,/profile-settings[\s\S]*data-tab="garmin"/);
+ for(const item of ['strength-trends','data-diary="body"','data-diary="photos"','data-tab="community"'])assert.ok(profile.includes(item));
  assert.match(profile,/<details class="profile-disclosure profile-settings">/);assert.match(profile,/id="reminder"/);assert.match(profile,/id="profile-code"/);
  assert.match(section('coach'),/data-coach-tab="today" class="active"/);
  assert.doesNotMatch(section('home'),/data-tab="feed"/);
@@ -122,4 +125,16 @@ test('calendar opens coach chat only when no free times remain',()=>{
  assert.equal(contact.hidden,true);
  run('data.slots[0].mine=true;buildSlots()');
  assert.equal(contact.hidden,false);
+});
+test('progress charts group exercise names, keep daily maximum and render a flat trend',()=>{
+ const node=(tag,text)=>({tag,text,children:[],append(...items){this.children.push(...items)},setAttribute(k,v){this[k]=v}});
+ const context=vm.createContext({el:node,$:()=>node('button'),document:{querySelectorAll:()=>[],createElementNS:(_,tag)=>node(tag)}});
+ vm.runInContext(readFileSync(new URL('../public/app/personal.js',import.meta.url),'utf8'),context);
+ const session=(date,name,weight)=>({date,exercises:[{name,sets:[{weight}]}]});
+ const series=context.strengthSeries([session('2026-12-05','Жим',45),session('2026-12-01','жим',40),session('2026-12-01','Жим',45),session('2026-12-01','Планка',0)]);
+ assert.equal(series.length,1);
+ assert.equal(series[0].points[0].date,'2026-12-01');
+ assert.equal(series[0].points.length,2);
+ const graph=context.kiloChart('Жим',series[0].points).children.find(n=>n.tag==='svg');
+ assert.equal(graph.children.find(n=>n.tag==='polyline').points,'6,49 294,49');
 });

@@ -92,6 +92,12 @@ function renderCoachToday(root){
  root.append(list);
 }
 function renderClientOverview(c,root){
+ const plans=card();plans.append(el('h3','Назначенные программы'));
+ for(const [id,label,plan] of [['strength','Силовые',c.trainingPlan],['hyrox','HYROX',c.hyroxPlan]]){
+  plans.append(btn(label+' · '+(plan?.title|| (plan?'Открыть':'Назначить'))+' →',()=>{coachClientTab=id;renderCoach()}));
+ }
+ root.append(plans);
+ if(!c.manual&&!c.progress)root.append(el('p','Сводка активности не предоставлена. Клиент может открыть доступ в профиле.','muted'));
  const detail=card();detail.append(el('span',c.manual?'Ручная карточка · без Telegram':'Подключён через Telegram','coach-chip'),el('p','Код: '+c.code.slice(0,8)));
  const actions=el('div',undefined,'row-actions');actions.append(btn('Изменить имя',()=>showEditor('Имя клиента',[{key:'name',label:'Имя или псевдоним',maxLength:40,value:c.name}],'rename',{code:c.code})));
  const free=freeOptions();if(free.length)actions.append(btn('Записать на тренировку',()=>showEditor('Выбрать время',[{key:'slot',label:'Свободное время',options:free}],'book',{code:c.code})));
@@ -140,7 +146,7 @@ function renderClient(c,root){
  root.append(tabs);
  if(coachClientTab==='billing')renderClientBilling(c,root);
  else if(coachClientTab==='strength'||coachClientTab==='hyrox')renderClientPlan(c,root,coachClientTab);
- else{root.append(coachStats([['Осталось занятий',c.units],['К оплате',rub(c.debt)]]));renderClientOverview(c,root)}
+ else{root.append(coachStats([['Осталось занятий',c.units],['К оплате',rub(c.debt)],['Посещено',c.visits],['Оплачено',rub(c.paid)]]));renderClientOverview(c,root)}
 }
 function renderClients(root){
  const c=coachData.clients.find(c=>c.code===coachClient);if(c){renderClient(c,root);return}
@@ -194,3 +200,4 @@ function renderCoach(){
  if(coachTab==='today')renderCoachToday(root);else if(coachTab==='clients')renderClients(root);else if(coachTab==='schedule')renderSchedule(root);else renderFinance(root);
 }
 for(const b of document.querySelectorAll('[data-coach-tab]'))b.addEventListener('click',()=>{if(coachBusy)return;if(coachEditor){confirmCoach('Закрыть редактор без сохранения?',()=>coachOpenTab(b.dataset.coachTab));return}coachOpenTab(b.dataset.coachTab)});
+
