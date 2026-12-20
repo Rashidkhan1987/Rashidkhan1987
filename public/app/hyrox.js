@@ -56,7 +56,7 @@ function hyRender(){
 }
 async function hyRequest(action,extra={}){
  if(hyBusy)return false;hyBusy=true;hyStatus('Загрузка…');for(const e of [...$('hy-form').elements,...$('wod-form').elements])e.disabled=true;$('hy-add').disabled=true;
- try{const response=await fetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});const out=await response.json();
+ try{const response=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});const out=await response.json();
   if(!response.ok){if(response.status===401){clearHyrox();$('hy-join').hidden=true}throw Error(out.error||'Не удалось загрузить результаты.')}
   hyData=out.hyrox;hyStatus(out.message||'');if(action==='hyrox_save'){$('hy-filter').value=extra.benchmark;hySelected=true;closeHyForm()}if(action==='hyrox_wod')closeWodForm();if(action==='hyrox_plan_save'&&typeof closeHyroxPlanForm==='function')closeHyroxPlanForm();if(action==='hyrox_custom_save'){closeHyroxCustomForm();hySelectTab('journal')}hyRender();if(action==='hyrox_custom_save')$('hy-history').scrollIntoView?.({block:'start'});return true;
  }catch(e){hyStatus(e.message||'Ошибка соединения.');return false}

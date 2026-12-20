@@ -6,7 +6,7 @@ const storyStatus=t=>{$('story-status').textContent=t||''};
 const iconFor={fire:'🔥',strong:'💪',clap:'👏'};
 async function storyRequest(action,fields={}){
  if(!tg?.initData||storyBusy)return null;storyBusy=true;
- try{const r=await fetch('/api/stories',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...fields}),cache:'no-store'}),out=await r.json();if(!r.ok){if(r.status===401||r.status===403){storyData=null;closeStory();renderStoryStrip()}throw Error(out.error||'Не удалось загрузить историю.')}storyStatus('');return out}catch(e){storyStatus(e.message||'Ошибка соединения');return null}finally{storyBusy=false}
+ try{const r=await appFetch('/api/stories',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...fields}),cache:'no-store'}),out=await r.json();if(!r.ok){if(r.status===401||r.status===403){storyData=null;closeStory();renderStoryStrip()}throw Error(out.error||'Не удалось загрузить историю.')}storyStatus('');return out}catch(e){storyStatus(e.message||'Ошибка соединения');return null}finally{storyBusy=false}
 }
 async function loadStories(force=false){
  if(storyBusy||!data)return;

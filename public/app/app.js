@@ -50,7 +50,7 @@ function render(){
 }
 async function request(action,extra={}){
  if(busy)return;busy=true;status('Загружаем…');render();
- try{const r=await fetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});const out=await r.json();if(!r.ok)throw Error(out.error||'Ошибка соединения');data=out.dashboard;status(action==='dashboard'?'':out.message||'Сохранено');render();selectTab(tab)}
+ try{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});const out=await r.json();if(!r.ok)throw Error(out.error||'Ошибка соединения');data=out.dashboard;status(action==='dashboard'?'':out.message||'Сохранено');render();selectTab(tab)}
  catch(e){status(e.message||'Не удалось подключиться.')}finally{busy=false;$('refresh').disabled=false;render()}
 }
 for(const b of document.querySelectorAll('[data-tab]'))b.addEventListener('click',()=>selectTab(b.dataset.tab));

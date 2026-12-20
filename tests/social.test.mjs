@@ -128,3 +128,14 @@ test('permanent shared-index write conflict cannot prevent deleting an owned pho
  assert.deepEqual((await run(1,'messages',{room:'feed'})).messages.map(x=>x.text),['Другой пост','Новая запись']);
  assert.equal(rows.get(socialPath(token)).profile.messages.length,2);
 });
+
+test('retry of already stored message succeeds even if index cannot be rewritten',async()=>{
+ const {join,run,db}=setup();await join(1,'Alpha');
+ const key=randomUUID(),draft={room:'feed',text:'Первый пост',nonce:key};
+ await run(1,'send',draft);
+ const write=db.write;db.write=async()=>{throw Error('unexpected rewrite')};
+ assert.equal((await run(1,'send',draft)).ok,true);
+ await assert.rejects(run(1,'send',{...draft,text:'Другой текст'}),{status:409});
+ assert.equal((await run(1,'messages',{room:'feed'})).messages.length,1);
+ db.write=write;
+});

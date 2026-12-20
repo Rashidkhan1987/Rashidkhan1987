@@ -18,7 +18,7 @@ function gRenderList(){
 async function gRequest(action,extra={},form=null){
  if(gBusy)return;gBusy=true;gStatus('Загрузка…');for(const e of $('garmin').querySelectorAll('button,input'))e.disabled=true;
  try{const body=form||JSON.stringify({initData:tg.initData,action,...extra}),opts={method:'POST',body,cache:'no-store',...(form?{}:{headers:{'Content-Type':'application/json'}})};
-  const r=await fetch('/api/garmin',opts),out=await r.json();if(!r.ok){if(r.status===401){gData=[];gHome();gRenderList()}throw Error(out.error||'Ошибка импорта.')}
+  const r=await appFetch('/api/garmin',opts),out=await r.json();if(!r.ok){if(r.status===401){gData=[];gHome();gRenderList()}throw Error(out.error||'Ошибка импорта.')}
   if(out.activities){gData=out.activities;gRenderList()}
   if(out.activity){$('garmin-form').hidden=true;$('garmin-form').reset();gActivity=out.activity;gRenderDetail()}
   if(action==='delete'){gHome();gRenderList()}gStatus(out.message||'');

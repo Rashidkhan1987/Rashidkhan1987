@@ -14,7 +14,7 @@ async function coachRequest(action,extra={}){
  if(coachBusy||!data?.isOwner)return false;
  coachBusy=true;cs('Загрузка…');for(const b of $('coach').querySelectorAll('button,input,select,textarea'))b.disabled=true;
  try{
-  const r=await fetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});
+  const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});
   const out=await r.json();if(!r.ok){if(r.status===401||r.status===403){clearCoach();data.isOwner=false;$('coach-nav').hidden=true;$('nav').classList.remove('owner');selectTab('home');status(out.error)}throw Error(out.error||'Ошибка запроса')}
   if(!data?.isOwner)return false;coachData=out.coach;cs(out.message||'');return true;
  }catch(e){cs(e.message||'Ошибка соединения. Перед повтором проверь записи.');return false}

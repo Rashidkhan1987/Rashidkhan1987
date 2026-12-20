@@ -1,6 +1,6 @@
 {
   "framework": null,
-  "buildCommand": "node scripts/setup.mjs",
+  "buildCommand": "node scripts/verify.mjs && node scripts/setup.mjs",
   "outputDirectory": "public",
   "functions": {
     "api/telegram.js": {

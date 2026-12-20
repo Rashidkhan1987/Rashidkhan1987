@@ -85,7 +85,7 @@ test('large program payload still requires valid Telegram signature and owner; o
  assert.equal((await run(body)).status,403);
  assert.equal((await run({...body,initData:'forged'})).status,401);
  assert.equal((await run({...body,action:'dashboard'})).status,400);
- assert.equal((await run({...body,padding:'x'.repeat(33000)})).status,400);
+ assert.equal((await run({...body,padding:'x'.repeat(33000)})).status,413);
  }finally{for(const [k,v] of Object.entries({VERCEL_ENV:oldEnv,TELEGRAM_BOT_TOKEN:oldToken,ADMIN_TELEGRAM_CHAT_ID:oldOwner})){if(v===undefined)delete process.env[k];else process.env[k]=v}}
 });
 test('monthly strength progress counts saved sessions and sets only for that athlete',async()=>{

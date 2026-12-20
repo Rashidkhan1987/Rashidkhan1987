@@ -1,23 +1,36 @@
 'use strict';
-let soc=null,socTab='inbox',socRoom=null,socBusy=false,socGeneration=0,socReply=null,socPoll=null,socMediaUrls=[],socRecording=null,socRoomView=null,socTarget=null;
+let soc=null,socTab='inbox',socRoom=null,socBusy=false,socGeneration=0,socReply=null,socPoll=null,socMediaUrls=[],socRecording=null,socRoomView=null,socTarget=null,socBackgroundBusy=false,socRequestVersion=0;
 const isSocial=()=>tab==='social'||tab==='feed';
 function socialChrome(title,{back=false,add=false,room=false}={}){
  $('social-title').textContent=title;$('social-back').hidden=!back;$('social-new').hidden=!add;
  $('social-new').textContent=tab==='feed'?'＋':'✎';$('social-new').setAttribute('aria-label',tab==='feed'?'Создать публикацию':'Новый чат');
  document.body.classList.toggle('soc-in-room',room);
 }
-function exitSocial(){clearInterval(socPoll);socPoll=null;socGeneration++;socRoom=null;socRoomView=null;socReply=null;stopSocRecording();releaseSocMedia();document.body.classList.remove('soc-active','soc-in-room');socRoot().replaceChildren()}
+function exitSocial(){clearInterval(socPoll);socPoll=null;socGeneration++;socRequestVersion++;socRoom=null;socRoomView=null;socReply=null;stopSocRecording();releaseSocMedia();document.body.classList.remove('soc-active','soc-in-room');socRoot().replaceChildren()}
 function enterSocial(name){exitSocial();document.body.classList.add('soc-active');socTab=name==='feed'?'feed':socTarget?.settings?'settings':socTarget?.peer?'people':'inbox';socialChrome(name==='feed'?'Лента':'Чаты',{add:true});loadSocial();socPoll=setInterval(()=>{if(document.hidden||socBusy||!isSocial()||socRecording)return;if(socRoomView)refreshSocialRoom(true);else if(soc&&!soc.profile)return;else refreshSocialState()},15000)}
 function updateSocBadges(){const u=soc?.unread||{},count=Object.entries(u).filter(([k])=>k!=='feed').reduce((n,[,v])=>n+v,0)+(soc?.links||[]).filter(l=>l.to===soc.me&&l.status==='pending').length;for(const [id,n] of [['chat-badge',count],['feed-badge',u.feed||0]]){const b=$(id);b.textContent=n>99?'99+':String(n);b.hidden=!n}}
-async function refreshSocialState(){const out=await socRequest('state');if(out&&isSocial()){const before=JSON.stringify(soc);soc=out;updateSocBadges();if(!socRoom&&before!==JSON.stringify(out)&&socTab!=='settings'&&!document.activeElement?.matches('input,textarea'))renderSocial()}}
+async function refreshSocialState(){const out=await socRequest('state',{},()=>{},true);if(out&&isSocial()){const before=JSON.stringify(soc);soc=out;updateSocBadges();if(!socRoom&&before!==JSON.stringify(out)&&socTab!=='settings'&&!document.activeElement?.matches('input,textarea'))renderSocial()}}
 function releaseSocMedia(){for(const url of socMediaUrls)URL.revokeObjectURL(url);socMediaUrls=[]}
 function stopSocRecording(){if(socRecording){socRecording.cancel=true;try{socRecording.rec.stop()}catch{}socRecording.stream.getTracks().forEach(t=>t.stop());clearTimeout(socRecording.timer);socRecording=null}}
 
 const socStatus=t=>{$('social-status').textContent=t||''};
 const socRoot=()=>$('social-content');
-async function socRequest(action,fields={},onError=socStatus){
- if(!tg?.initData){onError('Открой приложение заново из Telegram.');return null;}if(socBusy){if(!['state','delete'].includes(action)){onError('Подожди завершения предыдущего запроса.');return null}for(let i=0;i<80&&socBusy;i++)await new Promise(r=>setTimeout(r,100));if(socBusy){onError('Соединение занято. Попробуй ещё раз.');return null}}socBusy=true;socStatus('');
- try{const r=await fetch('/api/social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...fields}),cache:'no-store'}),out=await r.json();if(!r.ok){if(r.status===401||r.status===403&&action==='state'){soc=null;socRoot().replaceChildren()}throw Error(out.error||'Ошибка соединения');}return out}catch(e){onError(e.message||'Нет соединения. Попробуй ещё раз.');return null}finally{socBusy=false}
+async function socRequest(action,fields={},onError=socStatus,background=false){
+ if(!tg?.initData){if(!background)onError('Открой приложение заново из Telegram.');return null;}
+ if(background){if(socBusy||socBackgroundBusy)return null;socBackgroundBusy=true}
+ else{
+  if(socBusy){if(!['state','delete'].includes(action)){onError('Подожди завершения предыдущего запроса.');return null}for(let i=0;i<80&&socBusy;i++)await new Promise(r=>setTimeout(r,100));if(socBusy){onError('Соединение занято. Попробуй ещё раз.');return null}}
+  socBusy=true;socRequestVersion++;socStatus('');
+ }
+ const version=socRequestVersion;
+ try{
+  const r=await appFetch('/api/social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...fields}),cache:'no-store'},background?12000:65000),out=await r.json();
+  // A new tap/navigation invalidates an older background response.
+  if(background&&(version!==socRequestVersion||socBusy||!isSocial()))return null;
+  if(!r.ok){if(r.status===401||r.status===403&&action==='state'){soc=null;socRoot().replaceChildren();socStatus(out.error||'Открой приложение заново из Telegram.')}throw Error(out.error||'Ошибка соединения');}
+  return out;
+ }catch(e){if(!background)onError(e.message||'Нет соединения. Попробуй ещё раз.');return null}
+ finally{if(background)socBackgroundBusy=false;else socBusy=false}
 }
 async function loadSocial(){
  const n=++socGeneration;const out=await socRequest('state');if(n!==socGeneration||!isSocial())return;
@@ -122,16 +135,19 @@ function socBubble(m,feed=false){
  return bubble
 }
 async function refreshSocialRoom(automatic=false){
- const v=socRoomView;if(!v||!isSocial()||socBusy)return;const result=await socRequest('messages',v.room);if(v!==socRoomView||!result)return;
+ const v=socRoomView;if(!v||!isSocial()||socBusy)return;
+ // Skip polling entirely while the user is inspecting media or a confirmation.
+ const canRefresh=()=>!v.list.querySelector('audio,video,.social-media img,details[open],.post-delete-confirm:not([hidden])');
+ if(automatic&&!canRefresh())return;
+ const result=await socRequest('messages',v.room,automatic?()=>{}:socStatus,automatic);if(v!==socRoomView||!result)return;
  const signature=JSON.stringify(result.messages),changed=signature!==v.signature;
- // Never interrupt media playback or discard a selected attachment during polling.
- const canRender=!automatic||!v.list.querySelector('audio,video,.social-media img,details[open],.post-delete-confirm:not([hidden])');
+ const canRender=!automatic||canRefresh();
  if(changed&&canRender){
   const wasNearBottom=v.list.scrollHeight-v.list.scrollTop-v.list.clientHeight<100;const oldTop=v.list.scrollTop;v.signature=signature;releaseSocMedia();v.list.replaceChildren();const feed=v.room.room==='feed';
   if(feed){const top=result.messages.filter(m=>!m.isReply).reverse();for(const m of top){const card=socBubble(m,true),comments=result.messages.filter(c=>c.reply?.id===m.id);if(comments.length){const block=el('div',undefined,'feed-comments');block.append(el('small','Комментарии · '+comments.length));for(const c of comments)block.append(socBubble(c,true));card.append(block)}v.list.append(card)}if(!top.length)v.list.append(el('p','Поделись первым результатом клуба.','muted'))}
   else{for(const m of result.messages)v.list.append(socBubble(m));if(!result.messages.length)v.list.append(el('p','Начни разговор первым.','muted'));v.list.scrollTop=wasNearBottom||!automatic?v.list.scrollHeight:oldTop}
  }
- if(!automatic||changed&&canRender){await socRequest('read',v.room);if(soc&&result.room){soc.unread||={};soc.unread[result.room]=0;updateSocBadges()}}
+ if(!automatic||changed&&canRender){const read=await socRequest('read',v.room,automatic?()=>{}:socStatus,automatic);if(read&&soc&&result.room){soc.unread||={};soc.unread[result.room]=0;updateSocBadges()}}
 }
 const socReadFile=file=>new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(Error('Не удалось прочитать файл'));r.readAsDataURL(file)});
 async function prepareSocMedia(file){if(!file)return null;if(file.type.startsWith('image/'))return {type:'image/jpeg',data:await jpegData(file)};const type=file.type.split(';')[0];if(file.size>1500000||!['video/mp4','audio/mp4','audio/ogg','audio/webm','audio/mpeg'].includes(type))throw Error('До 1,5 МБ: MP4, OGG, WebM или MP3.');return {type,data:await socReadFile(file)}}
@@ -155,10 +171,23 @@ async function renderSocialRoom(prefill=''){
  const attach=socialButton('＋',()=>file.click(),'soc-tool'),mic=socialButton('🎙',()=>recordSocVoice(v),'soc-tool'),send=submitButton('➤');attach.setAttribute('aria-label','Прикрепить файл');mic.setAttribute('aria-label','Запись голоса');send.setAttribute('aria-label',feed?'Опубликовать':'Отправить');
  const hint=el('p','','media-hint'),cancel=socialButton('✕',()=>{v.recorded=null;file.value='';hint.hidden=true;cancel.hidden=true},'text-button');hint.hidden=true;cancel.hidden=true;
  row.append(attach,input,mic,send);form.append(reply,row,file,hint,cancel);if(feed)root.append(form,list);else root.append(list,form);
- const v={room,list,input,reply,file,mic,hint,cancel,recorded:null,signature:null};socRoomView=v;
+ const v={room,list,input,reply,file,mic,hint,cancel,recorded:null,signature:null,pendingSend:null};socRoomView=v;
  file.addEventListener('change',()=>{v.recorded=null;hint.textContent=file.files[0]?'Прикреплено: '+file.files[0].name:'';hint.hidden=!file.files.length;cancel.hidden=hint.hidden});
- form.addEventListener('submit',async e=>{e.preventDefault();if(socBusy||socRecording)return;const selected=v.recorded||file.files[0];if(!selected&&!input.value.trim())return;
- const transmit=async()=>{send.disabled=true;try{const media=await prepareSocMedia(selected),thumbnail=media?.type==='image/jpeg'?await photoThumb(selected):null;if(v!==socRoomView)return;const out=await socRequest('send',{...room,text:input.value,nonce:nonce(),...(media?{media,confirmMedia:true,thumbnail}:{}),...(socReply?{reply:socReply.id}:{})});if(out&&v===socRoomView){input.value='';file.value='';v.recorded=null;hint.hidden=true;cancel.hidden=true;socReply=null;reply.hidden=true;await refreshSocialRoom()}}catch(e){socStatus(e.message)}finally{send.disabled=false}};
+ form.addEventListener('submit',async e=>{e.preventDefault();if(socBusy||socRecording||send.disabled)return;const selected=v.recorded||file.files[0];if(!selected&&!input.value.trim())return;
+ const transmit=async()=>{
+  if(send.disabled||v!==socRoomView)return;
+  const text=input.value,replyId=socReply?.id||null,old=v.pendingSend;
+  if(!old||old.text!==text||old.replyId!==replyId||old.selected!==selected)v.pendingSend={text,replyId,selected,nonce:nonce()};
+  const id=v.pendingSend.nonce;
+  send.disabled=input.disabled=attach.disabled=mic.disabled=cancel.disabled=true;
+  try{
+   const media=await prepareSocMedia(selected),thumbnail=media?.type==='image/jpeg'?await photoThumb(selected):null;
+   if(v!==socRoomView)return;
+   const out=await socRequest('send',{...room,text,nonce:id,...(media?{media,confirmMedia:true,thumbnail}:{}),...(replyId?{reply:replyId}:{})});
+   // Keep the same nonce and draft after an uncertain network failure.
+   if(out?.ok&&v===socRoomView){v.pendingSend=null;input.value='';file.value='';v.recorded=null;hint.hidden=true;cancel.hidden=true;socReply=null;reply.hidden=true;await refreshSocialRoom()}
+  }catch(e){socStatus(e.message)}finally{send.disabled=input.disabled=attach.disabled=mic.disabled=cancel.disabled=false}
+ };
  if(selected)journalConfirm('Отправить файл? Подтверди, что у тебя есть право поделиться им.',transmit);else await transmit()});
  await refreshSocialRoom()
 }
@@ -172,6 +201,6 @@ function replyToStory(peer,text){socTarget={peer,text};closeStory();selectTab('s
 // Low-frequency in-app alerts when the app remains open on another screen.
 // No background push or AI calls; discard response if navigation changed.
 let socBadgeBusy=false;
-async function refreshPassiveBadge(){if(!tg?.initData||!data||isSocial()||document.hidden||socBusy||socBadgeBusy)return;socBadgeBusy=true;try{const r=await fetch('/api/social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action:'state'}),cache:'no-store'});if(!r.ok||isSocial())return;const out=await r.json();if(!isSocial()){soc=out;updateSocBadges()}}catch{}finally{socBadgeBusy=false}}
+async function refreshPassiveBadge(){if(!tg?.initData||!data||isSocial()||document.hidden||socBusy||socBadgeBusy)return;socBadgeBusy=true;try{const r=await appFetch('/api/social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action:'state'}),cache:'no-store'},12000);if(!r.ok||isSocial())return;const out=await r.json();if(!isSocial()){soc=out;updateSocBadges()}}catch{}finally{socBadgeBusy=false}}
 setInterval(refreshPassiveBadge,60000);
 if(tg?.initData)setTimeout(refreshPassiveBadge,2000);
