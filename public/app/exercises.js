@@ -45,6 +45,7 @@ function openExerciseCatalog(group='all',back='home'){
  exerciseFilter=Object.hasOwn(exerciseGroups,group)?group:'all';exerciseBack=back;$('exercise-search').value='';selectTab('exercises');
 }
 function renderExerciseCatalog(){
+ $('exercise-ai').hidden=exerciseBack==='hyrox';
  const root=$('exercise-list'),filters=$('exercise-filters'),items=findExercises($('exercise-search').value,exerciseFilter);
  filters.replaceChildren();
  for(const [id,title] of [['all','Все'],...Object.entries(exerciseGroups)]){
@@ -87,3 +88,5 @@ $('exercise-hyrox').addEventListener('click',()=>openExerciseCatalog('hyrox','hy
 $('exercise-journal').addEventListener('click',()=>openExerciseCatalog('all','journal'));
 $('exercise-back').addEventListener('click',()=>selectTab(exerciseBack));
 $('exercise-search').addEventListener('input',renderExerciseCatalog);
+
+$('exercise-ai').addEventListener('click',()=>{if(typeof openJournalAI==='function')openJournalAI()});

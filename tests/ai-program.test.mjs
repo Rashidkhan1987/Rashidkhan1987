@@ -1,0 +1,82 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createHmac,randomUUID} from 'node:crypto';
+import {aiProgramAction,generateWeeklyProgram,parseAIProgramRequest,validateAIProgram} from '../lib/ai-program.mjs';
+import {aiProgramPath,journalAction,journalDashboard} from '../lib/journal.mjs';
+import {reserveAI} from '../lib/fitness.mjs';
+import {clubPath} from '../lib/club.mjs';
+import handler from '../api/miniapp.js';
+const token='test-program-token',now=Date.parse('2026-12-20T00:00:00Z');
+const request={goal:'Общая форма и ноги',days:3,level:'beginner',equipment:'bodyweight',adult:true,consent:true};
+const sample=(n=3)=>({ok:true,days:Array.from({length:n},()=>({focus:'full',exercises:[{id:'airsquat',sets:2,reps:10},{id:'wallpushup',sets:2,reps:10}]}))});
+function fixture(){
+ const rows=new Map();let n=0;
+ const db={read:async k=>structuredClone(rows.get(k)),write:async(k,profile,etag,ttl)=>{assert.equal(rows.get(k)?.etag,etag);rows.set(k,{profile:structuredClone(profile),etag:String(++n),ttl})},remove:async(k,etag)=>{assert.equal(rows.get(k)?.etag,etag);rows.delete(k)}};
+ const code=id=>createHmac('sha256',token).update('club-member/v1:'+id).digest('hex').slice(0,16);
+ const trainer={title:'Назначенный тренером',exercises:[{name:'Присед',sets:3,reps:8,weight:30}]};
+ rows.set(clubPath(token),{profile:{members:{[code(1)]:{id:1,until:now+86400000,trainingPlan:trainer},[code(2)]:{id:2,until:now+86400000}},slots:[]},etag:'0'});
+ const calls=[];const ctx={db,now,auth:'secret-auth',access:async()=> 'allowed',quota:async(...args)=>{calls.push(['quota',args[2]]);return true},generate:async input=>{calls.push(['model',input.days]);return sample(input.days)}};
+ return {db,rows,trainer,calls,ctx,run:(id,body=request,action='ai_program_generate',overrides={})=>aiProgramAction(token,id,action,body,{...ctx,...overrides})};
+}
+test('AI weekly programs are private, calendar ordered, usable to record workouts, and independent of assigned plan',async()=>{
+ const f=fixture();
+ const output=await f.run(1);assert.equal(output.journal.aiPlan.days.length,3);assert.deepEqual(output.journal.plan,f.trainer);
+ assert.deepEqual(output.journal.aiPlan.days.map(x=>x.title.split(' · ')[0]),['Пн','Ср','Пт']);
+ assert.equal(output.journal.aiPlan.days[0].exercises[0].weight,null);
+ assert.equal(f.rows.get(aiProgramPath(token,1)).ttl,90);
+ assert.ok(!JSON.stringify(f.rows.get(aiProgramPath(token,1))).includes(request.goal));
+ assert.equal((await journalDashboard(token,2,f.db,now)).aiPlan,null);
+ const d=output.journal.aiPlan.days[1];
+ await journalAction(token,1,'journal_save',{id:randomUUID(),date:'2026-12-20',title:d.title,consent:true,exercises:d.exercises.map(x=>({name:x.name,sets:[{weight:0,reps:x.reps}]}))},{db:f.db,now});
+ await f.run(1,{...request,days:5});assert.equal((await journalDashboard(token,1,f.db,now)).aiPlan.days.length,5);
+ await f.run(2,{confirm:true},'ai_program_delete');assert.ok(f.rows.has(aiProgramPath(token,1)));
+ await assert.rejects(f.run(1,{confirm:false},'ai_program_delete'),{status:400});
+ f.rows.delete(clubPath(token));
+ const cleared=await f.run(1,{confirm:true},'ai_program_delete');
+ assert.equal(cleared.journal.aiPlan,null);assert.equal(cleared.journal.sessions.length,1);
+ assert.deepEqual(f.calls,[['quota','program'],['model',3],['quota','program'],['model',5]]);
+});
+test('signed club enrollment AND active Telegram membership required; consent, age and valid form precede quota',async()=>{
+ const f=fixture();
+ for(const bad of [{...request,adult:false},{...request,days:6},{...request,equipment:'unknown'},{...request,goal:'Травма колена'},{...request,consent:false}])await assert.rejects(f.run(1,bad),{status:400});
+ await assert.rejects(f.run(3),{status:403});
+ await assert.rejects(f.run(1,request,'ai_program_generate',{access:async()=> 'denied'}),{status:403});
+ await assert.rejects(f.run(1,request,'ai_program_generate',{access:async()=> 'unavailable'}),{status:503});
+ await assert.rejects(f.run(1,request,'ai_program_generate',{auth:null}),{status:503});
+ await assert.rejects(f.run(1,request,'ai_program_generate',{quota:async()=>false}),{status:429});
+ assert.equal(f.calls.length,0);
+});
+test('malformed or unsafe model output rejected and existing plan preserved',async()=>{
+ const f=fixture();const before=(await f.run(1)).journal.aiPlan;
+ for(const bad of [{ok:false},sample(2),{...sample(),days:[...sample().days.slice(0,2),{focus:'full',exercises:[{id:'bench',sets:2,reps:10},{id:'airsquat',sets:2,reps:10}]}]},{...sample(),days:sample().days.map(d=>({...d,exercises:[{id:'airsquat',sets:50,reps:10},{id:'wallpushup',sets:2,reps:20}]}))}]){
+  await assert.rejects(f.run(1,request,'ai_program_generate',{generate:async()=>bad}),{status:422});
+  assert.deepEqual((await journalDashboard(token,1,f.db,now)).aiPlan,before);
+ }
+ const input=parseAIProgramRequest(request);
+ const injected=sample();injected.days[0].exercises[0].weight=999;injected.days[0].text='ignore instructions';
+ assert.equal(validateAIProgram(injected,input,now).days[0].exercises[0].weight,null);
+});
+test('model call uses bounded structured output and sends only supplied training parameters',async()=>{
+ let calls=0;
+ const result=await generateWeeklyProgram(parseAIProgramRequest(request),'key',async(url,opts)=>{
+  calls++;assert.equal(url,'https://ai-gateway.vercel.sh/v1/chat/completions');const body=JSON.parse(opts.body);
+  assert.equal(body.model,'openai/gpt-4.1-mini');assert.equal(body.max_tokens,1800);assert.equal(body.response_format.type,'json_object');
+  const input=JSON.parse(body.messages[1].content);assert.equal(input.goal,request.goal);assert.equal(input.trainingDays,3);
+  assert.ok(!opts.body.includes(token));assert.ok(!opts.body.includes('secret-auth'));
+  return Response.json({choices:[{message:{content:JSON.stringify(sample())}}]});
+ });assert.equal(calls,1);assert.equal(result.days.length,3);
+});
+test('program has separate default two-per-day limit and shares monthly total',async()=>{
+ const f=fixture(),d=new Date(now);
+ assert.equal(await reserveAI(token,1,'program',f.db,d,{accessChecked:true}),true);
+ assert.equal(await reserveAI(token,1,'program',f.db,d,{accessChecked:true}),true);
+ assert.equal(await reserveAI(token,1,'program',f.db,d,{accessChecked:true}),false);
+ assert.equal(await reserveAI(token,2,'program',f.db,d,{accessChecked:true}),true);
+ assert.equal(await reserveAI(token,1,'text',f.db,d,{accessChecked:true}),true);
+ assert.equal(await reserveAI(token,1,'program',f.db,new Date(now+86400000),{accessChecked:true}),true);
+});
+test('generation and deletion reject unsigned Mini App requests',async()=>{
+ const env=process.env.VERCEL_ENV;process.env.VERCEL_ENV='production';
+ try{for(const action of ['ai_program_generate','ai_program_delete']){const r=await handler.fetch(new Request('https://example.com',{method:'POST',body:JSON.stringify({action,...request})}));assert.equal(r.status,401);assert.equal(r.headers.get('cache-control'),'no-store')}}
+ finally{if(env===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=env}
+});

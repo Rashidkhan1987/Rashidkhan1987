@@ -220,3 +220,5 @@ nav button,nav.owner button{font-size:clamp(10px,2.7vw,12px);min-height:52px}
 .chat-trainer{padding:12px 10px;background:#24210f;border:1px solid #51471d;border-radius:15px;margin-bottom:7px}
 .chat-trainer .chat-avatar{background:#ffd500;color:#151515;border-color:#ffd500}
 .chat-trainer .chat-row-main strong{color:#ffd500}
+
+.ai-program-panel{border-color:#635318;background:linear-gradient(145deg,#25200e,#1b1b1b 68%)}.ai-program-panel h2{color:var(--lime)}.ai-program-panel .primary{margin-top:10px}.ai-program-form textarea{width:100%;min-width:0;min-height:100px;resize:vertical;color:#f4f3f0;background:#181714;border:1px solid #444340;border-radius:12px;padding:13px;font:inherit;font-size:16px}.ai-program-form .status:empty{display:none}#exercise-ai{margin:0 0 14px;width:100%}

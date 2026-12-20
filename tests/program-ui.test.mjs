@@ -64,3 +64,17 @@ test('client can record personal HYROX without coach plan, select exercises and 
  assert.equal(sent[0].action,'hyrox_custom_save');assert.equal(sent[0].values.title,'Самостоятельная тренировка');assert.equal(sent[0].values.blocks[0].name,'Бег');assert.equal(sent[0].values.blocks[0].amount,1000);assert.equal(sent[0].values.blocks[0].rounds,2);assert.equal(sent[0].values.seconds,null);
  run('clearHyroxPlan()');assert.equal(root.children.length,0);assert.equal(run('hyCustomForm'),null);
 });
+test('AI form sends selected days, goal, equipment and consent; separate plan day opens actual diary',async()=>{
+ const {ctx,root,run,sent}=setup();ctx.document={createTextNode:t=>new Node('text',t)};
+ ctx.$=id=>root;ctx.journalRequestStub=async(action,body)=>{sent.push({action,body});return true};
+ ctx.renderStub=()=>{};
+ run('journalRequest=journalRequestStub;renderJournal=renderStub;renderAIProgramForm(journalRoot())');
+ const form=all(root,n=>n.tag==='form')[0];all(form,n=>n.tag==='textarea')[0].value='Нужна программа на силу';
+ const selectors=all(form,n=>n.tag==='select');selectors[0].value='5';selectors[1].value='advanced';selectors[2].value='gym';
+ for(const x of all(form,n=>n.tag==='input'))x.checked=true;
+ await form.listeners.submit({preventDefault(){}});
+ assert.equal(sent[0].action,'ai_program_generate');assert.equal(sent[0].body.days,5);assert.equal(sent[0].body.goal,'Нужна программа на силу');assert.equal(sent[0].body.adult,true);assert.equal(sent[0].body.consent,true);
+ ctx.plan={title:'Мой план',days,generatedAt:Date.now()};ctx.panel=new Node('div');ctx.started=[];ctx.capture=d=>ctx.started.push(d);
+ run('startJournal=capture;renderPlanChoices(panel,plan,"ai")');find(ctx.panel,'День 3').click();find(ctx.panel,'Начать день 3').click();
+ assert.equal(ctx.started[0].title,'Тренировка 3');assert.equal(run('journalAIDay'),2);assert.equal(run('journalPlanDay'),0);
+});

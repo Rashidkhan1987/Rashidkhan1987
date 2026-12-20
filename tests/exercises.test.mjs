@@ -45,3 +45,10 @@ test('HTML includes all navigation targets and loads catalog before diary; diary
  assert.ok(html.indexOf('/app/exercises.js')<html.indexOf('/app/journal.js'));
  assert.match(readFileSync(new URL('../public/app/journal.js',import.meta.url),'utf8'),/exercisePicker\(exercise.input\)/);
 });
+test('library offers weekly AI plan from strength, not from the HYROX station catalog',()=>{
+ const {run,$,tabs,context}=setup();let opened=0;context.openJournalAI=()=>opened++;
+ $('exercise-journal').click();run('renderExerciseCatalog()');assert.equal($('exercise-ai').hidden,false);$('exercise-ai').click();assert.equal(opened,1);
+ $('exercise-hyrox').click();run('renderExerciseCatalog()');assert.equal($('exercise-ai').hidden,true);
+ const diary=readFileSync(new URL('../public/app/journal.js',import.meta.url),'utf8');
+ assert.doesNotMatch(diary,/Своя тренировка/);assert.match(diary,/Составить программу на неделю/);
+});

@@ -1,5 +1,6 @@
 import {boundedBody,parseJsonBody,RequestBodyError} from '../lib/request-body.mjs';
 import {communityAction,CommunityError} from '../lib/community.mjs';
+import {aiProgramAction} from '../lib/ai-program.mjs';
 import {journalDashboard,journalAction,JournalError} from '../lib/journal.mjs';
 import {validateInitData,miniDashboard,miniAction} from '../lib/miniapp.mjs';
 import {coachDashboard,coachAction,CoachError} from '../lib/coachapp.mjs';
@@ -13,6 +14,7 @@ export default {async fetch(request){
   if(!user)return json({error:'Открой приложение заново из Telegram.'},401);
   // Only a signed coach program submission can use the larger bounded payload.
   if(raw.length>12000&&!(body.action==='coach_action'&&['training_plan','hyrox_plan'].includes(body.op)&&Array.isArray(body.days)))return json({error:'Слишком большой запрос.'},400);
+  if(['ai_program_generate','ai_program_delete'].includes(body.action))return json(await aiProgramAction(token,user.id,body.action,body));
   if(body.action==='journal_dashboard')return json({journal:await journalDashboard(token,user.id)});
   if(['journal_save','journal_delete'].includes(body.action))return json(await journalAction(token,user.id,body.action,body));
   if(body.action==='hyrox_dashboard')return json({hyrox:await hyroxDashboard(token,user.id)});
