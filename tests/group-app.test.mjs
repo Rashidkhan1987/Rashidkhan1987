@@ -6,9 +6,9 @@ import webhook from '../api/telegram.js';
 import {secretFor} from '../lib/bot.mjs';
 
 test('one app entry is pinned only in the verified group, never in an unrelated chat',async()=>{
- const rows=new Map(),calls=[];let n=0,ownerStatus='creator',title='Gsport Fitness',type='supergroup';
+ const rows=new Map(),calls=[];let n=0,ownerStatus='creator',title='Gsport Fitness',type='supergroup',pin;
  const db={read:async k=>rows.get(k)||null,write:async(k,v,e)=>{assert.equal(rows.get(k)?.etag,e);rows.set(k,{profile:structuredClone(v),etag:String(++n)})}};
- const send=async(t,m,b)=>{calls.push({m,b});if(m==='getChat')return {id:b.chat_id,title,type};if(m==='getChatMember')return {status:ownerStatus};if(m==='getMe')return {username:'FitBot',has_main_web_app:true};if(m==='sendMessage')return {message_id:12};if(m==='pinChatMessage')return true;throw Error(m)};
+ const send=async(t,m,b)=>{calls.push({m,b});if(m==='getChat')return {id:b.chat_id,title,type,...(pin?{pinned_message:{message_id:pin}}:{})};if(m==='getChatMember')return {status:ownerStatus};if(m==='getMe')return {username:'FitBot',has_main_web_app:true};if(m==='sendMessage')return {message_id:12};if(m==='pinChatMessage'){pin=b.message_id;return true}throw Error(m)};
  const options={owner:99,db,send};
  assert.equal((await pinBoundGroupApp('t',options)).status,'not_bound');
  await bindDestination('t',{chatId:-100,owner:99},db);
@@ -48,4 +48,34 @@ test('bound private Gsport Fitness channel gets exactly one verified app pin',as
  assert.equal((await pinBoundGroupApp('t',opts)).status,'already_pinned');
  assert.equal(calls.filter(c=>c.m==='sendMessage').length,1);
  assert.equal(calls.filter(c=>c.m==='pinChatMessage').length,1);
+});
+
+test('pin checker repairs an unpin, replaces only definitely deleted post, and never duplicates on transient errors',async()=>{
+ const rows=new Map(),calls=[];let n=0,pin,live=new Set(),failure=false,seq=40;
+ const db={read:async k=>rows.get(k)||null,write:async(k,v,e)=>{assert.equal(rows.get(k)?.etag,e);rows.set(k,{profile:structuredClone(v),etag:String(++n)})}};
+ const send=async(t,m,b)=>{
+  calls.push({m,b});if(m==='getChat')return {id:-100222,title:'Gsport Fitness',type:'channel',...(pin?{pinned_message:{message_id:pin}}:{})};
+  if(m==='getChatMember')return b.user_id===99?{status:'creator'}:{status:'administrator',can_post_messages:true,can_edit_messages:true};
+  if(m==='getMe')return {id:123,username:'FitBot'};
+  if(m==='sendMessage'){const message_id=++seq;live.add(message_id);return {message_id};}
+  if(m==='pinChatMessage'){if(failure)throw new Error('timeout');if(!live.has(b.message_id)){const e=new Error('telegram_pinChatMessage_400');e.telegramMessageMissing=true;throw e;}pin=b.message_id;return true}
+  throw Error(m);
+ };
+ const opts={owner:99,db,send};await bindDestination('t',{chatId:-100222,owner:99,chatType:'channel'},db);
+ const first=await pinBoundGroupApp('t',opts);assert.equal(first.status,'pinned');assert.equal(first.pinConfirmed,true);
+ pin=undefined;const repin=await pinBoundGroupApp('t',opts);assert.equal(repin.messageId,first.messageId);assert.equal(repin.pinConfirmed,true);
+ assert.equal(calls.filter(c=>c.m==='sendMessage').length,1);
+ pin=undefined;failure=true;assert.equal((await pinBoundGroupApp('t',opts)).status,'posted_not_pinned');
+ assert.equal(calls.filter(c=>c.m==='sendMessage').length,1);
+ failure=false;live.delete(first.messageId);const second=await pinBoundGroupApp('t',opts);
+ assert.notEqual(second.messageId,first.messageId);assert.equal(second.pinConfirmed,true);
+ assert.equal((await pinBoundGroupApp('t',opts)).status,'already_pinned');
+ assert.equal(calls.filter(c=>c.m==='sendMessage').length,2);
+});
+test('pin cron rejects unauthenticated requests and schedule is five minutes',async()=>{
+ const {default:handler}=await import('../api/app-pin.js');
+ const {readFile}=await import('node:fs/promises');
+ assert.equal((await handler.fetch(new Request('https://example.test/api/app-pin'))).status,401);
+ const cfg=JSON.parse(await readFile(new URL('../vercel.json',import.meta.url),'utf8'));
+ assert.equal(cfg.schedules['app-pin-keeper'].schedule,'*/5 * * * *');
 });

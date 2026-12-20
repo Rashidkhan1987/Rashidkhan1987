@@ -55,3 +55,12 @@ test('reference is sent separately with follow-up request',async()=>{
   calls++;const body=JSON.parse(opts.body);assert.equal(body.messages.length,3);assert.match(body.messages[1].content,/овсянка, курица и овощи/);assert.equal(body.messages[2].content,'Составь рецепты по плану выше');return Response.json({choices:[{message:{content:'Рецепты по указанным блюдам.'}}]});
  },null,true,previous);assert.equal(calls,1);assert.equal(result,'Рецепты по указанным блюдам.');
 });
+
+
+test('Telegram pin failure identifies a missing message without treating transient or permission failures as deletion',async()=>{
+ const {telegram}=await import('../lib/bot.mjs');
+ const fail=(description,status=400)=>async()=>Response.json({ok:false,description},{status});
+ await assert.rejects(telegram('fake','pinChatMessage',{},fail('Bad Request: message to pin not found')),e=>e.telegramMessageMissing===true);
+ await assert.rejects(telegram('fake','pinChatMessage',{},fail('Bad Request: not enough rights')),e=>e.telegramMessageMissing===false);
+ await assert.rejects(telegram('fake','pinChatMessage',{},fail('message not found',503)),e=>e.telegramMessageMissing===false);
+});
