@@ -83,3 +83,14 @@ test('feed has no visible navigation or badge, and profile retains client shortc
  assert.doesNotMatch(section('home'),/data-tab="feed"/);
 });
 
+test('booking last, daily Sakhalin running cycle with one interval and one rest day',()=>{
+ const home=section('home');assert.ok(home.indexOf('quick-book')>home.indexOf('quick-ai'));
+ const {ctx,run}=setup();
+ for(let w=0;w<4;w++){
+  const plans=Array.from({length:7},(_,i)=>{ctx.at=Date.UTC(2026,11,20+w*7+i,13);return run('dailyRun(at)')});
+  assert.equal(plans.filter(p=>p.title.startsWith('Интервалы')).length,1);
+  assert.equal(plans.filter(p=>!p.stages.length).length,1);
+  assert.equal(plans[6].title,'День отдыха');
+  if(!w)assert.equal(plans[2].title,'Интервалы · 10 км');
+ }
+});

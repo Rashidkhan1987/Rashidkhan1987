@@ -76,19 +76,61 @@ $('quick-ai').addEventListener('click',()=>openJournalAI());
 document.addEventListener?.('visibilitychange',()=>{
  if(!document.hidden&&tg?.initData&&!busy&&['home','schedule'].includes(tab))request('dashboard');
 });
-const runStages=['Разминка · 2 км · 5:40–6:00',...['4:45','4:40','4:35','4:30','4:30'].flatMap((pace,i)=>['Отрезок '+(i+1)+' · 1 км · '+pace,...(i<4?['Трусца · 250 м · 6:00']:[])]),'Заминка · 2 км · 5:40–6:00'];
-let runIndex=-1;
-function advanceRun(){
- runIndex++;
- const done=runIndex===runStages.length;
- $('run-start').hidden=!done;
- $('run-next').hidden=done;
- $('run-stage').textContent=done?'Все этапы пройдены':runStages[runIndex]+' мин/км';
- $('run-next').textContent=runIndex===runStages.length-1?'Завершить тренировку':'Следующий этап';
+function dailyRun(at){
+ const day=Date.parse(dayKey(at))/dayms;
+ const index=(new Date(day*dayms).getUTCDay()+6)%7;
+ const cycle=((Math.floor((day-Date.UTC(2026,11,21)/dayms)/7)%4)+4)%4;
+ const minutes=[[25,30,25,20],[30,35,30,25],[0,0,0,0],[20,20,25,15],[30,25,30,20],[40,45,50,35],[0,0,0,0]][index][cycle];
+ if(index===6)return {title:'День отдыха',desc:'Сегодня без бега. Следующая тренировка — в понедельник.',stages:[]};
+ if(index===2){
+  const count=[5,4,5,3][cycle],km=4+count+(count-1)*0.25;
+  const stages=['Разминка · 2 км · легко'];
+  for(let i=0;i<count;i++){
+   stages.push('Отрезок '+(i+1)+' · 1 км · до '+['4:45','4:40','4:35','4:30','4:30'][i]+' мин/км, можно медленнее');
+   if(i<count-1)stages.push('Трусца · 250 м');
+  }
+  stages.push('Заминка · 2 км · легко');
+  return {title:'Интервалы · '+String(km).replace('.',',')+' км',desc:count+' × 1 км через 250 м трусцы. Для подготовленных бегунов. Не быстрее 4:30 мин/км. Если тяжело, замени интервалы лёгким бегом.',stages};
+ }
+ const type=['Лёгкий бег','Ровный бег','','Восстановительный бег','Лёгкий бег','Длительный бег'][index];
+ return {title:type+' · '+minutes+' мин',desc:index===3?'Очень легко, чередуй бег и ходьбу по самочувствию.':'Держи разговорный темп. Если такой объём непривычен, сократи время или добавь отдых.',stages:['Разминка · 5 мин ходьбы',type+' · '+(minutes-10)+' мин','Заминка · 5 мин ходьбы']};
+}
+let runStages=[],runIndex=-1,runDay='';
+function drawStages(){
  $('run-list').replaceChildren();
  runStages.forEach((stage,i)=>{const li=document.createElement('li');li.textContent=stage;li.classList.toggle('current',i===runIndex);$('run-list').append(li)});
+}
+function refreshRun(at=Date.now()){
+ const key=dayKey(at),plan=dailyRun(at);
+ $('run-summary').textContent=runIndex>=0?'Продолжить тренировку':plan.title;
+ if(runDay===key||runIndex>=0)return;
+ runDay=key;runStages=plan.stages;
+ $('run-date').textContent=date(at,{weekday:'long',day:'numeric',month:'long'})+' · Сахалин';
+ $('run-title').textContent=plan.title;$('run-desc').textContent=plan.desc;
+ $('run-start').hidden=$('run-hint').hidden=!runStages.length;
+ $('run-start').textContent='Начать тренировку';$('run-stage').textContent='';$('run-next').hidden=true;
+ drawStages();
+ const monday=at-((new Date(key).getUTCDay()+6)%7)*dayms;
+ $('run-week').replaceChildren();
+ for(let i=0;i<7;i++){
+  const t=monday+i*dayms,line=document.createElement('p');
+  line.textContent=date(t,{weekday:'short',day:'numeric',month:'short'})+' · '+dailyRun(t).title;
+  if(dayKey(t)===key)line.classList.toggle('accent',true);
+  $('run-week').append(line);
+ }
+}
+function advanceRun(){
+ if(!runStages.length)return;
+ runIndex++;
+ const done=runIndex===runStages.length;
+ $('run-start').hidden=!done;$('run-next').hidden=done;
+ $('run-stage').textContent=done?'Все этапы пройдены':runStages[runIndex];
+ $('run-next').textContent=runIndex===runStages.length-1?'Завершить тренировку':'Следующий этап';
  if(done){runIndex=-1;$('run-start').textContent='Начать заново'}
+ drawStages();refreshRun();
 }
 $('run-start').addEventListener('click',advanceRun);
 $('run-next').addEventListener('click',advanceRun);
-runStages.forEach(stage=>{const li=document.createElement('li');li.textContent=stage;$('run-list').append(li)});
+refreshRun();
+document.addEventListener?.('visibilitychange',()=>{if(!document.hidden)refreshRun()});
+window.setInterval?.(()=>{if(!document.hidden&&dayKey(Date.now())!==runDay)refreshRun()},30000);

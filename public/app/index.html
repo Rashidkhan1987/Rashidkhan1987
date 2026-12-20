@@ -28,7 +28,6 @@
  <p id="status" role="status" class="status">Загружаем твой кабинет…</p>
  <section id="home" class="screen" hidden>
   <div id="stories" class="story-section" hidden><div class="story-heading"><button id="story-refresh" class="text-button" aria-label="Обновить истории" hidden>↻</button></div><div id="story-strip" class="story-strip"></div><p id="story-status" class="status" role="status"></p></div>
-  <div class="quick-book"><button data-tab="schedule" id="quick-date"><small id="quick-label"></small><strong id="quick-time"></strong></button><button id="quick-action">Календарь</button></div>
   <div class="sport-directions">
    <button class="sport-card sport-strength" data-tab="journal">
     <img src="/app/images/strength.webp" width="1000" height="563" alt="">
@@ -39,14 +38,15 @@
     <span class="sport-card-copy"><span class="sport-card-title">HYROX</span></span>
    </button>
   </div>
-  <button data-tab="run" class="run-card"><strong>Бег</strong><span>Интервалы · 10 км</span></button>
+  <button data-tab="run" class="run-card"><strong>Бег</strong><span id="run-summary">Сегодня</span></button>
   <button id="quick-ai"><strong>✦ ИИ-тренер</strong><span>План на неделю →</span></button>
+  <div class="quick-book"><button data-tab="schedule" id="quick-date"><small id="quick-label"></small><strong id="quick-time"></strong></button><button id="quick-action">Календарь</button></div>
  </section>
  <section id="run" class="screen" hidden>
-  <div class="garmin-heading"><button data-tab="home" class="icon" aria-label="На главную">‹</button><h1>Бег · 10 км</h1></div>
-  <div class="panel"><h2>5 × 1 км</h2><p>После первых четырёх отрезков — 250 м трусцой. Не быстрее 4:30 мин/км.</p>
+  <div class="garmin-heading"><button data-tab="home" class="icon" aria-label="На главную">‹</button><h1>Бег</h1></div>
+  <div class="panel"><p class="muted" id="run-date"></p><h2 id="run-title"></h2><p id="run-desc"></p>
   <button id="run-start" class="primary">Начать тренировку</button><p id="run-stage" role="status"></p><button id="run-next" class="secondary" hidden>Следующий этап</button></div>
-  <ol id="run-list"></ol><p class="muted">Переключай этапы вручную по дистанции на часах. Прогресс сохраняется до закрытия приложения.</p>
+  <ol id="run-list"></ol><p id="run-hint" class="muted">Переключай этапы вручную по дистанции на часах. Прогресс сохраняется до закрытия приложения.</p><details class="panel"><summary>План недели</summary><div id="run-week"></div></details>
  </section>
  <section id="schedule" class="screen" hidden>
   <div class="garmin-heading"><button data-tab="profile" class="icon" aria-label="Назад в профиль">‹</button><div><h1>Запись и расписание</h1><p class="muted">Время по Сахалину</p></div></div>
