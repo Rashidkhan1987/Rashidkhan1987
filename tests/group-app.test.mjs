@@ -80,3 +80,20 @@ test('pin keeper shares authenticated 15-minute reminders schedule',async()=>{
  assert.equal(cfg.schedules['booking-reminders'].schedule,'*/15 * * * *');
  assert.match(await readFile(new URL('../api/reminders.js',import.meta.url),'utf8'),/pinBoundGroupApp\(token\)/);
 });
+test('legacy channel post 21 is replaced once and only unpinned after verification',async()=>{
+ let pin=21,n=0,record={profile:{status:'pinned',messageId:21,direct:false},etag:'old'};
+ const db={read:async()=>record,write:async(k,v,e)=>{assert.equal(e,record.etag);record={profile:v,etag:String(++n)}}};
+ let posts=0,unpins=0;
+ const send=async(t,m,b)=>{
+  if(m==='getChat')return {id:-100222,title:'Gsport Fitness',type:'channel',pinned_message:{message_id:pin,text:'Gsport Fitness'}};
+  if(m==='getMe')return {id:123,username:'FitBot'};
+  if(m==='getChatMember')return b.user_id===99?{status:'creator'}:{status:'administrator',can_post_messages:true,can_edit_messages:true};
+  if(m==='sendMessage'){posts++;assert.ok(b.text.includes('https://t.me/FitBot?start=app'));return {message_id:24}}
+  if(m==='pinChatMessage'){pin=b.message_id;return true}
+  if(m==='unpinChatMessage'){assert.equal(pin,24);assert.equal(b.message_id,21);unpins++;return true}
+  throw Error(m)
+ };
+ const run=()=>pinGroupApp('t',-100222,{db,send,owner:99});
+ assert.equal((await run()).pinConfirmed,true);assert.equal((await run()).status,'already_pinned');
+ assert.equal(posts,1);assert.equal(unpins,1);
+});
