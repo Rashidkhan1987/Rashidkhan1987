@@ -149,6 +149,9 @@ test('remaining nutrition handles exact, uncertain and exceeded targets',()=>{
 });
 
  test('HYROX has the same visible return-to-home control as the workout diary',()=>{
-  for(const id of ['hyrox','journal','run'])assert.match(section(id),/<button data-tab="home" class="icon" aria-label="На главную">‹<\/button>/);
+  for(const id of ['journal','run'])assert.match(section(id),/<button data-tab="home" class="icon" aria-label="На главную">‹<\/button>/);
+  assert.match(section('hyrox'),/<div class="hy-hero"><button type="button" data-tab="home" class="hy-back" aria-label="На главную">‹<\/button>/);
+  assert.doesNotMatch(section('hyrox'),/garmin-heading/);
+  const css=readFileSync(new URL('../public/app/premium.css',import.meta.url),'utf8');assert.match(css,/\.hy-hero \.hy-back\{position:absolute;[^}]*width:44px;height:44px/);
   const {ids,run}=setup();run('selectTab("hyrox");selectTab("home")');assert.equal(ids.get('hyrox').hidden,true);assert.equal(ids.get('home').hidden,false);
  });

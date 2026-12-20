@@ -309,3 +309,9 @@ nav button,nav.owner button{font-size:clamp(10px,2.7vw,12px);min-height:52px}
 .food-product button{min-height:44px;font-size:22px}
 #personal .hy-form input{max-width:100%;min-width:0}
 #personal .hy-form{grid-template-columns:minmax(0,1fr)}
+
+/* Compact HYROX back control: inside the cover, without another layout row. */
+.hy-hero .hy-back{position:absolute;top:5px;left:10px;z-index:2;width:44px;height:44px;min-width:44px;padding:0;display:grid;place-items:center;border:0;border-radius:12px;background:transparent;color:#121212;font:600 29px/1 system-ui;cursor:pointer;box-shadow:none}
+.hy-hero .hy-back:active{background:#12121218}
+.hy-hero .hy-back:focus-visible{outline:2px solid #121212;outline-offset:-3px}
+.hy-hero .eyebrow{display:block;padding-left:36px}
