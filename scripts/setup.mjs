@@ -1,3 +1,4 @@
+import {installChannelLink} from '../lib/channel-link.mjs';
 import {pinBoundGroupApp} from '../lib/group-app.mjs';
 import {miniUrl} from '../lib/app-link.mjs';
 import {backupBusiness} from '../lib/backup.mjs';
@@ -25,6 +26,7 @@ if(process.env.VERCEL_ENV==='production' && token){
  try{const b=await backupBusiness(token);status.backup=b.status;console.log('Business backup:',b.status)}catch{status.backup='failed';console.error('Business backup failed')}
  try{status.entry=(await removeBoundLegacyEntry(token)).status;console.log('Legacy group menu cleanup:',status.entry)}catch{status.entry='error';console.error('Legacy menu cleanup failed');}
  try{const result=await pinBoundGroupApp(token);status.groupApp=result.status;if(typeof result.direct==='boolean')status.groupAppDirect=result.direct;if(typeof result.pinConfirmed==='boolean')status.groupAppPinConfirmed=result.pinConfirmed;console.log('Group app entry:',status.groupApp,result.messageId,result.pinConfirmed)}catch{status.groupApp='error';console.error('Group app entry failed');}
+ try{status.channelLink=await installChannelLink(token)}catch(e){status.channelLink=e.message?.startsWith('telegram_setChatDescription_')?'write_denied':'error'}console.log('Channel link:',status.channelLink);
  try{await probeMemory();status.memory='verified';}catch(e){status.memory='unavailable';console.error('Private storage create/update/delete check failed',socialFailureCode(new SocialStorageError('probe',e)));}
  try{await probeSocialDeletion();status.socialDeletion='verified';console.log('Social deletion smoke test: verified');}catch(e){status.socialDeletion='failed';console.error('Social deletion smoke test failed',socialFailureCode(e));throw Error('Social storage verification failed; preserve current deployment');}
  const auth=process.env.AI_GATEWAY_API_KEY||process.env.VERCEL_OIDC_TOKEN;
