@@ -100,7 +100,7 @@ function ownPostDelete(m,bubble){
   const v=socRoomView;
   try{const out=await socRequest('delete',{message:m.id},message=>{error.textContent=message;error.hidden=false});if(!out?.ok)return;if(socReply?.id===m.id){socReply=null;if(v)v.reply.hidden=true}
    // Remove only after the server confirms the deletion, then sync the feed.
-   bubble.remove();if(v===socRoomView){v.signature=null;await refreshSocialRoom();socStatus('Публикация удалена.')}
+   bubble.remove();if(v===socRoomView){v.signature=null;await refreshSocialRoom();socStatus(out.attachmentsRemoved===false?'Публикация удалена из ленты; очистка файла ожидается.':'Публикация удалена.')}
   }finally{yes.disabled=cancel.disabled=false;yes.textContent='Удалить'}
  },'post-delete-yes');
  confirm.append(label,cancel,yes,error);area.append(button,confirm);return area

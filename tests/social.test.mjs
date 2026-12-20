@@ -1,14 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {socialAction,socialId,probeSocialDeletion,socialFailureCode,SocialStorageError} from '../lib/social.mjs';
+import {socialAction,socialId,socialPath,socialDeletePath,probeSocialDeletion,socialFailureCode,SocialStorageError} from '../lib/social.mjs';
 import {socialMediaPath} from '../lib/social-media.mjs';
 import {storyAction} from '../lib/stories.mjs';
 import handler from '../api/social.js';
 const token='social-test',base=Date.parse('2026-12-19T12:00Z');
-function setup(){const rows=new Map();let n=0,now=base;const db={read:async k=>structuredClone(rows.get(k)),write:async(k,profile,etag)=>{assert.equal(rows.get(k)?.etag,etag);rows.set(k,{profile:structuredClone(profile),etag:String(++n)})},remove:async k=>rows.delete(k)};
+function setup(){const rows=new Map();let n=0,now=base;const db={listPaths:async p=>[...rows.keys()].filter(k=>k.startsWith(p)),read:async k=>structuredClone(rows.get(k)),write:async(k,profile,etag)=>{assert.equal(rows.get(k)?.etag,etag);rows.set(k,{profile:structuredClone(profile),etag:String(++n)})},remove:async k=>rows.delete(k)};
  const access=async(t,id)=>[1,2,3].includes(id)?'allowed':'denied';const run=(id,action,b={})=>socialAction(token,id,action,b,{db,access,now:now+=1500}),story=(id,action,b={})=>storyAction(token,id,action,b,{db,access,now:now+=1500});
- const join=(id,name)=>run(id,'join',{name,focus:'HYROX',confirm:true});return {run,story,join,rows}}
+ const join=(id,name)=>run(id,'join',{name,focus:'HYROX',confirm:true});return {run,story,join,rows,db}}
 test('opt-in, consent gated DMs, block, private reports, and owner moderation',async()=>{
  const old=process.env.ADMIN_TELEGRAM_CHAT_ID;process.env.ADMIN_TELEGRAM_CHAT_ID='99';
  try{const {run,join}=setup(),a=socialId(token,1),b=socialId(token,2);
@@ -103,7 +103,28 @@ test('deletion retries are idempotent without giving access to someone else’s 
 });
 test('isolated storage smoke test verifies real delete path and cleans up its fixtures',async()=>{
  const rows=new Map();let etag=0;
- const db={read:async k=>structuredClone(rows.get(k)),write:async(k,profile,expected)=>{assert.equal(rows.get(k)?.etag,expected);const r={profile:structuredClone(profile),etag:String(++etag)};rows.set(k,r);return r},remove:async(k,expected)=>{assert.equal(rows.get(k)?.etag,expected);rows.delete(k)}};
+ const db={listPaths:async p=>[...rows.keys()].filter(k=>k.startsWith(p)),read:async k=>structuredClone(rows.get(k)),write:async(k,profile,expected)=>{assert.equal(rows.get(k)?.etag,expected);const r={profile:structuredClone(profile),etag:String(++etag)};rows.set(k,r);return r},remove:async(k,expected)=>{if(expected!==undefined)assert.equal(rows.get(k)?.etag,expected);rows.delete(k)}};
  await probeSocialDeletion(db);assert.equal(rows.size,0);
  assert.equal(socialFailureCode(new SocialStorageError('write',Error('secret path; precondition failed'))),'write-conflict');
+});
+
+test('permanent shared-index write conflict cannot prevent deleting an owned photo, including comments, or resurrect it',async()=>{
+ const {join,run,rows,db}=setup();await join(1,'Alpha');await join(2,'Beta');
+ const data=Buffer.from([255,216,...Array(32).fill(10),255,217]).toString('base64');
+ await run(1,'send',{room:'feed',text:'Фото',nonce:randomUUID(),media:{type:'image/jpeg',data},confirmMedia:true,thumbnail:data});
+ const {id:post}=(await run(1,'messages',{room:'feed'})).messages[0];
+ await run(2,'send',{room:'feed',text:'Комментарий',reply:post,nonce:randomUUID()});
+ await run(2,'send',{room:'feed',text:'Другой пост',nonce:randomUUID()});
+ const write=db.write;db.write=async(k,v,e,ttl)=>{if(k===socialPath(token))throw Error('precondition failed permanently');return write(k,v,e,ttl)};
+ await assert.rejects(run(2,'delete',{message:post}),{status:403});assert.equal(rows.has(socialDeletePath(token,post)),false);
+ const result=await run(1,'delete',{message:post});assert.equal(result.ok,true);assert.equal(result.attachmentsRemoved,true);assert.equal(result.compacted,false);
+ assert.equal(rows.has(socialMediaPath(token,post)),false);
+ assert.equal(rows.get(socialPath(token)).profile.messages.length,3);
+ assert.deepEqual((await run(2,'messages',{room:'feed'})).messages.map(x=>x.text),['Другой пост']);
+ await assert.rejects(run(1,'media',{message:post}),{status:404});
+ assert.equal((await run(1,'delete',{message:post})).ok,true);
+ // A later successful unrelated write compacts the old index without reviving the deleted post.
+ db.write=write;await run(2,'send',{room:'feed',text:'Новая запись',nonce:randomUUID()});
+ assert.deepEqual((await run(1,'messages',{room:'feed'})).messages.map(x=>x.text),['Другой пост','Новая запись']);
+ assert.equal(rows.get(socialPath(token)).profile.messages.length,2);
 });
