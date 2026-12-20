@@ -1,3 +1,4 @@
+import {memoryAction,coachMemory,MemoryError} from '../lib/sport-memory.mjs';
 import {boundedBody,parseJsonBody,RequestBodyError} from '../lib/request-body.mjs';
 import {communityAction,CommunityError} from '../lib/community.mjs';
 import {aiProgramAction} from '../lib/ai-program.mjs';
@@ -19,6 +20,8 @@ export default {async fetch(request){
   if(['journal_save','journal_delete'].includes(body.action))return json(await journalAction(token,user.id,body.action,body));
   if(body.action==='hyrox_dashboard')return json({hyrox:await hyroxDashboard(token,user.id)});
   if(['hyrox_save','hyrox_delete','hyrox_wod','hyrox_plan_save','hyrox_custom_save','hyrox_race_date'].includes(body.action))return json(await hyroxAction(token,user.id,body.action,body));
+  if(body.action==='sport_memory')return json({memory:await memoryAction(token,user.id,body)});
+  if(body.action==='coach_memory')return json(await coachMemory(token,user.id,body.code));
   if(body.action==='coach_dashboard')return json({coach:await coachDashboard(token,user.id)});
   if(body.action==='coach_action')return json(await coachAction(token,user.id,body));
   if(['community_dashboard','community_rank','community_coach','community_publish'].includes(body.action))return json(await communityAction(token,user.id,body.action,body));
@@ -30,6 +33,7 @@ export default {async fetch(request){
   if(!['join','move','book','cancel','remind_on','remind_off'].includes(body.action))return json({error:'Неизвестное действие'},400);
   if(body.action==='join'&&body.consent!==true)return json({error:'Необходимо согласие'},400);
   return json(await miniAction(token,user.id,body.action,body.slot));
- }catch(e){if(e instanceof RequestBodyError)return json({error:e.message},e.status);if(e instanceof CommunityError||e instanceof CoachError||e instanceof HyroxError||e instanceof JournalError)return json({error:e.message},e.status);console.error('Mini app request failed');return json({error:'Не удалось выполнить запрос. Обнови экран и попробуй ещё раз.'},503)}
+ }catch(e){if(e instanceof RequestBodyError)return json({error:e.message},e.status);if(e instanceof MemoryError||e instanceof CommunityError||e instanceof CoachError||e instanceof HyroxError||e instanceof JournalError)return json({error:e.message},e.status);console.error('Mini app request failed');return json({error:'Не удалось выполнить запрос. Обнови экран и попробуй ещё раз.'},503)}
 }};
+
 

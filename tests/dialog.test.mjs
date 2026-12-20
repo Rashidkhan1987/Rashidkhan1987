@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {dialogPath,dialogCommand,handleDialog,priorReply,rememberReply,quotedReply,enableContext,priorContext,rememberExchange} from '../lib/dialog.mjs';
-function mockDb(){const rows=new Map();let n=0;return {async read(k){return rows.get(k)||null},async write(k,profile,etag,ttl){assert.ok(k.startsWith('fitness-quota/')?[2,40].includes(ttl):ttl===1||ttl===7);assert.equal(rows.get(k)?.etag,etag);rows.set(k,{profile:structuredClone(profile),etag:String(++n)});},async remove(k,etag){assert.equal(rows.get(k)?.etag,etag);rows.delete(k)}}}
+function mockDb(){const rows=new Map();let n=0;return {async read(k){return rows.get(k)||null},async write(k,profile,etag,ttl){assert.ok(k.startsWith('fitness-quota/')?[2,40].includes(ttl):[undefined,1,7,90].includes(ttl));assert.equal(rows.get(k)?.etag,etag);rows.set(k,{profile:structuredClone(profile),etag:String(++n)});},async remove(k,etag){assert.equal(rows.get(k)?.etag,etag);rows.delete(k)}}}
 test('short dialog memory is explicitly enabled and isolated',async()=>{
  const db=mockDb(),path=dialogPath('test',-100,1);assert.notEqual(path,dialogPath('test',-100,2));assert.notEqual(path,dialogPath('test',-101,1));
  assert.equal(dialogPath('test',-100,undefined),null);assert.equal(dialogCommand('/dialog_on@Other','FitBot'),null);
@@ -56,12 +56,15 @@ test('webhook continues a separate message only for the consenting client',async
   assert.equal((await run('Составь рецепты по плану выше',2)).status,200);assert.equal(modelMessages[2].length,2);
   await run('/dialog_off');await run('Составь рецепты по плану выше');assert.equal(modelMessages[3].length,2);
   await run('Как приготовить?',2,{reply_to_message:{chat:{id:2},from:{is_bot:true,username:'FitBot'},text:'Меню с гречкой'}});assert.match(modelMessages[4][1].content,/Меню с гречкой/);
-  await enableContext(dialogPath('test-token',1,1),db);
+  const {handleMemory,profilePath}=await import('../lib/memory.mjs');
+  await handleMemory({name:'memory_on'},profilePath('test-token',1,1),db);
+  await enableContext(dialogPath('test-token',1,1),db); // legacy record must be purged
   next='Как часто хочешь тренироваться?';await run('Посоветуй питание');
   next='Совет по питанию.';await run('Хочу тренироваться три раза в неделю');
   next='Тренировочный план.';await run('Дай тренировочный план');
-  assert.ok(modelMessages.at(-1).some(m=>m.role==='user'&&m.content==='Хочу тренироваться три раза в неделю'));
-  assert.ok(modelMessages.at(-1).some(m=>m.role==='assistant'&&m.content==='Совет по питанию.'));
+  assert.match(modelMessages.at(-1)[0].content,/3 в неделю/);
+  assert.equal(modelMessages.at(-1).length,2);
+  assert.equal(await db.read(dialogPath('test-token',1,1)),null);
   await run('Дай тренировочный план',2);assert.equal(modelMessages.at(-1).length,2);
 
  }finally{Object.assign(storage,savedStorage);globalThis.fetch=originalFetch;if(oldToken===undefined)delete process.env.TELEGRAM_BOT_TOKEN;else process.env.TELEGRAM_BOT_TOKEN=oldToken;if(oldAuth===undefined)delete process.env.AI_GATEWAY_API_KEY;else process.env.AI_GATEWAY_API_KEY=oldAuth;}
@@ -81,3 +84,4 @@ test('concurrent dialog updates merge safely and never resurrect deleted consent
  await rememberExchange(path,revoked,'old','old',0,db);
  assert.deepEqual(priorContext((await db.read(path)).profile),[]);
 });
+

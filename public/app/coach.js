@@ -97,6 +97,9 @@ function renderClientOverview(c,root){
   plans.append(btn(label+' · '+(plan?.title|| (plan?'Открыть':'Назначить'))+' →',()=>{coachClientTab=id;renderCoach()}));
  }
  root.append(plans);
+ if(!c.manual){const m=card(),out=el('p','Профиль показывается только с согласия клиента.','muted');
+ m.append(el('h3','Спортивная память'),btn('Посмотреть профиль',async()=>{out.textContent='Загрузка…';try{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action:'coach_memory',code:c.code}),cache:'no-store'});const x=await r.json();if(!r.ok)throw Error(x.error);out.textContent=x.shared?Object.entries(x.attrs).map(([k,v])=>(sportMemoryLabels[k]||k)+': '+v).join(' · ')||'Профиль пока пуст.':'Клиент не предоставил доступ.'}catch(e){out.textContent=e.message||'Недоступно.'}}),out);root.append(m)}
+
  if(!c.manual&&!c.progress)root.append(el('p','Сводка активности не предоставлена. Клиент может открыть доступ в профиле.','muted'));
  const detail=card();detail.append(el('span',c.manual?'Ручная карточка · без Telegram':'Подключён через Telegram','coach-chip'),el('p','Код: '+c.code.slice(0,8)));
  const actions=el('div',undefined,'row-actions');actions.append(btn('Изменить имя',()=>showEditor('Имя клиента',[{key:'name',label:'Имя или псевдоним',maxLength:40,value:c.name}],'rename',{code:c.code})));
@@ -200,4 +203,5 @@ function renderCoach(){
  if(coachTab==='today')renderCoachToday(root);else if(coachTab==='clients')renderClients(root);else if(coachTab==='schedule')renderSchedule(root);else renderFinance(root);
 }
 for(const b of document.querySelectorAll('[data-coach-tab]'))b.addEventListener('click',()=>{if(coachBusy)return;if(coachEditor){confirmCoach('Закрыть редактор без сохранения?',()=>coachOpenTab(b.dataset.coachTab));return}coachOpenTab(b.dataset.coachTab)});
+
 

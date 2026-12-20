@@ -11,7 +11,7 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script defer src="/app/network.js"></script>
 <script defer src="/app/app.js?v=calendar4"></script>
-<script defer src="/app/coach.js?v=progress3"></script>
+<script defer src="/app/coach.js?v=memory1"></script>
 <script defer src="/app/hyrox.js"></script>
 <script defer src="/app/garmin.js"></script>
 <script defer src="/app/exercises.js"></script>
@@ -21,6 +21,7 @@
 <script defer src="/app/personal.js?v=food1"></script>
 <script defer src="/app/stories.js"></script>
 <script defer src="/app/social.js"></script>
+<script defer src="/app/sport-memory.js?v=1"></script>
 </head>
 <body>
 <main class="shell">
@@ -116,6 +117,7 @@
   </div>
    <details class="profile-disclosure"><summary>Заметка тренера</summary><p id="program" class="program">—</p></details>
   <div class="links profile-links"><button id="coach-main">Связаться с тренером <b aria-hidden="true">→</b></button><button id="exercise-training">Библиотека упражнений <b>→</b></button></div>
+  <details class="profile-disclosure" id="sport-memory-panel"><summary>Память ИИ</summary><div id="sport-memory-content"></div><p id="sport-memory-status" role="status" class="muted"></p></details>
   <details class="profile-disclosure profile-settings"><summary>Настройки клуба</summary><div class="links profile-links"><button data-tab="garmin">Garmin · импорт и анализ →</button><button id="social-profile-link">Профиль сообщества →</button></div><div class="section-title"><strong>Мой код</strong><strong id="profile-code">—</strong></div><div class="reminders"><div><strong>Напоминания</strong><p>За сутки и примерно за 2 часа</p></div><button id="reminder" class="switch" role="switch" aria-checked="false" aria-label="Напоминания"></button></div></details>
  </section>
  <section id="journal" class="screen" hidden>
@@ -176,4 +178,5 @@
 <nav id="nav" hidden><button data-tab="home" class="active"><span>⌂</span>Главная</button><button data-tab="schedule"><span aria-hidden="true">▦</span>Календарь</button><button data-tab="social"><span class="nav-chat-icon" aria-hidden="true"></span>Чаты<i id="chat-badge" class="nav-unread" hidden></i></button><button data-tab="profile"><span>◎</span>Профиль</button><button id="coach-nav" data-tab="coach" hidden><span>⚙</span>Тренер</button></nav>
 </body>
 </html>
+
 
