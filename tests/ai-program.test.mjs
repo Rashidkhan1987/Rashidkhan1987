@@ -96,3 +96,12 @@ test('optional history is aggregate only, scoped to the athlete, and reduces set
  assert.equal(result.journal.aiPlan.days[0].exercises[0].sets,2);
  await f.run(2,body,undefined,{generate});assert.ok(seen.weeks.every(w=>!w.sessions));
 });
+test('single session preserves both plans and does not create a diary entry',async()=>{
+ const f=fixture();await f.run(1);
+ const original=await journalDashboard(token,1,f.db,now);
+ const result=await f.run(1,{...request,days:1,single:true});
+ assert.match(result.workout.title,/^ИИ · /);
+ assert.equal(result.workout.exercises.length,2);
+ assert.deepEqual(await journalDashboard(token,1,f.db,now),original);
+ await assert.rejects(f.run(1,{...request,single:true}),{status:400});
+});

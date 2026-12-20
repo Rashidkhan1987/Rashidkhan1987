@@ -107,6 +107,10 @@ async function journalRequest(action,extra={}){
  try{
   const res=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'}),out=await res.json();
   if(!res.ok){if(res.status===401){journalData=null;journalDraft=null;journalAIEditing=false;journalRoot().replaceChildren()}throw Error(out.error||'Ошибка соединения')}
+  if(extra.single===true){
+   if(!out.workout?.exercises?.length)throw Error('Не удалось получить тренировку.');
+   jstatus('');return out.workout;
+  }
   journalData=out.journal;if(data&&journalData?.progress){data.progress=journalData.progress;renderHomeProgress(data.progress)}jstatus(out.message||'');return true;
  }catch(e){jstatus(e.message||'Не удалось подключиться.');return false}finally{journalBusy=false;inputs.forEach(([x,was])=>x.disabled=was)}
 }
@@ -157,9 +161,9 @@ function aiSelect(label,options,initial){
  for(const [value,title] of options){const o=el('option',title);o.value=String(value);input.append(o)}
  input.value=String(initial);wrap.append(input);return {wrap,input};
 }
-function renderAIProgramForm(root){
+function renderAIProgramForm(root,single=false){
  const form=el('form',undefined,'panel hy-form ai-program-form');
- form.append(el('h2','ИИ-помощник'),el('p','Опиши цель — получишь программу силовых тренировок на неделю.'));
+ form.append(el('h2',single?'Тренировка на сегодня':'ИИ-помощник'),el('p',single?'Укажи цель. Сразу откроется тренировка с упражнениями и подходами. Недельный план останется без изменений.':'Опиши цель — получишь программу силовых тренировок на неделю.'));
  const goalWrap=el('label','Твоя цель'),goal=el('textarea');goal.required=true;goal.minLength=3;goal.maxLength=500;goal.rows=3;goal.placeholder='Например: набрать мышечную массу, акцент на спину и ноги';goalWrap.append(goal);form.append(goalWrap);
  const days=aiSelect('Дней в неделю',[[1,'1 день'],[2,'2 дня'],[3,'3 дня'],[4,'4 дня'],[5,'5 дней']],3);
  const level=aiSelect('Опыт',[['beginner','Новичок'],['intermediate','Средний'],['advanced','Опытный']], 'beginner');
@@ -168,19 +172,26 @@ function renderAIProgramForm(root){
  const mass=jfield('Вес тела, кг · необязательно','number','',{required:false,min:1,max:500,step:0.1});
  const history=el('input');history.type='checkbox';
  const use=el('label',undefined,'check');use.append(history,document.createTextNode('Учесть силовые за 28 дней и передать ИИ итоги по тренировкам, подходам, повторениям и объёму в кг. Без названий и заметок.'));
- form.append(days.wrap,level.wrap,equip.wrap,age.wrap,mass.wrap,use);
+ if(!single)form.append(days.wrap);
+ form.append(level.wrap,equip.wrap);
+ if(single){
+  goal.placeholder='Например, спина и плечи за 45 минут';
+  const more=el('details');more.append(el('summary','Возраст, вес и история · по желанию'),age.wrap,mass.wrap,use);form.append(more);
+ }else form.append(age.wrap,mass.wrap,use);
  const adult=el('input');adult.type='checkbox';adult.required=true;const ageLabel=el('label',undefined,'check');ageLabel.append(adult,document.createTextNode('Мне 18 лет или больше.'));
- const consent=el('input');consent.type='checkbox';consent.required=true;const consentLabel=el('label',undefined,'check');consentLabel.append(consent,document.createTextNode('Согласен передать цель, опыт, частоту, оборудование и указанные возраст и вес ИИ-сервису. Сохранить только готовый план в моём личном кабинете на срок до 90 дней.'));
+ const consent=el('input');consent.type='checkbox';consent.required=true;const consentLabel=el('label',undefined,'check');consentLabel.append(consent,document.createTextNode(single?'Согласен передать ИИ цель, опыт, оборудование и заполненные возраст и вес. Результаты сохраню отдельно.':'Согласен передать цель, опыт, частоту, оборудование и указанные возраст и вес ИИ-сервису. Сохранить только готовый план в моём личном кабинете на срок до 90 дней.'));
  form.append(el('p','Не указывай имена, контакты или медицинские сведения. При ограничениях по здоровью обсуди нагрузку с тренером и врачом.','muted'),ageLabel,consentLabel);
- if(journalData?.aiPlan)form.append(el('p','Новый план заменит только предыдущую программу ИИ. План тренера и история останутся.','muted'));
- const submit=el('button','Составить программу','primary');submit.type='submit';const notice=el('p','','status');notice.setAttribute('role','status');
+ if(!single&&journalData?.aiPlan)form.append(el('p','Новый план заменит только предыдущую программу ИИ. План тренера и история останутся.','muted'));
+ const submitLabel=single?'Составить тренировку':'Составить программу';
+ const submit=el('button',submitLabel,'primary');submit.type='submit';const notice=el('p','','status');notice.setAttribute('role','status');
  form.append(submit,notice,jbutton('Отмена',()=>{journalAIEditing=false;renderJournal()}));
  form.addEventListener('submit',async e=>{
   e.preventDefault();if(journalBusy)return;
   submit.textContent='Составляем программу…';notice.textContent='Это может занять до 30 секунд.';
-  const ok=await journalRequest('ai_program_generate',{goal:goal.value.replace(/\s+/g,' ').trim(),days:Number(days.input.value),level:level.input.value,equipment:equip.input.value,
+  const ok=await journalRequest('ai_program_generate',{goal:goal.value.replace(/\s+/g,' ').trim(),single,days:single?1:Number(days.input.value),level:level.input.value,equipment:equip.input.value,
    age:age.input.value?Number(age.input.value):undefined,bodyKg:mass.input.value?Number(mass.input.value):undefined,useHistory:history.checked,adult:adult.checked,consent:consent.checked});
-  if(ok){journalAIEditing=false;journalAIDay=0;renderJournal()}else{submit.textContent='Составить программу';notice.textContent=$('journal-status').textContent||'Не удалось составить программу.'}
+  if(ok&&single){journalAIEditing=false;startJournal(ok);return}
+  if(ok){journalAIEditing=false;journalAIDay=0;renderJournal()}else{submit.textContent=submitLabel;notice.textContent=$('journal-status').textContent||'Не удалось составить программу.'}
  });
  root.append(form);
 }
@@ -213,10 +224,18 @@ function renderJournal(){
   const quick=el('div',undefined,'workout-launch');
   const coachDays=planDays(plan),days=coachDays.length?coachDays:planDays(aiPlan);
   let selected=days[coachDays.length?journalPlanDay:journalAIDay]||days[0];
-  const caption=el('small');
+  const caption=jbutton('',()=>startJournal(selected));
+  const launch=jbutton('Начать тренировку',()=>{
+   quick.replaceChildren(el('h3','Как составить тренировку?'),
+    jbutton('Составить самому',()=>startJournal()),
+    jbutton('Составить с ИИ',()=>{
+     root.replaceChildren();renderAIProgramForm(root,true);window.scrollTo(0,0);
+    },'primary'),jbutton('Назад',()=>renderJournal(),'text-button'));
+  },'primary');
+  quick.append(launch);
   onPick=(day,source)=>{selected=day;caption.textContent=(source==='coach'?'План тренера':'План ИИ')+' · '+day.title};
   if(selected){onPick(selected,coachDays.length?'coach':'ai');quick.append(caption)}
-  quick.append(jbutton('Начать тренировку',()=>startJournal(selected),'primary'));
+
   if(sessions.length)quick.append(jbutton('Повторить · '+sessions[0].title,()=>startJournal(sessions[0])));
   root.append(quick);
   const p=el('div',undefined,'panel');p.append(el('h2','План тренера'));

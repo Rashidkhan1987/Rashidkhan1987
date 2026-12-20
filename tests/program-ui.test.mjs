@@ -100,9 +100,9 @@ test('quick start follows chosen day and repeats actual sets without carrying co
  ctx.dayms=86400000;ctx.window={scrollTo(){}};
  ctx.fixture={member:true,plan:{title:'План',days},aiPlan:null,sessions:[{title:'Вчера',date:'2026-12-18',exercises:[{name:'Жим',sets:[{weight:25,reps:10},{weight:35,reps:8}]}]}]};
  run('journalData=fixture;renderJournal()');
- const start=find(root,'Начать тренировку'),repeat=find(root,'Повторить · Вчера');
+ const repeat=find(root,'Повторить · Вчера');
  run('renderJournal=()=>{}');
- find(root,'День 3').click();start.click();
+ find(root,'День 3').click();find(root,'План тренера · Тренировка 3').click();
  assert.equal(run('journalDraft.title'),days[2].title);
  repeat.click();
  assert.deepEqual(JSON.parse(run('JSON.stringify(journalDraft.exercises)')),ctx.fixture.sessions[0].exercises);
@@ -124,4 +124,19 @@ test('one tap starts rest, undo resets it, only marked sets count',()=>{
  assert.equal(run('read()[0].sets.length'),0);mark.click();
  assert.ok(find(form,'01:30'));assert.ok(find(form,'1 / 1'));assert.equal(run('read()[0].sets.length'),1);
  mark.click();assert.ok(find(form,'00:00'));assert.ok(find(form,'0 / 1'));assert.equal(run('read()[0].sets.length'),0);
+});
+test('workout launcher offers manual or single AI session without weekly selectors',async()=>{
+ const {ctx,root,run}=setup();ctx.window={scrollTo(){}};ctx.dayms=86400000;
+ ctx.document={createTextNode:t=>new Node('text',t)};
+ ctx.started=[];ctx.capture=plan=>ctx.started.push(plan);
+ ctx.request=async(action,body)=>{assert.equal(action,'ai_program_generate');assert.equal(body.days,1);assert.equal(body.single,true);return days[0]};
+ run('startJournal=capture;journalRequest=request;journalData={member:true,sessions:[]};renderJournal()');
+ find(root,'Начать тренировку').click();find(root,'Составить самому').click();
+ assert.deepEqual(ctx.started,[undefined]);
+ run('renderJournal()');find(root,'Начать тренировку').click();find(root,'Составить с ИИ').click();
+ const form=all(root,n=>n.tag==='form')[0];
+ assert.equal(all(form,n=>n.tag==='select').length,2);
+ all(form,n=>n.tag==='textarea')[0].value='Силовая на ноги';
+ await form.listeners.submit({preventDefault(){}});
+ assert.equal(ctx.started[1],days[0]);
 });
