@@ -98,12 +98,14 @@
   </div>
  </section>
  <section id="profile" class="screen" hidden>
-  <h1>Мой профиль</h1>
-  <button class="profile-action" data-tab="schedule"><span class="profile-icon" aria-hidden="true">▦</span><span class="profile-action-body"><strong>Запись и расписание</strong><small id="next-caption">Ближайшая тренировка</small><b id="next-value">—</b></span><span class="profile-arrow" aria-hidden="true">›</span></button>
-  <div class="panel profile-pass"><div class="section-title"><h2>Мой абонемент</h2><button class="text-button" data-tab="pass">Подробнее →</button></div><div class="profile-stats"><div><span>Осталось занятий</span><strong id="profile-units">—</strong></div><div><span>Посещено</span><strong id="profile-visits">—</strong></div></div></div>
-  <div class="panel"><h2>Моя программа</h2><p id="program" class="program">—</p><button data-tab="journal" class="secondary">План и дневник →</button></div>
-  <div class="panel profile-settings"><div class="section-title"><h2>Мой код</h2><strong id="profile-code">—</strong></div><div class="reminders"><div><strong>Напоминания</strong><p>За сутки и примерно за 2 часа</p></div><button id="reminder" class="switch" role="switch" aria-checked="false" aria-label="Напоминания"></button></div></div>
-  <div class="links profile-links"><button id="social-profile-link">Профиль сообщества <b aria-hidden="true">→</b></button><button data-tab="personal">Питание и замеры <b aria-hidden="true">→</b></button><button data-tab="community">Достижения и челленджи <b aria-hidden="true">→</b></button><button id="coach-main">Связаться с тренером <b aria-hidden="true">→</b></button><button id="close-app">Вернуться в бот <b aria-hidden="true">→</b></button></div>
+  <h1>Мой профиль<span class="accent">.</span></h1>
+  <button class="profile-action" data-tab="schedule"><span class="profile-icon" aria-hidden="true">▦</span><span class="profile-action-body"><small id="next-caption">Ближайшая тренировка</small><strong id="next-value">—</strong><b>Записаться / расписание</b></span><span class="profile-arrow" aria-hidden="true">›</span></button>
+  <button class="profile-membership" data-tab="pass" aria-label="Мой абонемент, подробнее"><span class="section-title"><strong>Мой абонемент</strong><span class="profile-arrow" aria-hidden="true">›</span></span><span class="profile-stats"><span><small>Осталось занятий</small><strong id="profile-units">—</strong></span><span><small>Посещено</small><strong id="profile-visits">—</strong></span></span></button>
+  <div class="profile-section"><h2>Мои тренировки</h2><div class="profile-training-links"><button data-tab="journal" class="profile-shortcut"><strong>Силовые</strong><span>План и дневник</span><b aria-hidden="true">→</b></button><button data-tab="hyrox" class="profile-shortcut"><strong>HYROX</strong><span>План и результаты</span><b aria-hidden="true">→</b></button></div>
+   <details class="profile-disclosure"><summary>Заметка тренера</summary><p id="program" class="program">—</p></details></div>
+  <div class="profile-section"><h2>Личные данные</h2><div class="links profile-links"><button data-tab="personal">Питание и замеры <b aria-hidden="true">→</b></button><button data-tab="community">Достижения и челленджи <b aria-hidden="true">→</b></button><button id="social-profile-link">Профиль сообщества <b aria-hidden="true">→</b></button></div></div>
+  <details class="profile-disclosure profile-settings"><summary>Настройки клуба</summary><div class="section-title"><strong>Мой код</strong><strong id="profile-code">—</strong></div><div class="reminders"><div><strong>Напоминания</strong><p>За сутки и примерно за 2 часа</p></div><button id="reminder" class="switch" role="switch" aria-checked="false" aria-label="Напоминания"></button></div></details>
+  <div class="links profile-links"><button id="coach-main">Связаться с тренером <b aria-hidden="true">→</b></button><button id="close-app">Вернуться в бот <b aria-hidden="true">→</b></button></div>
  </section>
  <section id="journal" class="screen" hidden>
   <div class="garmin-heading"><button data-tab="training" class="icon" aria-label="Назад к тренировкам">‹</button><div><h1>Дневник</h1><p class="muted">Силовые тренировки и прогресс</p></div></div>
@@ -140,7 +142,7 @@
  </section>
  <section id="coach" class="screen" hidden>
   <h1>Кабинет тренера</h1><p class="muted">Закрытый раздел владельца · время по Сахалину</p>
-  <div id="coach-tabs" class="coach-tabs"><button data-coach-tab="clients" class="active">Клиенты</button><button data-coach-tab="schedule">Расписание</button><button data-coach-tab="finance">Финансы</button></div>
+  <div id="coach-tabs" class="coach-tabs coach-tabs-four" aria-label="Разделы тренера"><button data-coach-tab="today" class="active" aria-pressed="true">Сегодня</button><button data-coach-tab="clients" aria-pressed="false">Клиенты</button><button data-coach-tab="schedule" aria-pressed="false">Запись</button><button data-coach-tab="finance" aria-pressed="false">Финансы</button></div>
   <p id="coach-status" class="status" role="status"></p><div id="coach-content"></div>
  </section>
  <section id="personal" class="screen" hidden>
@@ -159,6 +161,6 @@
  <section id="outside" class="screen" hidden><h1>Открой в Telegram</h1><p>Личный кабинет доступен только через кнопку Gsport Fitness в нашем боте.</p></section>
 </main>
 <div id="story-overlay" class="story-overlay" role="dialog" aria-modal="true" aria-label="История Gsport" hidden><div id="story-dialog" class="story-dialog"></div></div>
-<nav id="nav" hidden><button data-tab="home" class="active"><span>⌂</span>Главная</button><button data-tab="training"><span aria-hidden="true">▤</span>Спорт</button><button data-tab="social"><span class="nav-chat-icon" aria-hidden="true"></span>Чаты<i id="chat-badge" class="nav-unread" hidden></i></button><button data-tab="feed"><span class="nav-feed-icon" aria-hidden="true"></span>Лента<i id="feed-badge" class="nav-unread" hidden></i></button><button data-tab="profile"><span>◎</span>Профиль</button><button id="coach-nav" data-tab="coach" hidden><span>⚙</span>Тренер</button></nav>
+<nav id="nav" hidden><button data-tab="home" class="active"><span>⌂</span>Главная</button><button data-tab="training"><span aria-hidden="true">▤</span>Спорт</button><button data-tab="social"><span class="nav-chat-icon" aria-hidden="true"></span>Чаты<i id="chat-badge" class="nav-unread" hidden></i></button><button data-tab="profile"><span>◎</span>Профиль</button><button id="coach-nav" data-tab="coach" hidden><span>⚙</span>Тренер</button></nav>
 </body>
 </html>

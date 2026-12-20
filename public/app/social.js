@@ -1,14 +1,14 @@
 'use strict';
 let soc=null,socTab='inbox',socRoom=null,socBusy=false,socGeneration=0,socReply=null,socPoll=null,socMediaUrls=[],socRecording=null,socRoomView=null,socTarget=null,socBackgroundBusy=false,socRequestVersion=0;
-const isSocial=()=>tab==='social'||tab==='feed';
+const isSocial=()=>tab==='social';
 function socialChrome(title,{back=false,add=false,room=false}={}){
  $('social-title').textContent=title;$('social-back').hidden=!back;$('social-new').hidden=!add;
- $('social-new').textContent=tab==='feed'?'＋':'✎';$('social-new').setAttribute('aria-label',tab==='feed'?'Создать публикацию':'Новый чат');
+ $('social-new').textContent='✎';$('social-new').setAttribute('aria-label','Новый чат');
  document.body.classList.toggle('soc-in-room',room);
 }
 function exitSocial(){clearInterval(socPoll);socPoll=null;socGeneration++;socRequestVersion++;socRoom=null;socRoomView=null;socReply=null;stopSocRecording();releaseSocMedia();document.body.classList.remove('soc-active','soc-in-room');socRoot().replaceChildren()}
-function enterSocial(name){exitSocial();document.body.classList.add('soc-active');socTab=name==='feed'?'feed':socTarget?.settings?'settings':socTarget?.peer?'people':'inbox';socialChrome(name==='feed'?'Лента':'Чаты',{add:true});loadSocial();socPoll=setInterval(()=>{if(document.hidden||socBusy||!isSocial()||socRecording)return;if(socRoomView)refreshSocialRoom(true);else if(soc&&!soc.profile)return;else refreshSocialState()},15000)}
-function updateSocBadges(){const u=soc?.unread||{},count=Object.entries(u).filter(([k])=>k!=='feed').reduce((n,[,v])=>n+v,0)+(soc?.links||[]).filter(l=>l.to===soc.me&&l.status==='pending').length;for(const [id,n] of [['chat-badge',count],['feed-badge',u.feed||0]]){const b=$(id);b.textContent=n>99?'99+':String(n);b.hidden=!n}}
+function enterSocial(name){exitSocial();document.body.classList.add('soc-active');socTab=socTarget?.settings?'settings':socTarget?.peer?'people':'inbox';socialChrome('Чаты',{add:true});loadSocial();socPoll=setInterval(()=>{if(document.hidden||socBusy||!isSocial()||socRecording)return;if(socRoomView)refreshSocialRoom(true);else if(soc&&!soc.profile)return;else refreshSocialState()},15000)}
+function updateSocBadges(){const u=soc?.unread||{},count=Object.entries(u).filter(([k])=>k!=='feed').reduce((n,[,v])=>n+v,0)+(soc?.links||[]).filter(l=>l.to===soc.me&&l.status==='pending').length;for(const [id,n] of [['chat-badge',count]]){const b=$(id);b.textContent=n>99?'99+':String(n);b.hidden=!n}}
 async function refreshSocialState(){const out=await socRequest('state',{},()=>{},true);if(out&&isSocial()){const before=JSON.stringify(soc);soc=out;updateSocBadges();if(!socRoom&&before!==JSON.stringify(out)&&socTab!=='settings'&&!document.activeElement?.matches('input,textarea'))renderSocial()}}
 function releaseSocMedia(){for(const url of socMediaUrls)URL.revokeObjectURL(url);socMediaUrls=[]}
 function stopSocRecording(){if(socRecording){socRecording.cancel=true;try{socRecording.rec.stop()}catch{}socRecording.stream.getTracks().forEach(t=>t.stop());clearTimeout(socRecording.timer);socRecording=null}}
@@ -58,7 +58,6 @@ function renderSocial(focusPeer){
  if(!soc.profile){socialChrome('Gsport Club',{back:!!socTarget?.story});root.append(socialProfile());if(soc.owner)root.append(socialModeration());return}
  if(socRoom){renderSocialRoom();return}
  if(socTab==='settings'){socialChrome('Мой профиль',{back:true});root.append(socialProfile());if(soc.blocked.length){const p=socialPanel('Заблокированные');for(const person of soc.blocked)p.append(socialButton('Разблокировать '+person.name,()=>socMut('unblock',{peer:person.id})));root.append(p)}if(soc.owner)root.append(socialModeration());return}
- if(socTab==='feed'){openSocialRoom({room:'feed',title:'Лента'});return}
  if(socTab==='people'){
   socialChrome('Новый чат',{back:true});const search=el('input',undefined,'chat-search');search.type='search';search.placeholder='Найти человека';search.setAttribute('aria-label','Поиск спортсмена');root.append(search);
   const list=el('div',undefined,'chat-list');root.append(list);
@@ -67,6 +66,7 @@ function renderSocial(focusPeer){
    if(!people.length)list.append(el('p','Никого не найдено.','chat-empty'))};search.addEventListener('input',draw);draw();return
  }
  socialChrome('Чаты',{add:true});const search=el('input',undefined,'chat-search');search.type='search';search.placeholder='Поиск по чатам';search.setAttribute('aria-label','Поиск по чатам');root.append(search);
+ if(!soc.owner&&data?.coachUrl){const trainer=chatRow('Тренер','Личное сообщение в Telegram','G.',coach);trainer.classList.add('chat-trainer');root.append(trainer)}
  const requests=soc.links.filter(l=>l.status==='pending'&&l.to===soc.me),outgoing=soc.links.filter(l=>l.status==='pending'&&l.from===soc.me);
  if(requests.length||outgoing.length)root.append(chatRow('Запросы на общение',requests.length?'Новые приглашения':'Ожидают ответа','↗',()=>switchSocial('requests'),requests.length));
  if(socTab==='requests'){
@@ -86,7 +86,7 @@ function socialProfile(){
  const f=el('form',undefined,'hy-form'),name=jfield('Имя','text',soc.profile?.name||tg?.initDataUnsafe?.user?.first_name||'',{maxLength:28,placeholder:'Как к тебе обращаться?'}),focus=jfield('Спорт (необязательно)','text',soc.profile?.focus||'',{maxLength:40,required:false,placeholder:'Например, HYROX'});
  if(!soc.profile)p.append(el('p','Общайся со спортсменами, делись историями и достижениями.','muted'));
  const notice=el('p','Имя и публикации видны только участникам клуба. Сообщения хранятся до 30 дней. Нажимая кнопку, ты соглашаешься с этим.','join-notice');
- const submit=submitButton(soc.profile?'Сохранить':'Вступить в клуб');f.append(name.wrap);if(soc.profile)f.append(focus.wrap);f.append(notice,submit);f.addEventListener('submit',async e=>{e.preventDefault();submit.disabled=true;try{await socMut('join',{name:name.input.value,focus:focus.input.value.trim()||'Фитнес',confirm:true},async()=>{storyData=null;socTab=tab==='feed'?'feed':'inbox';await loadSocial()})}finally{submit.disabled=false}});p.append(f);
+ const submit=submitButton(soc.profile?'Сохранить':'Вступить в клуб');f.append(name.wrap);if(soc.profile)f.append(focus.wrap);f.append(notice,submit);f.addEventListener('submit',async e=>{e.preventDefault();submit.disabled=true;try{await socMut('join',{name:name.input.value,focus:focus.input.value.trim()||'Фитнес',confirm:true},async()=>{storyData=null;socTab='inbox';await loadSocial()})}finally{submit.disabled=false}});p.append(f);
  if(soc.profile)p.append(socialButton('Удалить профиль сообщества',()=>journalConfirm('Удалить профиль, свои сообщения и личные чаты? Истории перестанут быть видны участникам.',()=>socMut('leave',{confirm:true},async()=>{storyData=null;socRoom=null;await loadSocial()})),'text-button'));return p
 }
 function socialModeration(){
@@ -191,8 +191,8 @@ async function renderSocialRoom(prefill=''){
  if(selected)journalConfirm('Отправить файл? Подтверди, что у тебя есть право поделиться им.',transmit);else await transmit()});
  await refreshSocialRoom()
 }
-$('social-back').addEventListener('click',()=>{if(!soc?.profile&&socTarget?.story){socTarget=null;selectTab('home');return}switchSocial(tab==='feed'?'feed':'inbox')});
-$('social-new').addEventListener('click',()=>{if(tab==='feed'){socRoomView?.input.focus();return}if(soc?.profile)switchSocial('people')});
+$('social-back').addEventListener('click',()=>{if(!soc?.profile&&socTarget?.story){socTarget=null;selectTab('home');return}switchSocial('inbox')});
+$('social-new').addEventListener('click',()=>{if(soc?.profile)switchSocial('people')});
 $('social-refresh').addEventListener('click',()=>socRoomView?refreshSocialRoom():loadSocial());
 $('social-profile-link').addEventListener('click',()=>{socTarget={settings:true};selectTab('social')});
 function joinForStory(){socTarget={story:true};selectTab('social')}

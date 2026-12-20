@@ -21,9 +21,9 @@ test('home contains no profile information and personal routes remain accessible
  for(const id of ['training','journal','garmin','exercises'])assert.ok(section(id));
  assert.match(section('training'),/data-tab="journal"/);assert.match(section('training'),/data-tab="garmin"/);
 });
-test('five public tabs, sixth only owner, and child screens highlight their parent',()=>{
+test('four public tabs, fifth only owner, and child screens highlight their parent',()=>{
  const {ids,nav,ctx,run}=setup();
- assert.deepEqual(nav.map(b=>b.dataset.tab),['home','training','social','feed','profile','coach']);
+ assert.deepEqual(nav.map(b=>b.dataset.tab),['home','training','social','profile','coach']);
  ctx.fixture={member:true,isOwner:false,slots:[],account:{units:8,visits:2,paid:42,debt:0},code:'ABC',program:'План',remind:true};
  run('data=fixture;render();selectTab("home")');
  assert.equal(ids.get('coach-nav').hidden,true);assert.equal(ids.get('profile-units').textContent,8);assert.equal(ids.get('profile-visits').textContent,2);
@@ -31,6 +31,7 @@ test('five public tabs, sixth only owner, and child screens highlight their pare
  for(const [child,parent] of [['schedule','profile'],['pass','profile'],['journal','training'],['garmin','training'],['exercises','training'],['hyrox','training']]){
   run('selectTab('+JSON.stringify(child)+')');assert.equal(ids.get(child).hidden,false);assert.equal(nav.find(b=>b.dataset.tab===parent).classList.contains('active'),true);
  }
+ run('selectTab("feed")');assert.equal(run('tab'),'social');assert.equal(ids.get('social').hidden,false);
  run('selectTab("coach")');assert.equal(ids.get('coach').hidden,true);assert.equal(ids.get('home').hidden,false);
  run('data.isOwner=true;render();selectTab("coach")');assert.equal(ids.get('coach').hidden,false);assert.equal(ids.get('coach-nav').hidden,false);
 });
@@ -71,4 +72,12 @@ test('chat navigation is unified, with new chat and back controls rather than th
  assert.match(social,/soc\.previews/);assert.match(social,/chat-row/);assert.match(social,/Найти человека/);
  const stories=readFileSync(new URL('../public/app/stories.js',import.meta.url),'utf8');
  assert.match(stories,/storyGroups/);assert.match(stories,/story-gestures/);assert.match(stories,/Опубликовать историю/);assert.doesNotMatch(stories,/hyPlanSelect/);
+});
+
+test('feed has no visible navigation or badge, and profile retains client shortcuts and settings',()=>{
+ assert.doesNotMatch(html,/data-tab="feed"|id="feed-badge"/);
+ const profile=section('profile');assert.match(profile,/class="profile-membership" data-tab="pass"/);assert.match(profile,/data-tab="schedule"/);assert.match(profile,/data-tab="journal"/);assert.match(profile,/data-tab="hyrox"/);
+ assert.match(profile,/<details class="profile-disclosure profile-settings">/);assert.match(profile,/id="reminder"/);assert.match(profile,/id="profile-code"/);
+ assert.match(section('coach'),/data-coach-tab="today" class="active"/);
+ assert.doesNotMatch(section('home'),/data-tab="feed"/);
 });

@@ -22,7 +22,7 @@ test('stalled connection aborts, reports uncertainty, never automatically resubm
 test('foreground action does not wait on or get overwritten by background chat polling',async()=>{
  let resolveBackground;const requests=[];
  const el=()=>({textContent:'',addEventListener(){},replaceChildren(){}});
- const ctx=vm.createContext({tab:'feed',tg:{initData:'test'},$:el,setInterval(){},setTimeout(){},clearInterval(){},document:{},console,
+ const ctx=vm.createContext({tab:'social',tg:{initData:'test'},$:el,setInterval(){},setTimeout(){},clearInterval(){},document:{},console,
   appFetch:async(url,opts)=>{const {action}=JSON.parse(opts.body);requests.push(action);if(action==='state')return new Promise(r=>resolveBackground=r);return {ok:true,json:async()=>({ok:true})}}});
  vm.runInContext(readFileSync(new URL('../public/app/social.js',import.meta.url),'utf8'),ctx);
  const bg=ctx.socRequest('state',{},()=>{},true);
