@@ -15,6 +15,7 @@ function buildSlots(){
  $('prev').disabled=busy||week===0;$('next').disabled=busy||week===12;
  const list=$('slots');list.replaceChildren();let last='';
  const matching=data.slots.filter(s=>s.at>=start&&s.at<end);
+ $('schedule-contact').hidden=matching.some(slot=>!slot.mine);
  if(!matching.length){const p=document.createElement('div');p.className='empty';p.textContent='На эту неделю свободных тренировок пока нет.';list.append(p);return}
  for(const slot of matching){
   const d=dayKey(slot.at);
@@ -68,7 +69,8 @@ $('prev').addEventListener('click',()=>{week=Math.max(0,week-1);buildSlots()});$
 $('refresh').addEventListener('click',()=>request('dashboard'));$('consent').addEventListener('change',()=>{$('join').disabled=busy||!$('consent').checked});
 $('join').addEventListener('click',()=>request('join',{consent:$('consent').checked}));
 $('reminder').addEventListener('click',()=>request(data?.remind?'remind_off':'remind_on'));
-$('close-app').addEventListener('click',()=>tg?.close());$('coach-main').addEventListener('click',coach);$('coach-pass').addEventListener('click',coach);
+$('close-app').addEventListener('click',()=>tg?.close());$('schedule-contact').onclick=coach;
+$('coach-main').addEventListener('click',coach);$('coach-pass').addEventListener('click',coach);
 if(!tg?.initData){$('outside').hidden=false;status('');$('refresh').hidden=true}
 else{tg.ready();try{tg.expand();tg.setHeaderColor('#0d0d0d');tg.setBackgroundColor('#0d0d0d')}catch{}request('dashboard')}
 

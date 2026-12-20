@@ -5,19 +5,19 @@ import vm from 'node:vm';
 const html=readFileSync(new URL('../public/app/index.html',import.meta.url),'utf8');
 const script=readFileSync(new URL('../public/app/app.js',import.meta.url),'utf8');
 const section=id=>html.match(new RegExp('<section id="'+id+'"[^>]*>([\\s\\S]*?)</section>'))?.[1];
-function setup(){
+function setup(telegram){
  const ids=new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(x=>[x[1],element()]));
  function element(){const classes=new Set();return {hidden:true,dataset:{},classList:{toggle:(k,v)=>{if(v)classes.add(k);else classes.delete(k)},contains:k=>classes.has(k)},addEventListener(){},replaceChildren(){this.children=[]},append(...c){this.children=(this.children||[]).concat(c)},setAttribute(){},children:[]}}
  const nav=Array.from(html.match(/<nav id="nav"[\s\S]*?<\/nav>/)[0].matchAll(/<button[^>]*data-tab="([^"]+)"/g),m=>Object.assign(element(),{dataset:{tab:m[1]}}));
  const document={getElementById:id=>ids.get(id),querySelectorAll:q=>q==='nav button'?nav:nav,createElement:element};
- const ctx=vm.createContext({document,window:{scrollTo(){}},location:{search:'',hash:''},URLSearchParams,Intl,Date,console});vm.runInContext(script,ctx);return {ids,nav,ctx,run:s=>vm.runInContext(s,ctx)}
+ const ctx=vm.createContext({document,window:{Telegram:telegram,scrollTo(){}},location:{search:'',hash:''},URLSearchParams,Intl,Date,console});vm.runInContext(script,ctx);return {ids,nav,ctx,run:s=>vm.runInContext(s,ctx)}
 }
 test('home contains no profile information and personal routes remain accessible',()=>{
  const home=section('home'),profile=section('profile');assert.ok(home&&profile);
  for(const id of ['next-value','next-caption','profile-units','profile-visits','profile-code','program']){assert.ok(profile.includes('id="'+id+'"'));assert.ok(!home.includes('id="'+id+'"'))}
  assert.doesNotMatch(home,/data-tab="schedule"/);assert.match(home,/quick-ai/);assert.match(home,/data-tab="run"/);
  assert.match(profile,/data-tab="schedule"/);assert.match(profile,/data-tab="pass"/);
- assert.match(section('schedule'),/data-tab="profile"/);assert.match(section('pass'),/data-tab="profile"/);
+ assert.doesNotMatch(section('schedule'),/data-tab="profile"/);assert.match(section('pass'),/data-tab="profile"/);
  for(const id of ['run','journal','garmin','exercises'])assert.ok(section(id));
  assert.match(section('profile'),/data-tab="journal"/);assert.match(section('profile'),/data-tab="garmin"/);
 });
@@ -109,4 +109,17 @@ test('running shows today only with a detailed session and photo',()=>{
   assert.ok(plan.stages.length>=4);
   if(plan.title.endsWith('мин'))assert.equal(plan.stages.reduce((n,x)=>n+Number(x.match(/(\d+) мин/)[1]),0),Number(plan.title.match(/(\d+) мин/)[1]));
  }
+});
+test('calendar opens coach chat only when no free times remain',()=>{
+ let opened;
+ const {ids,run}=setup({WebApp:{openTelegramLink:url=>opened=url}});
+ const contact=ids.get('schedule-contact');
+ run("data={slots:[],coachUrl:'https://t.me/Rashidos'};buildSlots()");
+ assert.equal(contact.hidden,false);
+ contact.onclick();
+ assert.equal(opened,'https://t.me/Rashidos');
+ run('data.slots=[{at:Date.now()+3600000,mine:false}];buildSlots()');
+ assert.equal(contact.hidden,true);
+ run('data.slots[0].mine=true;buildSlots()');
+ assert.equal(contact.hidden,false);
 });
