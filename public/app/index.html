@@ -7,10 +7,10 @@
 <meta name="theme-color" content="#0d0d0d">
 <title>Gsport Fitness</title>
 <link rel="stylesheet" href="/app/style.css">
-<link rel="stylesheet" href="/app/premium.css?v=workout1">
+<link rel="stylesheet" href="/app/premium.css?v=calendar4">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script defer src="/app/network.js"></script>
-<script defer src="/app/app.js?v=progress3"></script>
+<script defer src="/app/app.js?v=calendar4"></script>
 <script defer src="/app/coach.js?v=progress3"></script>
 <script defer src="/app/hyrox.js"></script>
 <script defer src="/app/garmin.js"></script>
@@ -51,7 +51,14 @@
   <div class="garmin-heading"><div><h1>Запись к тренеру</h1><p class="muted">Время по Сахалину</p></div></div>
   <div id="join-box" class="panel" hidden><h2>Запись в клуб</h2><p>Для записи мы сохраняем Telegram ID, код клиента и бронирования до 90 дней после активности. Тренер видит код и время записи. Финансовый учёт хранится отдельно; зашифрованные резервные копии — до 30 дней. Удаление данных доступно в боте.</p><label class="check"><input id="consent" type="checkbox"> Согласен на участие и обработку данных для бронирования.</label><button id="join" class="primary" disabled>Подключить запись</button></div>
   <div class="quick-book" id="booking-summary" hidden><button id="quick-date"><small id="quick-label"></small><strong id="quick-time"></strong></button><button id="quick-action">Календарь</button></div>
-  <div class="week"><button id="prev" aria-label="Предыдущая неделя">‹</button><strong id="week-label">—</strong><button id="next" aria-label="Следующая неделя">›</button></div><div id="slots"></div>
+  <div class="week"><button id="prev" aria-label="Предыдущая неделя">‹</button><strong id="week-label">—</strong><button id="next" aria-label="Следующая неделя">›</button></div><div id="cal-days"></div>
+  <div id="cal-info"></div>
+  <div id="cal-controls" hidden>
+   <button class="text-button" id="cal-today">Сегодня</button>
+   <button class="text-button" id="cal-alert"></button>
+  </div>
+  <div id="cal-move" role="status" hidden></div>
+  <div id="slots"></div>
   <button id="schedule-contact" class="primary" style="background:var(--lime);color:#101309;margin-top:12px;width:100%" hidden>Написать тренеру</button>
  </section>
  <section id="pass" class="screen" hidden>

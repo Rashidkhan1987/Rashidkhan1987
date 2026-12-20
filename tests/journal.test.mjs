@@ -97,3 +97,22 @@ test('monthly strength progress counts saved sessions and sets only for that ath
  assert.deepEqual(await strengthProgress(token,1,db,at),{month:'2026-12',sessions:1,sets:4});
  assert.deepEqual(await strengthProgress(token,2,db,at),{month:'2026-12',sessions:0,sets:0});
 });
+
+test('solo calendar entries are private and survive workout writes without counting as strength',async()=>{
+ const {planSolo,calendarProgress}=await import('../lib/journal.mjs');
+ const {db}=fixture(),date=new Date(now+11*3600000).toISOString().slice(0,10);
+ const body={date,kind:'Бег',action:'solo_add',confirm:true};
+ const read=id=>calendarProgress(token,id,db,now);
+ await assert.rejects(planSolo(token,1,{...body,confirm:false},db,now));
+ await assert.rejects(planSolo(token,1,{...body,date:'invalid'},db,now));
+ await planSolo(token,1,body,db,now);await planSolo(token,1,body,db,now);
+ assert.equal((await read(1)).planned.length,1);assert.deepEqual((await read(2)).planned,[]);
+ await planSolo(token,1,{...body,action:'solo_done'},db,now);
+ assert.equal((await read(1)).progress.sessions,0);
+ const w=workout();await journalAction(token,1,'journal_save',w,{db,now});
+ assert.equal((await read(1)).planned[0].done,true);
+ await journalAction(token,1,'journal_delete',{id:w.id,confirm:true},{db,now});
+ assert.equal((await read(1)).planned.length,1);
+ await planSolo(token,1,{...body,action:'solo_remove'},db,now);
+ assert.deepEqual((await read(1)).planned,[]);
+});

@@ -1,7 +1,7 @@
 import {boundedBody,parseJsonBody,RequestBodyError} from '../lib/request-body.mjs';
 import {communityAction,CommunityError} from '../lib/community.mjs';
 import {aiProgramAction} from '../lib/ai-program.mjs';
-import {journalDashboard,journalAction,JournalError} from '../lib/journal.mjs';
+import {planSolo,journalDashboard,journalAction,JournalError} from '../lib/journal.mjs';
 import {validateInitData,miniDashboard,miniAction} from '../lib/miniapp.mjs';
 import {coachDashboard,coachAction,CoachError} from '../lib/coachapp.mjs';
 import {hyroxDashboard,hyroxAction,HyroxError} from '../lib/hyrox.mjs';
@@ -23,8 +23,13 @@ export default {async fetch(request){
   if(body.action==='coach_action')return json(await coachAction(token,user.id,body));
   if(['community_dashboard','community_rank','community_coach','community_publish'].includes(body.action))return json(await communityAction(token,user.id,body.action,body));
   if(body.action==='dashboard')return json({dashboard:await miniDashboard(token,user.id)});
-  if(!['join','book','cancel','remind_on','remind_off'].includes(body.action))return json({error:'Неизвестное действие'},400);
+  if(['solo_add','solo_remove','solo_done'].includes(body.action)){
+   await planSolo(token,user.id,body);
+   return json({dashboard:await miniDashboard(token,user.id),message:body.action==='solo_add'?'Занятие запланировано.':body.action==='solo_done'?'Занятие выполнено.':'Отметка удалена.'});
+  }
+  if(!['join','move','book','cancel','remind_on','remind_off'].includes(body.action))return json({error:'Неизвестное действие'},400);
   if(body.action==='join'&&body.consent!==true)return json({error:'Необходимо согласие'},400);
   return json(await miniAction(token,user.id,body.action,body.slot));
  }catch(e){if(e instanceof RequestBodyError)return json({error:e.message},e.status);if(e instanceof CommunityError||e instanceof CoachError||e instanceof HyroxError||e instanceof JournalError)return json({error:e.message},e.status);console.error('Mini app request failed');return json({error:'Не удалось выполнить запрос. Обнови экран и попробуй ещё раз.'},503)}
 }};
+

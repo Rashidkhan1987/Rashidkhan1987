@@ -9,14 +9,76 @@ const rub=value=>value==null?'—':new Intl.NumberFormat('ru-RU',{style:'currenc
 const status=t=>{$('status').textContent=t||''};
 function selectTab(name){if(name==='profile'&&tab!=='profile'){$('trend-content').hidden=true;$('trend-content').replaceChildren();$('strength-trends').setAttribute('aria-expanded','false')}if(name==='feed')name='social';if(name==='coach'&&!data?.isOwner)name='home';tab=name;for(const t of ['home','run','schedule','pass','hyrox','profile','garmin','journal','exercises','coach','personal','community','social'])$(t).hidden=t!==name;for(const b of document.querySelectorAll('nav button'))b.classList.toggle('active',b.dataset.tab===(['garmin','pass','personal','community'].includes(name)?'profile':['run','journal','exercises','hyrox'].includes(name)?'home':name));window.scrollTo(0,0);if(name==='social'&&typeof enterSocial==='function')enterSocial(name);else if(typeof exitSocial==='function')exitSocial();if(name==='home'&&typeof loadStories==='function')loadStories();if(name==='personal'&&typeof loadPersonal==='function')loadPersonal();if(name==='community'&&typeof loadCommunity==='function')loadCommunity();if(name==='coach'&&typeof loadCoach==='function')loadCoach();if(name==='hyrox'&&typeof loadHyrox==='function')loadHyrox();if(name==='garmin'&&typeof loadGarmin==='function')loadGarmin();if(name==='journal'&&typeof loadJournal==='function')loadJournal();if(name==='exercises'&&typeof renderExerciseCatalog==='function')renderExerciseCatalog()}
 function coach(){if(data?.coachUrl)tg.openTelegramLink(data.coachUrl)}
+let pickedDay=null,moving=null;
+function calButton(label,handler){
+ const b=document.createElement('button');b.type='button';b.textContent=label;b.disabled=busy;b.addEventListener('click',handler);return b;
+}
+function calendarDays(start){
+ const days=$('cal-days'),info=$('cal-info'),today=dayKey(Date.now()),a=data.activity||{};
+ days.replaceChildren();info.replaceChildren();
+ if(!pickedDay&&week>=0&&data.member&&!moving){
+  const hint=document.createElement('small');hint.className='muted';hint.textContent='Нажми на день, чтобы добавить своё занятие.';info.append(hint);
+ }
+ const change=(action,date,kind)=>{
+  const prompt=action==='solo_remove'?'Удалить отметку из личного календаря?':action==='solo_done'?'Отметить занятие выполненным?':'Сохранить личный план в дневнике до 90 дней после изменения? Записи к тренеру не будет.';
+  const send=()=>request(action,{date,kind,confirm:true});
+  if(tg?.showConfirm)tg.showConfirm(prompt,ok=>{if(ok)send()});else if(confirm(prompt))send();
+ };
+ for(let i=0;i<7;i++){
+  const at=start+i*dayms,d=dayKey(at),plans=(a.planned||[]).filter(x=>x.date===d);
+  const done=[['strength','Силовые'],['hyrox','HYROX'],['visits','С тренером']].filter(([key])=>a[key]?.includes(d)).map(x=>x[1]);
+  const marked=plans.some(x=>x.done)||done.length>0;
+  const booked=data.slots.some(x=>x.mine&&dayKey(x.at)===d);
+  const label=date(at,{weekday:'short'})+'\n'+d.slice(-2);
+  const button=calButton(label+(marked?' ✓':booked||plans.length?' •':''),()=>{pickedDay=pickedDay===d?null:d;buildSlots()});
+  button.className=[marked?'finished':'',d===today?'today':'',pickedDay===d?'picked':''].join(' ');
+  button.setAttribute('aria-pressed',String(pickedDay===d));days.append(button);
+  if(pickedDay&&pickedDay!==d)continue;
+  if(done.length||plans.length||pickedDay){
+   const row=document.createElement('div');row.className='cal-entry';
+   const title=document.createElement('strong');title.textContent=date(at,{day:'numeric',month:'short'})+(done.length?' · ✓ '+done.join(', '):'');row.append(title);
+   for(const x of plans){
+    if(done.includes(x.kind))continue;
+    const line=document.createElement('div');line.textContent=(x.done?'✓ ':'План · ')+x.kind;
+    if(!x.done&&d===today)line.append(calButton('Выполнено',()=>change('solo_done',d,x.kind)));
+    line.append(calButton('Убрать',()=>change('solo_remove',d,x.kind)));row.append(line);
+   }
+   if(pickedDay&&data.member&&d>=today&&at<Date.parse(today+'T00:00:00+11:00')+90*dayms&&!moving){
+    const choices=['Силовые','HYROX','Бег'].filter(k=>!plans.some(x=>x.kind===k)&&!done.includes(k));
+    if(choices.length){
+     const line=document.createElement('div');line.textContent='Самостоятельно';
+     for(const kind of choices)line.append(calButton('+ '+kind,()=>change('solo_add',d,kind)));row.append(line);
+    }
+   }
+   info.append(row);
+  }
+ }
+ $('cal-controls').hidden=false;
+ $('cal-alert').hidden=!data.member;
+ $('cal-alert').textContent=data.remind?'С тренером · напоминания вкл.':'Напомнить о записи';
+ $('cal-alert').disabled=busy;
+ const move=$('cal-move');move.hidden=!moving;
+ if(moving){
+  move.textContent='Перенос с '+slotLabel(moving)+'. Выбери свободное время.';
+  move.append(calButton('Выйти из переноса',()=>{moving=null;buildSlots()}));
+ }
+}
+const slotLabel=s=>date(s.at,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+function changeWeek(n){week=n;pickedDay=null;buildSlots()}
+$('cal-today').onclick=()=>changeWeek(0);
+$('cal-alert').onclick=()=>request(data.remind?'remind_off':'remind_on');
 function buildSlots(){
  const start=Date.parse(dayKey(Date.now())+'T00:00:00+11:00')+week*7*dayms,end=start+7*dayms;
  $('week-label').textContent=date(start,{day:'numeric',month:'short'})+' — '+date(end-dayms,{day:'numeric',month:'short'});
- $('prev').disabled=busy||week===0;$('next').disabled=busy||week===12;
+ $('prev').disabled=busy||week===-12;$('next').disabled=busy||week===12;
  const list=$('slots');list.replaceChildren();let last='';
- const matching=data.slots.filter(s=>s.at>=start&&s.at<end);
- $('schedule-contact').hidden=matching.some(slot=>!slot.mine);
- if(!matching.length){const p=document.createElement('div');p.className='empty';p.textContent='На эту неделю свободных тренировок пока нет.';list.append(p);return}
+ if(moving&&!data.slots.some(x=>x.mine&&x.id===moving.id))moving=null;
+ $('booking-summary').hidden=moving!==null||week!==0||pickedDay!==null||!data.slots.some(x=>x.mine||data.member);
+ calendarDays(start);
+ const matching=data.slots.filter(s=>s.at>=start&&s.at<end&&(!pickedDay||dayKey(s.at)===pickedDay)&&(!moving||!s.mine));
+ $('schedule-contact').hidden=week<0||matching.some(slot=>!slot.mine);
+ if(week<0&&info.children.length)return;
+ if(!matching.length){const p=document.createElement('div');p.className='empty';p.textContent=week<0?'Прошедшая неделя':pickedDay?'На этот день свободного времени нет.':'На эту неделю свободных тренировок пока нет.';list.append(p);return}
  for(const slot of matching){
   const d=dayKey(slot.at);
   if(d!==last){const title=document.createElement('div');title.className='day-title';title.textContent=date(slot.at,{weekday:'long',day:'numeric',month:'long'});list.append(title);last=d}
@@ -24,12 +86,19 @@ function buildSlots(){
   const time=document.createElement('strong');time.textContent=date(slot.at,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   const btn=document.createElement('button');btn.textContent=slot.mine?'Отменить':'Записаться';btn.disabled=busy||!data.member;
   btn.addEventListener('click',()=>confirmAction(slot.mine?'cancel':'book',slot));
-  row.append(time,btn);list.append(row)
+  row.append(time);
+  if(slot.mine){
+   row.append(calButton('Перенести',()=>{moving=slot;pickedDay=null;buildSlots();$('cal-move').scrollIntoView({block:'center'})}));
+  }
+  if(moving)btn.textContent='Выбрать';
+  row.append(btn);list.append(row)
  }
 }
 function confirmAction(action,slot){
- const text=(action==='cancel'?'Отменить тренировку':'Записаться на тренировку')+' '+date(slot.at,{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+'?';
- try{if(tg?.showConfirm){tg.showConfirm(text,ok=>{if(ok)request(action,{slot:slot.id})});return}}catch{}if(confirm(text))request(action,{slot:slot.id});
+ const from=moving;
+ const send=()=>from?request('move',{slot:{from:from.id,to:slot.id}}):request(action,{slot:slot.id});
+ const text=from?'Перенести с '+slotLabel(from)+' на '+slotLabel(slot)+'?':(action==='cancel'?'Отменить тренировку':'Записаться на тренировку')+' '+date(slot.at,{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+'?';
+ try{if(tg?.showConfirm){tg.showConfirm(text,ok=>{if(ok)send()});return}}catch{}if(confirm(text))send();
 }
 function renderHomeProgress(progress){
  const valid=progress&&progress.month===dayKey(Date.now()).slice(0,7);
@@ -64,8 +133,8 @@ async function request(action,extra={}){
  try{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});const out=await r.json();if(!r.ok)throw Error(out.error||'Ошибка соединения');data=out.dashboard;$('refresh').hidden=true;status(action==='dashboard'?'':out.message||'Сохранено');render();selectTab(tab)}
  catch(e){status(e.message||'Не удалось подключиться.');$('refresh').hidden=false}finally{busy=false;$('refresh').disabled=false;render()}
 }
-for(const b of document.querySelectorAll('[data-tab]'))b.addEventListener('click',()=>selectTab(b.dataset.tab));
-$('prev').addEventListener('click',()=>{week=Math.max(0,week-1);buildSlots()});$('next').addEventListener('click',()=>{week=Math.min(12,week+1);buildSlots()});
+for(const b of document.querySelectorAll('[data-tab]'))b.addEventListener('click',()=>{if(b.dataset.tab==='schedule'){moving=null;pickedDay=null;week=0;if(data)buildSlots();if(tg?.initData)request('dashboard')}selectTab(b.dataset.tab)});
+$('prev').addEventListener('click',()=>{changeWeek(Math.max(-12,week-1))});$('next').addEventListener('click',()=>{changeWeek(Math.min(12,week+1))});
 $('refresh').addEventListener('click',()=>request('dashboard'));$('consent').addEventListener('change',()=>{$('join').disabled=busy||!$('consent').checked});
 $('join').addEventListener('click',()=>request('join',{consent:$('consent').checked}));
 $('reminder').addEventListener('click',()=>request(data?.remind?'remind_off':'remind_on'));

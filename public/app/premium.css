@@ -287,3 +287,14 @@ nav button,nav.owner button{font-size:clamp(10px,2.7vw,12px);min-height:52px}
 .workout-result{border-color:var(--lime);overflow-wrap:anywhere}
 .workout-result strong{display:block;color:var(--lime);margin-bottom:16px}
 @media(max-width:370px){#journal .rest-line strong{font-size:18px}.rest-line{gap:3px}#journal .rest-line button{font-size:12px}}
+#cal-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0}
+#cal-days button{padding:6px 0;border-radius:12px;white-space:pre-line;font-size:13px;line-height:1.55;background:#202122;color:#eee;min-height:58px;border:1px solid transparent}
+#cal-days .today{border-color:var(--lime)}
+#cal-days .finished{color:var(--lime);background:#26331a}
+#cal-days .picked{background:var(--lime);color:#121511;font-weight:800}
+.cal-entry,#cal-move{background:#1e201e;border-radius:14px;padding:12px;margin:10px 0}
+.cal-entry div,#cal-controls{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.cal-entry button,#cal-move button{padding:8px;background:#2a3024;color:var(--lime);border-radius:10px;min-height:44px;font-size:14px}
+#cal-controls button{padding:5px 0;font-size:14px;min-height:44px}
+#schedule .slot.mine{gap:5px;flex-wrap:wrap}
+#schedule .slot.mine button{padding:10px 8px}
