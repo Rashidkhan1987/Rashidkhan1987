@@ -11,8 +11,6 @@ test('one app entry is pinned only in the verified group, never in an unrelated 
  const send=async(t,m,b)=>{calls.push({m,b});if(m==='getChat')return {id:b.chat_id,title,type};if(m==='getChatMember')return {status:ownerStatus};if(m==='getMe')return {username:'FitBot',has_main_web_app:true};if(m==='sendMessage')return {message_id:12};if(m==='pinChatMessage')return true;throw Error(m)};
  const options={owner:99,db,send};
  assert.equal((await pinBoundGroupApp('t',options)).status,'not_bound');
- await bindDestination('t',{chatId:-100,owner:99,chatType:'channel'},db);
- assert.equal((await pinBoundGroupApp('t',options)).status,'not_group');
  await bindDestination('t',{chatId:-100,owner:99},db);
  title='Other';assert.equal((await pinBoundGroupApp('t',options)).status,'different_group');
  title='Gsport Fitness';ownerStatus='member';assert.equal((await pinBoundGroupApp('t',options)).status,'owner_not_admin');
@@ -36,4 +34,18 @@ test('private fallback opens the existing app and normal group messages stay sil
   assert.equal((await run({chat:{type:'supergroup',id:-7},from:{id:7},message_id:3,text:'/app_here'})).status,200);
   assert.equal(calls,1);
  }finally{globalThis.fetch=oldFetch;if(oldToken===undefined)delete process.env.TELEGRAM_BOT_TOKEN;else process.env.TELEGRAM_BOT_TOKEN=oldToken;}
+});
+
+test('bound private Gsport Fitness channel gets exactly one verified app pin',async()=>{
+ const rows=new Map(),calls=[];let n=0,mid,rights=true,publicName=false;
+ const db={read:async k=>rows.get(k)||null,write:async(k,v,e)=>{assert.equal(rows.get(k)?.etag,e);rows.set(k,{profile:structuredClone(v),etag:String(++n)})}};
+ const send=async(t,m,b)=>{calls.push({m,b});if(m==='getChat')return {id:-100222,title:'Gsport Fitness',type:'channel',...(publicName?{username:'public'}:{}),...(mid?{pinned_message:{message_id:mid}}:{})};if(m==='getChatMember')return b.user_id===99?{status:'creator'}:{status:'administrator',can_post_messages:rights,can_edit_messages:rights};if(m==='getMe')return {id:123,username:'FitBot',has_main_web_app:true};if(m==='sendMessage')return {message_id:42};if(m==='pinChatMessage'){mid=b.message_id;return true}throw Error(m)};
+ const opts={owner:99,db,send};
+ await bindDestination('t',{chatId:-100222,owner:99,chatType:'channel'},db);
+ publicName=true;assert.equal((await pinBoundGroupApp('t',opts)).status,'not_private_channel');
+ publicName=false;rights=false;assert.equal((await pinBoundGroupApp('t',opts)).status,'bot_not_admin');
+ rights=true;const result=await pinBoundGroupApp('t',opts);assert.equal(result.status,'pinned');assert.equal(result.pinConfirmed,true);
+ assert.equal((await pinBoundGroupApp('t',opts)).status,'already_pinned');
+ assert.equal(calls.filter(c=>c.m==='sendMessage').length,1);
+ assert.equal(calls.filter(c=>c.m==='pinChatMessage').length,1);
 });
