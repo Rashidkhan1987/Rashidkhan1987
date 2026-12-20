@@ -72,10 +72,11 @@ test('pin checker repairs an unpin, replaces only definitely deleted post, and n
  assert.equal((await pinBoundGroupApp('t',opts)).status,'already_pinned');
  assert.equal(calls.filter(c=>c.m==='sendMessage').length,2);
 });
-test('pin cron rejects unauthenticated requests and schedule is five minutes',async()=>{
- const {default:handler}=await import('../api/app-pin.js');
+test('pin keeper shares authenticated 15-minute reminders schedule',async()=>{
+ const {default:handler}=await import('../api/reminders.js');
  const {readFile}=await import('node:fs/promises');
- assert.equal((await handler.fetch(new Request('https://example.test/api/app-pin'))).status,401);
+ assert.equal((await handler.fetch(new Request('https://example.test/api/reminders'))).status,401);
  const cfg=JSON.parse(await readFile(new URL('../vercel.json',import.meta.url),'utf8'));
- assert.equal(cfg.schedules['app-pin-keeper'].schedule,'*/5 * * * *');
+ assert.equal(cfg.schedules['booking-reminders'].schedule,'*/15 * * * *');
+ assert.match(await readFile(new URL('../api/reminders.js',import.meta.url),'utf8'),/pinBoundGroupApp\(token\)/);
 });

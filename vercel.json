@@ -35,9 +35,6 @@
     },
     "api/social.js": {
       "maxDuration": 60
-    },
-    "api/app-pin.js": {
-      "maxDuration": 60
     }
   },
   "schedules": {
@@ -63,12 +60,6 @@
       "schedule": "0 3 * * *",
       "timezone": "Asia/Sakhalin",
       "path": "/api/backup",
-      "requestMethod": "GET"
-    },
-    "app-pin-keeper": {
-      "schedule": "*/5 * * * *",
-      "timezone": "Asia/Sakhalin",
-      "path": "/api/app-pin",
       "requestMethod": "GET"
     }
   },
