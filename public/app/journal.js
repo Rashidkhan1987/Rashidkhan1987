@@ -154,7 +154,11 @@ function renderAIProgram(root,member,plan){
  if(member)panel.append(jbutton(plan?'Составить новый план':'✦ Составить программу на неделю',()=>{journalAIEditing=true;renderJournal()},'primary'));
  if(member||plan)root.append(panel);
 }
+let journalLibrary;
 function renderJournal(){
+ const libraryButton=$('exercise-journal');
+ if(libraryButton?.id==='exercise-journal')journalLibrary=libraryButton;
+ if(journalLibrary)journalLibrary.hidden=true;
  const root=journalRoot();root.replaceChildren();if(!journalData)return;
  if(journalDraft){renderJournalForm(root);return}
  const {member,plan,aiPlan,sessions}=journalData;
@@ -176,7 +180,9 @@ function renderJournal(){
   const chart=el('div',undefined,'journal-progress');progress.append(chart);
   const update=()=>{chart.replaceChildren();const points=sessions.map(s=>({date:s.date,sets:s.exercises.filter(e=>e.name.toLocaleLowerCase('ru')===select.value).flatMap(e=>e.sets)})).filter(p=>p.sets.length);const max=Math.max(...points.flatMap(p=>p.sets.map(r=>r.weight)));chart.append(el('strong','Лучший вес: '+max+' кг'));for(const p of points.slice(0,8)){const best=Math.max(...p.sets.map(r=>r.weight)),row=el('div',undefined,'journal-bar-row'),bar=el('progress');bar.max=max||1;bar.value=best;row.append(el('span',p.date.slice(5)),bar,el('b',best+' кг'));chart.append(row)}};
   select.addEventListener('change',update);update();
- }root.append(progress,trainingAnalytics(sessions),el('h2','История'));
+ }root.append(progress);
+ if(journalLibrary){journalLibrary.hidden=false;root.append(journalLibrary)}
+ root.append(trainingAnalytics(sessions),el('h2','История'));
  if(!sessions.length)root.append(el('p','Тренировок пока нет.','empty'));
  for(const s of sessions){const item=el('details',undefined,'panel journal-history'),summary=el('summary',s.title+' · '+s.date);item.append(summary);for(const x of s.exercises){item.append(el('h3',x.name),el('p',x.sets.map(z=>z.reps+' × '+z.weight+' кг').join(' · ')))}item.append(jbutton('Удалить запись',()=>journalConfirm('Удалить эту тренировку?',async()=>{if(await journalRequest('journal_delete',{id:s.id,confirm:true}))renderJournal()}),'text-button'));root.append(item)}
  if(sessions.length)root.append(jbutton('Удалить весь дневник',()=>journalConfirm('Удалить все записи дневника? Это необратимо.',async()=>{if(await journalRequest('journal_delete',{id:'all',confirm:true}))renderJournal()})));
