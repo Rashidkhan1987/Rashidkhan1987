@@ -82,7 +82,8 @@ test('journal shows training and set counts only in lower period statistics, not
  const {ctx,root,run}=setup();ctx.dayms=86400000;ctx.dayKey=at=>new Date(at).toISOString().slice(0,10);
  ctx.fixture={member:true,plan:null,aiPlan:null,sessions:[]};
  run('journalData=fixture;renderJournal()');
- assert.equal(root.children[0].children[0].textContent,'План тренера');
+ assert.equal(root.children[0].children[0].textContent,'Начать тренировку');
+ assert.equal(root.children[1].children[0].textContent,'План тренера');
  assert.equal(find(root,'Тренировок в дневнике'),undefined);assert.equal(find(root,'Выполнено подходов'),undefined);
  const stat=root.children.find(x=>x.children[0]?.textContent==='Статистика тренировок');
  assert.ok(stat);assert.ok(find(stat,'Неделя'));assert.ok(find(stat,'Месяц'));assert.ok(find(stat,'Год'));
@@ -92,4 +93,35 @@ test('journal shows training and set counts only in lower period statistics, not
  assert.equal(find(analytics,'Тренировок').parent.children[1].textContent,'1');assert.equal(find(analytics,'Подходов').parent.children[1].textContent,'2');
  find(analytics,'Год').click();
  assert.equal(find(analytics,'Тренировок').parent.children[1].textContent,'2');assert.equal(find(analytics,'Подходов').parent.children[1].textContent,'3');
+});
+
+test('quick start follows chosen day and repeats actual sets without carrying completion',()=>{
+ const {ctx,root,run}=setup();
+ ctx.dayms=86400000;ctx.window={scrollTo(){}};
+ ctx.fixture={member:true,plan:{title:'План',days},aiPlan:null,sessions:[{title:'Вчера',date:'2026-12-18',exercises:[{name:'Жим',sets:[{weight:25,reps:10},{weight:35,reps:8}]}]}]};
+ run('journalData=fixture;renderJournal()');
+ const start=find(root,'Начать тренировку'),repeat=find(root,'Повторить · Вчера');
+ run('renderJournal=()=>{}');
+ find(root,'День 3').click();start.click();
+ assert.equal(run('journalDraft.title'),days[2].title);
+ repeat.click();
+ assert.deepEqual(JSON.parse(run('JSON.stringify(journalDraft.exercises)')),ctx.fixture.sessions[0].exercises);
+ assert.deepEqual(JSON.parse(run('JSON.stringify(workoutTotals(journalDraft.exercises))')),{sets:2,reps:18,volume:530});
+ run('startJournal({title:"Жим",exercises:[{name:"Жим",sets:2,weight:null,reps:6}]})');
+ assert.equal(run('journalDraft.exercises[0].sets[0].weight'),25);
+ assert.equal(run('journalDraft.exercises[0].sets[1].weight'),35);
+ assert.equal(run('journalDraft.exercises[0].sets[1].reps'),6);
+});
+test('one tap starts rest, undo resets it, only marked sets count',()=>{
+ const {ctx,run}=setup();const form=new Node('form'),container=new Node('div');
+ ctx.form=form;ctx.container=container;form.isConnected=true;
+ form.contains=()=>true;
+ form.querySelectorAll=selector=>all(container,x=>x.attributes['aria-pressed']!==undefined&&(!selector.includes('true')||x.attributes['aria-pressed']==='true'));
+ ctx.setInterval=()=>1;ctx.clearInterval=()=>{};
+ run("const tracker=restTracker(form,{});const read=trainingFields(container,[{name:'Жим',sets:[{weight:20,reps:8}]}],false,tracker)");
+ all(container,n=>n.tag==='input').forEach(i=>i.checkValidity=()=>true);
+ const mark=find(container,'✓ Подход');
+ assert.equal(run('read()[0].sets.length'),0);mark.click();
+ assert.ok(find(form,'01:30'));assert.ok(find(form,'1 / 1'));assert.equal(run('read()[0].sets.length'),1);
+ mark.click();assert.ok(find(form,'00:00'));assert.ok(find(form,'0 / 1'));assert.equal(run('read()[0].sets.length'),0);
 });

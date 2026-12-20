@@ -268,3 +268,22 @@ nav button,nav.owner button{font-size:clamp(10px,2.7vw,12px);min-height:52px}
 .kilo-chart strong{font-size:24px;color:var(--lime)}
 .kilo-chart .section-title{margin:0;flex-wrap:wrap;gap:6px}
 #profile .profile-links b{color:var(--lime)}
+.workout-launch{display:grid;gap:10px;margin:16px 0;overflow-wrap:anywhere}
+.workout-launch small{color:#c4c5c2;font-size:14px}
+.workout-launch button{width:100%;white-space:normal;overflow-wrap:anywhere}
+.workout-launch .primary,#journal button[type=submit].primary,.workout-result .primary{min-height:56px;background:var(--lime);color:#101309;font-size:17px}
+#journal .rest-tracker{position:sticky;top:6px;z-index:5;background:#1c2019;border:1px solid #465438;box-shadow:0 6px 16px #0006;padding:6px 9px;gap:0;margin:0 -12px}
+.rest-line{display:grid;grid-template-columns:auto auto minmax(60px,1fr) auto;align-items:center;gap:6px}
+#journal .rest-line strong{font-size:22px}
+#journal .rest-line select{padding:4px;min-width:0;width:100%;font-size:14px;min-height:44px}
+#journal .rest-line button{padding:3px;font-size:13px;min-height:44px}
+.rest-line b{font-size:14px;white-space:nowrap}
+.rest-tracker small:not(:empty){padding:5px 0}
+#journal .journal-set{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;scroll-margin-top:96px}
+#journal .set-mark{min-height:50px;font-weight:700;font-size:16px}
+#journal .journal-set:not(.done) .set-mark{border-color:#64744c;color:var(--lime)}
+#journal .journal-exercise{min-width:0}
+#journal .journal-exercise input{scroll-margin-top:98px;font-size:16px}
+.workout-result{border-color:var(--lime);overflow-wrap:anywhere}
+.workout-result strong{display:block;color:var(--lime);margin-bottom:16px}
+@media(max-width:370px){#journal .rest-line strong{font-size:18px}.rest-line{gap:3px}#journal .rest-line button{font-size:12px}}

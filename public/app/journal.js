@@ -14,7 +14,7 @@ function trainingFields(container,initial,planMode,tracker=null){
   if(fields.length>=12)return;
   const box=el('div',undefined,'journal-exercise'),heading=el('div',undefined,'section-title');
   const field={box,sets:[]};fields.push(field);
-  heading.append(el('h3','Упражнение'),jbutton('Убрать',()=>{fields.splice(fields.indexOf(field),1);box.remove()},'text-button'));box.append(heading);
+  heading.append(el('h3','Упражнение'),jbutton('Убрать',()=>{fields.splice(fields.indexOf(field),1);box.remove();tracker?.refresh()},'text-button'));box.append(heading);
   const exercise=jfield('Название','text',x.name,{maxLength:60,placeholder:'Например, жим лёжа'});field.name=exercise.input;box.append(exercise.wrap);if(typeof exercisePicker==='function')box.append(exercisePicker(exercise.input));
   if(planMode){
    const grid=el('div',undefined,'journal-fields');
@@ -26,15 +26,32 @@ function trainingFields(container,initial,planMode,tracker=null){
     if(field.sets.length>=10)return;
     const line=el('div',undefined,'journal-set');
     const reps=jfield('Повт.','number',s.reps??'',{min:1,max:100,step:1}),weight=jfield('Кг','number',s.weight??'',{min:0,max:1000,step:0.01});
-    const set={reps:reps.input,weight:weight.input,done:!tracker};field.sets.push(set);line.append(reps.wrap,weight.wrap,jbutton('×',()=>{field.sets.splice(field.sets.indexOf(set),1);line.remove()},'journal-remove'));rows.append(line);
-    if(tracker){reps.input.required=false;weight.input.required=false;const mark=jbutton('✓ Подход',()=>{if(set.done){set.done=false;mark.textContent='✓ Подход';line.classList.toggle('done',false);mark.setAttribute('aria-pressed','false');return}if(!reps.input.value||weight.input.value===''||!reps.input.checkValidity()||!weight.input.checkValidity()){tracker.notice('Укажи фактические повторения и вес (0 кг без отягощения).');return}set.done=true;mark.textContent='✓ Выполнено';line.classList.toggle('done',true);mark.setAttribute('aria-pressed','true');tracker.complete() },'set-mark');mark.setAttribute('aria-pressed','false');line.append(mark);const unmark=()=>{if(set.done){set.done=false;mark.textContent='✓ Подход';line.classList.toggle('done',false);mark.setAttribute('aria-pressed','false')}};reps.input.addEventListener('input',unmark);weight.input.addEventListener('input',unmark)}
+    const set={reps:reps.input,weight:weight.input,done:!tracker};field.sets.push(set);line.append(reps.wrap,weight.wrap,jbutton('×',()=>{field.sets.splice(field.sets.indexOf(set),1);line.remove();tracker?.refresh()},'journal-remove'));rows.append(line);
+    if(tracker){reps.input.required=false;weight.input.required=false;const mark=jbutton('✓ Подход',()=>{if(set.done){set.done=false;mark.textContent='✓ Подход';line.classList.toggle('done',false);mark.setAttribute('aria-pressed','false');tracker.undo(mark);return}if(!reps.input.value||weight.input.value===''||!reps.input.checkValidity()||!weight.input.checkValidity()){tracker.notice('Укажи фактические повторения и вес (0 кг без отягощения).');return}set.done=true;mark.textContent='✓ Выполнено';line.classList.toggle('done',true);mark.setAttribute('aria-pressed','true');tracker.complete(mark) },'set-mark');mark.setAttribute('aria-pressed','false');line.append(mark);const unmark=()=>{if(set.done){set.done=false;mark.textContent='✓ Подход';line.classList.toggle('done',false);mark.setAttribute('aria-pressed','false');tracker.undo(mark)}};reps.input.addEventListener('input',unmark);weight.input.addEventListener('input',unmark)}
    };
-   (Array.isArray(x.sets)?x.sets:[{}]).forEach(addSet);box.append(jbutton('＋ Подход',()=>addSet(),'text-button'));
-   if(tracker){const last=el('p',undefined,'muted');const update=()=>{const best=tracker.previous(exercise.input.value);last.textContent=best?'Прошлая тренировка: '+best.reps+' × '+best.weight+' кг':''};exercise.input.addEventListener('input',update);exercise.input.addEventListener('change',update);update();box.append(last,jbutton('Подставить прошлые веса',()=>{const best=tracker.previous(exercise.input.value);if(!best){tracker.notice('Для этого упражнения нет истории.');return}for(const a of field.sets){if(!a.done){a.weight.value=best.weight;if(!a.reps.value)a.reps.value=best.reps}}},'text-button'));}
+   (Array.isArray(x.sets)?x.sets:[{}]).forEach(addSet);box.append(jbutton('＋ Подход',()=>{
+    const prev=field.sets.at(-1);addSet(prev?{reps:prev.reps.value,weight:prev.weight.value}:{});tracker?.refresh();
+   },'text-button'));
+   if(tracker){
+    const last=el('p','','muted'),fill=jbutton('Взять вес и повторы',()=>{
+     const previous=tracker.previous(exercise.input.value);
+     field.sets.forEach((set,i)=>{
+      const value=previous[i]||previous.at(-1);
+      if(value&&!set.done){set.weight.value=value.weight;set.reps.value=value.reps}
+     });
+    },'text-button');
+    const update=()=>{
+     const previous=tracker.previous(exercise.input.value);
+     last.hidden=fill.hidden=!previous.length;
+     last.textContent='В прошлый раз · '+previous.map(s=>s.weight+' кг × '+s.reps).join(' / ');
+    };
+    exercise.input.addEventListener('input',update);exercise.input.addEventListener('change',update);
+    update();box.insertBefore(last,rows);box.insertBefore(fill,rows);
+   }
   }
   container.insertBefore(box,add);
  }
- const add=jbutton('＋ Упражнение',()=>addExercise(),'secondary');container.append(add);
+ const add=jbutton('＋ Упражнение',()=>{addExercise();tracker?.refresh()},'secondary');container.append(add);
  (initial?.length?initial:[{}]).forEach(addExercise);
  return ()=>fields.map(f=>planMode?{name:f.name.value,sets:Number(f.count.value),reps:Number(f.reps.value),weight:f.weight.value===''?null:Number(f.weight.value)}:{name:f.name.value,sets:f.sets.filter(s=>!tracker||s.done).map(s=>({reps:Number(s.reps.value),weight:s.weight.value===''?null:Number(s.weight.value)}))});
 }
@@ -71,7 +88,7 @@ function trainingPlanEditor(c){
  const submit=el('button','Назначить всю программу','primary');submit.type='submit';form.append(submit,jbutton('Отмена',()=>{coachEditor=null;renderCoach()}));
  form.addEventListener('submit',e=>{e.preventDefault();if(coachBusy)return;const values={code:c.code,title:title.input.value,days:fields.map(f=>({title:f.title.value,exercises:f.read()}))};confirmCoach('Назначить программу на '+fields.length+' трен. дн.?',()=>mutate('training_plan',values))});wrap.append(form);return wrap;
 }
-function renderPlanChoices(panel,plan,source='coach'){
+function renderPlanChoices(panel,plan,source='coach',onPick){
  const days=planDays(plan);if(!days.length){panel.append(el('p','Тренер пока не назначил структурированную тренировку.'));return}
  const ai=source==='ai';let chosen=Math.min(Math.max(0,ai?journalAIDay:journalPlanDay),days.length-1);
  if(plan.days)panel.append(el('h3',plan.title),el('p',days.length+' трен. дн. · выбери день'));
@@ -81,7 +98,7 @@ function renderPlanChoices(panel,plan,source='coach'){
   const d=days[i];detail.replaceChildren();detail.append(el('h3',d.title));for(const x of d.exercises)detail.append(el('p',planExerciseText(x)));
   detail.append(jbutton(days.length>1?'Начать день '+(i+1):'Начать по плану',()=>startJournal(d),'primary'));
  }
- if(days.length>1){for(let i=0;i<days.length;i++)choices.append(jbutton('День '+(i+1),()=>show(i),'program-day-button'));panel.append(choices)}
+ if(days.length>1){for(let i=0;i<days.length;i++)choices.append(jbutton('День '+(i+1),()=>{show(i);onPick?.(days[i],source)},'program-day-button'));panel.append(choices)}
  panel.append(detail);show(chosen);
 }
 async function journalRequest(action,extra={}){
@@ -96,17 +113,37 @@ async function journalRequest(action,extra={}){
 async function loadJournal(){if(await journalRequest('journal_dashboard')){if(!journalDraft)renderJournal()}}
 function startJournal(plan){
  if(journalBusy)return;
- journalDraft={id:nonce(),title:plan?.title||'',date:dayKey(Date.now()),exercises:plan?.exercises.map(x=>({name:x.name,sets:Array.from({length:x.sets},()=>({reps:x.reps,weight:x.weight??previousStrengthSet(journalData?.sessions||[],x.name)?.weight??''}))}))||[]};
- renderJournal();
+ const exercises=(plan?.exercises||[]).map(x=>{
+  const past=previousStrengthSets(journalData?.sessions||[],x.name);
+  const sets=Array.isArray(x.sets)?x.sets.map(({reps,weight})=>({reps,weight})):
+   Array.from({length:x.sets},(_,i)=>({reps:x.reps,weight:x.weight??(past[i]||past.at(-1))?.weight??''}));
+  return {name:x.name,sets};
+ });
+ journalDraft={id:nonce(),title:plan?.title||'Силовая тренировка',date:dayKey(Date.now()),exercises};
+ renderJournal();window.scrollTo(0,0);
+}
+function workoutTotals(exercises){
+ const sets=exercises.flatMap(x=>x.sets);
+ return {sets:sets.length,reps:sets.reduce((n,s)=>n+s.reps,0),volume:Math.round(sets.reduce((n,s)=>n+s.weight*s.reps,0)*100)/100};
+}
+function showWorkoutResult(root,completed,records){
+ const total=workoutTotals(completed),summary=el('div',undefined,'panel workout-result');
+ summary.setAttribute('role','status');
+ summary.append(el('h2','Тренировка сохранена'),el('p','Упражнений: '+completed.length+' · Подходов: '+total.sets),
+  el('strong',total.reps+' повторений · '+total.volume.toLocaleString('ru-RU')+' кг объёма'));
+ if(records.length)summary.append(el('h3','Личные рекорды'),el('p',records.join(' · ')));
+ summary.append(jbutton('Готово',()=>summary.remove(),'primary'));
+ root.prepend(summary);window.scrollTo(0,0);
 }
 function renderJournalForm(root){
  const draft=journalDraft,form=el('form',undefined,'panel hy-form');
- form.append(el('h2','Тренировка'),el('p','Отметь каждый выполненный подход. Для упражнений без дополнительного веса введи 0 кг.'));const tracker=restTracker(form,draft);
- const title=jfield('Название','text',draft.title,{maxLength:80,placeholder:'Например, Спина'}),dateInput=jfield('Дата','date',draft.date,{max:dayKey(Date.now()),min:'2000-01-01'});form.append(title.wrap,dateInput.wrap);
- const exercises=el('div',undefined,'journal-exercises');form.append(exercises);const read=trainingFields(exercises,draft.exercises,false,tracker);
- const consent=el('input');consent.type='checkbox';consent.required=true;const label=el('label',undefined,'check');label.append(consent,document.createTextNode('Согласен сохранять личные результаты до 90 дней после последнего изменения. Они не видны тренеру и другим клиентам, не отправляются ИИ.'));form.append(label);
- const save=el('button','Сохранить тренировку','primary');save.type='submit';form.append(save,jbutton('Отмена',()=>{journalDraft=null;renderJournal()}));
- form.addEventListener('submit',async e=>{e.preventDefault();const completed=read().filter(x=>x.sets.length);if(!completed.length){tracker.notice('Отметь хотя бы один выполненный подход.');return}const pr=personalRecords(journalData?.sessions||[],completed);if(await journalRequest('journal_save',{id:draft.id,title:title.input.value,date:dateInput.input.value,exercises:completed,consent:consent.checked})){journalDraft=null;renderJournal();if(pr.length)jstatus('Тренировка сохранена. Новый записанный рекорд: '+pr.join(', '))}});
+ form.append(el('h2',draft.title),el('p','Без отягощения укажи 0 кг. Сохранятся только отмеченные подходы.','muted'));const tracker=restTracker(form,draft);
+ const title=jfield('Название','text',draft.title,{maxLength:80,placeholder:'Например, Спина'}),dateInput=jfield('Дата','date',draft.date,{max:dayKey(Date.now()),min:'2000-01-01'});const meta=el('details');meta.append(el('summary','Название и дата · '+draft.date),title.wrap,dateInput.wrap);
+ meta.addEventListener('invalid',()=>meta.open=true,true);form.append(meta);
+ const exercises=el('div',undefined,'journal-exercises');form.append(exercises);const read=trainingFields(exercises,draft.exercises,false,tracker);tracker.refresh();
+ const consent=el('input');consent.type='checkbox';consent.required=true;const label=el('label',undefined,'check');label.append(consent,document.createTextNode('Согласен сохранять личные результаты до 90 дней после последнего изменения. Доступ к сводкам для тренера и ИИ даю отдельно.'));form.append(label);
+ const save=el('button','Завершить и сохранить','primary');save.type='submit';form.append(save,jbutton('Отменить тренировку',()=>journalConfirm('Выйти без сохранения подходов?',()=>{tracker.stop();journalDraft=null;renderJournal()})));
+ form.addEventListener('submit',async e=>{e.preventDefault();const completed=read().filter(x=>x.sets.length);if(!completed.length){tracker.notice('Отметь хотя бы один выполненный подход.');return}const pr=personalRecords(journalData?.sessions||[],completed);if(await journalRequest('journal_save',{id:draft.id,title:title.input.value,date:dateInput.input.value,exercises:completed,consent:consent.checked})){tracker.stop();journalDraft=null;renderJournal();showWorkoutResult(root,completed,pr)}});
  root.append(form);
 }
 function journalConfirm(message,fn){try{if(tg?.showConfirm){tg.showConfirm(message,ok=>{if(ok)fn()});return}}catch{}if(window.confirm(message))fn()}
@@ -147,11 +184,11 @@ function renderAIProgramForm(root){
  });
  root.append(form);
 }
-function renderAIProgram(root,member,plan){
+function renderAIProgram(root,member,plan,onPick){
  const panel=el('div',undefined,'panel ai-program-panel');
  panel.append(el('h2','ИИ-помощник'));
  if(plan){
-  if(member){panel.append(el('p','План создан '+dayKey(plan.generatedAt)+'. Выполняй в удобные дни с отдыхом между нагрузками на одну группу.','muted'));renderPlanChoices(panel,plan,'ai');
+  if(member){panel.append(el('p','План создан '+dayKey(plan.generatedAt)+'. Выполняй в удобные дни с отдыхом между нагрузками на одну группу.','muted'));renderPlanChoices(panel,plan,'ai',onPick);
    panel.append(el('p','Разомнись 5–10 минут, выбирай посильный вес, оставляй запас 2–3 повторения. При боли или головокружении прекрати тренировку. Программа ИИ — ориентир, а не индивидуальное назначение тренера.','muted'))}
   else panel.append(el('p','Программа сохранена. Подключи участие в клубе, чтобы начать тренировку.'));
   panel.append(jbutton('Удалить программу ИИ',()=>journalConfirm('Удалить только программу ИИ? История и план тренера останутся.',async()=>{if(await journalRequest('ai_program_delete',{confirm:true})){journalAIDay=0;renderJournal()}}),'text-button'));
@@ -171,12 +208,22 @@ function renderJournal(){
  if(!member)journalAIEditing=false;
  if(!member){const x=el('div',undefined,'panel');x.append(el('h2','Подключи клуб'),el('p','Новые записи доступны участникам клуба.'),jbutton('Подключить запись',()=>selectTab('schedule'),'primary'));root.append(x)}
  const rows=sessions.flatMap(s=>s.exercises.flatMap(e=>e.sets.map(z=>({...z,name:e.name}))));
+ let onPick;
  if(member){
+  const quick=el('div',undefined,'workout-launch');
+  const coachDays=planDays(plan),days=coachDays.length?coachDays:planDays(aiPlan);
+  let selected=days[coachDays.length?journalPlanDay:journalAIDay]||days[0];
+  const caption=el('small');
+  onPick=(day,source)=>{selected=day;caption.textContent=(source==='coach'?'План тренера':'План ИИ')+' · '+day.title};
+  if(selected){onPick(selected,coachDays.length?'coach':'ai');quick.append(caption)}
+  quick.append(jbutton('Начать тренировку',()=>startJournal(selected),'primary'));
+  if(sessions.length)quick.append(jbutton('Повторить · '+sessions[0].title,()=>startJournal(sessions[0])));
+  root.append(quick);
   const p=el('div',undefined,'panel');p.append(el('h2','План тренера'));
-  renderPlanChoices(p,plan);
+  renderPlanChoices(p,plan,'coach',onPick);
   root.append(p);
  }
- renderAIProgram(root,member,aiPlan);
+ renderAIProgram(root,member,aiPlan,onPick);
  const progress=el('div',undefined,'panel');progress.append(el('h2','Прогресс'));
  if(!rows.length)progress.append(el('p','Здесь появятся лучшие веса и история по упражнениям.'));
  else{
@@ -194,22 +241,51 @@ function renderJournal(){
  root.append(el('p','До 60 тренировок. Записи хранятся до 90 дней после последнего изменения. Отметка посещения и абонемент от дневника не зависят.','muted'));
 }
 
-function previousStrengthSet(sessions,exercise){
- const key=String(exercise||'').trim().toLocaleLowerCase('ru');if(!key)return null;
- for(const s of sessions){const x=s.exercises.find(e=>e.name.trim().toLocaleLowerCase('ru')===key);if(x?.sets?.length)return x.sets.at(-1)}
- return null;
+function previousStrengthSets(sessions,exercise){
+ const key=String(exercise||'').trim().toLocaleLowerCase('ru');if(!key)return [];
+ for(const s of sessions){
+  const sets=s.exercises.filter(e=>e.name.trim().toLocaleLowerCase('ru')===key).flatMap(x=>x.sets);
+  if(sets.length)return sets;
+ }
+ return [];
 }
 function personalRecords(sessions,exercises){
  const past=new Map();for(const s of sessions)for(const e of s.exercises){const k=e.name.trim().toLocaleLowerCase('ru');past.set(k,Math.max(past.get(k)??-1,...e.sets.map(x=>x.weight)))}
  return exercises.filter(e=>past.has(e.name.trim().toLocaleLowerCase('ru'))&&Math.max(...e.sets.map(x=>x.weight))>past.get(e.name.trim().toLocaleLowerCase('ru'))).map(e=>e.name+' '+Math.max(...e.sets.map(x=>x.weight))+' кг');
 }
 function restTracker(form,draft){
- const panel=el('div',undefined,'rest-tracker'),bar=el('div',undefined,'section-title'),clock=el('strong','00:00'),note=el('p','','muted'),seconds=jfield('Отдых, секунд','number',90,{min:15,max:600,step:5,required:false});clock.setAttribute('role','timer');bar.append(el('h3','Таймер отдыха'),clock);panel.append(bar,seconds.wrap,note);form.append(panel);
- let end=0,handle=null;
- const update=()=>{if(!form.isConnected){clearInterval(handle);handle=null;return}const remaining=Math.max(0,Math.ceil((end-Date.now())/1000));clock.textContent=String(Math.floor(remaining/60)).padStart(2,'0')+':'+String(remaining%60).padStart(2,'0');if(!remaining&&end){end=0;note.textContent='Отдых завершён.';try{tg?.HapticFeedback?.notificationOccurred('success')}catch{}clearInterval(handle);handle=null}};
- function start(){const n=Number(seconds.input.value);if(!Number.isFinite(n)||n<15||n>600){note.textContent='Выбери отдых 15–600 секунд.';return}end=Date.now()+n*1000;note.textContent='Отдых';clearInterval(handle);update();handle=setInterval(update,250)}
- panel.append(jbutton('Начать отдых',start,'secondary'),jbutton('Сбросить',()=>{end=0;clearInterval(handle);handle=null;clock.textContent='00:00';note.textContent=''},'text-button'));
- return {complete:start,notice:t=>{note.textContent=t},previous:name=>previousStrengthSet(journalData?.sessions||[],name)};
+ const panel=el('div',undefined,'rest-tracker'),count=el('b'),clock=el('strong','00:00'),note=el('small','');
+ const seconds=el('select');seconds.setAttribute('aria-label','Длительность отдыха');
+ for(let n=15;n<=600;n+=5){
+  const option=el('option',n+' с');option.value=n;seconds.append(option);
+ }
+ seconds.value='90';clock.setAttribute('role','timer');note.setAttribute('role','status');
+ let end=0,handle=null,current=null;
+ function stop(){
+  clearInterval(handle);handle=null;current=null;end=0;clock.textContent='00:00';skip.hidden=true;manual.hidden=false;note.textContent='';
+ }
+ function update(){
+  if(!form.isConnected){stop();return}
+  const n=Math.max(0,Math.ceil((end-Date.now())/1000));
+  clock.textContent=String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+  if(!n&&end){stop();note.textContent='Отдых завершён';try{tg?.HapticFeedback?.notificationOccurred('success')}catch{}}
+ }
+ function refresh(){
+  if(current&&!form.contains(current))stop();
+  const total=form.querySelectorAll('.set-mark').length,done=form.querySelectorAll('.set-mark[aria-pressed="true"]').length;
+  count.textContent=done+' / '+total;
+  count.setAttribute('aria-label','Выполнено подходов: '+done+' из '+total);
+ }
+ function start(mark){
+  stop();current=mark;end=Date.now()+Number(seconds.value)*1000;skip.hidden=false;manual.hidden=true;handle=setInterval(update,250);update();
+ }
+ const skip=jbutton('Пропустить',stop,'text-button');skip.hidden=true;
+ const bar=el('div',undefined,'rest-line');
+ const manual=jbutton('Отдых',()=>start(null),'text-button');
+ bar.append(count,clock,seconds,manual,skip);
+ panel.append(bar,note);form.append(panel);
+ return {stop,refresh,complete(mark){refresh();start(mark)},undo(mark){if(mark===current)stop();refresh()},
+  notice:t=>{note.textContent=t},previous:name=>previousStrengthSets(journalData?.sessions||[],name)};
 }
 function periodTotals(sessions,days,now=Date.now()){
  const today=dayKey(now),first=dayKey(now-(days-1)*dayms),list=sessions.filter(s=>s.date>=first&&s.date<=today),sets=list.flatMap(s=>s.exercises.flatMap(e=>e.sets));
