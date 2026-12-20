@@ -41,7 +41,7 @@ test('navigation, catalog cards and selected videos use exact curated links; cus
 });
 test('HTML includes all navigation targets and loads catalog before diary; diary uses exercise picker',()=>{
  const html=readFileSync(new URL('../public/app/index.html',import.meta.url),'utf8');
- for(const id of ['exercises','exercise-search','exercise-home','exercise-hyrox','exercise-back','exercise-journal','exercise-list','exercise-filters','exercise-count'])assert.ok(html.includes('id="'+id+'"'),id);
+ for(const id of ['exercises','exercise-search','exercise-training','exercise-hyrox','exercise-back','exercise-journal','exercise-list','exercise-filters','exercise-count'])assert.ok(html.includes('id="'+id+'"'),id);
  assert.ok(html.indexOf('/app/exercises.js')<html.indexOf('/app/journal.js'));
  assert.match(readFileSync(new URL('../public/app/journal.js',import.meta.url),'utf8'),/exercisePicker\(exercise.input\)/);
 });

@@ -36,10 +36,11 @@ test('four public tabs, fifth only owner, and child screens highlight their pare
  run('data.isOwner=true;render();selectTab("coach")');assert.equal(ids.get('coach').hidden,false);assert.equal(ids.get('coach-nav').hidden,false);
 });
 
-test('Garmin is only accessible through training, not home',()=>{assert.ok(!/Garmin|data-tab="garmin"/.test(section("home")));assert.match(section("training"),/data-tab="garmin"/);assert.match(section("home"),/home-grid-single/);assert.ok(section("garmin"));});
-test('new home uses local photo cards and real month totals, with unavailable totals distinguished from zero',()=>{
+test('Garmin is only accessible through training, not home',()=>{assert.ok(!/Garmin|data-tab="garmin"/.test(section("home")));assert.match(section("training"),/data-tab="garmin"/);assert.ok(section("garmin"));});
+test('home keeps photo cards; monthly progress and exercise library appear only in Sport',()=>{
  const home=section('home');assert.match(home,/strength\.webp/);assert.match(home,/hybrid\.webp/);
  assert.match(home,/class="sport-card sport-strength" data-tab="journal"/);assert.match(home,/class="sport-card sport-hybrid" data-tab="hyrox"/);
+ const sport=section('training');assert.doesNotMatch(home,/Мой прогресс|home-sessions|home-sets|exercise-home|Техника и видео/);assert.match(sport,/Мой прогресс/);assert.match(sport,/id="home-sessions"/);assert.match(sport,/id="home-sets"/);assert.match(sport,/id="exercise-training"/);
  const {ids,ctx,run}=setup();
  ctx.fixture={member:true,isOwner:false,slots:[],progress:{month:run('dayKey(Date.now()).slice(0,7)'),sessions:3,sets:21}};
  run('data=fixture;render()');assert.equal(ids.get('home-sessions').textContent,3);assert.equal(ids.get('home-sets').textContent,21);
