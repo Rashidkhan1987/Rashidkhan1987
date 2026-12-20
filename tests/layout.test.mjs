@@ -138,3 +138,12 @@ test('progress charts group exercise names, keep daily maximum and render a flat
  const graph=context.kiloChart('Жим',series[0].points).children.find(n=>n.tag==='svg');
  assert.equal(graph.children.find(n=>n.tag==='polyline').points,'6,49 294,49');
 });
+test('remaining nutrition handles exact, uncertain and exceeded targets',()=>{
+ const context=vm.createContext({$:()=>({}),document:{querySelectorAll:()=>[]}});
+ vm.runInContext(readFileSync(new URL('../public/app/personal.js',import.meta.url),'utf8'),context);
+ assert.equal(context.remainingFood([30,40],100,'г'),'Осталось 60–70 г');
+ assert.equal(context.remainingFood([40,40],100,'г'),'Осталось 60 г');
+ assert.equal(context.remainingFood([90,105],100,'г'),'Цель в пределах оценки');
+ assert.equal(context.remainingFood([110,120],100,'г'),'Сверх цели 10–20 г');
+ assert.equal(context.remainingFood([100,100],100,'г'),'Цель достигнута');
+});

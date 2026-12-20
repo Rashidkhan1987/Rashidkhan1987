@@ -298,3 +298,14 @@ nav button,nav.owner button{font-size:clamp(10px,2.7vw,12px);min-height:52px}
 #cal-controls button{padding:5px 0;font-size:14px;min-height:44px}
 #schedule .slot.mine{gap:5px;flex-wrap:wrap}
 #schedule .slot.mine button{padding:10px 8px}
+.food-summary summary,#personal .hy-form summary{padding:14px 0;color:var(--lime);cursor:pointer}
+.food-metric{display:grid;grid-template-columns:1fr auto;gap:6px;padding:12px 0;border-bottom:1px solid var(--line);align-items:center}
+.food-metric strong{font-size:15px;text-align:right}
+.food-metric progress,.food-metric small{grid-column:1/-1;width:100%}
+.food-metric progress{height:7px;accent-color:var(--lime)}
+.food-metric small{color:#c4c7bd}
+.food-product{display:grid;grid-template-columns:minmax(0,1fr) 82px 40px;gap:6px;align-items:end;margin:8px 0}
+.food-product label,#personal .hy-form>*{min-width:0}
+.food-product button{min-height:44px;font-size:22px}
+#personal .hy-form input{max-width:100%;min-width:0}
+#personal .hy-form{grid-template-columns:minmax(0,1fr)}

@@ -53,3 +53,28 @@ test('coach copies and templates only as owner; copied HYROX plan has new identi
  const c=(await coachDashboard(token,99,db)).clients.find(x=>x.code===code(2));assert.notEqual(c.hyroxPlan.id,m.hyroxPlan.id);assert.equal(c.hyroxPlan.title,'Run');
  }finally{if(old===undefined)delete process.env.ADMIN_TELEGRAM_CHAT_ID;else process.env.ADMIN_TELEGRAM_CHAT_ID=old}
 });
+
+test('daily nutrition totals use Sakhalin, include older rows and preserve private goals',async()=>{
+ const {db,rows,p}=setup();
+ const goals={kcal:2200,protein:135},opts={confirm:true,goals};
+ await assert.rejects(p(1,'food_goals',opts),{status:403});
+ await p(1,'personal_adult',{confirm:true,adult:true});
+ await p(2,'personal_adult',{confirm:true,adult:true});
+ await assert.rejects(p(1,'food_goals',{confirm:true,goals:{protein:-1}}));
+ await p(1,'food_goals',opts);
+ const meal={confirm:true,id:randomUUID(),date:day,description:'Рис',nutrients:{kcal:[100,130],protein:[3,5],fat:[1,1],carbs:[22,29]}};
+ await p(1,'meal_save',meal);
+ await p(1,'meal_save',{...meal,id:randomUUID(),date:'2026-12-18'});
+ await p(1,'meal_save',{...meal,id:randomUUID(),nutrients:null});
+ const state=rows.get(fitnessPath(token,1)).profile;
+ for(let i=0;i<100;i++)state.meals.push({date:'2026-12-18',description:'Суп'});
+ const read=async id=>(await p(id,'personal_dashboard',{})).personal.daily;
+ const daily=await read(1);
+ assert.equal(daily.count,2);assert.equal(daily.missing,1);assert.deepEqual(daily.totals,meal.nutrients);
+ assert.deepEqual(daily.goals,goals);assert.deepEqual((await read(2)).goals,{});
+ const tomorrow=(await personalAction(token,1,'personal_dashboard',{},{db,now:now+3*3600000})).personal.daily;
+ assert.equal(tomorrow.date,'2026-12-20');assert.equal(tomorrow.count,0);assert.deepEqual(tomorrow.goals,goals);
+ await p(1,'meal_delete',{confirm:true,date:day,index:0,description:'Рис'});
+ assert.deepEqual((await read(1)).totals.kcal,[0,0]);
+ await p(1,'food_goals_clear',{confirm:true});assert.deepEqual((await read(1)).goals,{});
+});

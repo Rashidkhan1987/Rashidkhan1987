@@ -16,25 +16,123 @@ async function jpegData(file){
  const bitmap=await createImageBitmap(file);try{const canvas=document.createElement('canvas'),scale=Math.min(1,850/Math.max(bitmap.width,bitmap.height));canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);for(const q of [.8,.65,.5,.35]){const s=canvas.toDataURL('image/jpeg',q).split(',')[1];if(s.length<=260000)return s}throw Error('Фото не удалось уменьшить.')}finally{bitmap.close()}
 }
 function fileField(label){const f=jfield(label,'file','',{required:false,accept:'image/jpeg,image/png,image/webp'});return f}
-function renderFood(root,p){
- const form=el('form',undefined,'panel hy-form'),id=nonce(),name=jfield('Блюдо','text','',{maxLength:180,placeholder:'Например, рис с курицей'}),when=jfield('Дата','date',dayKey(Date.now()),{max:dayKey(Date.now())});
- form.append(el('h2','Записать питание'),name.wrap,when.wrap);let nutrients=null;
- const file=fileField('Фото еды (по желанию)'),aiConsent=consentField('Разрешаю отправить фото еды или подтверждённый состав ИИ-сервису для распознавания и оценки; фото не сохраняется. Не загружай людей, документы или медицинские данные.');
- aiConsent.input.required=false;form.append(file.wrap,aiConsent.wrap,jbutton('Распознать фото',async()=>{if(personalBusy)return;if(!aiConsent.input.checked){ps('Подтверди отправку фото ИИ.');return}try{const out=await personalRequest('food_recognize',{confirm:true,image:await jpegData(file.input.files[0])},false);if(out?.description){name.input.value=out.description;nutrients=null;ps('Проверь распознанные продукты, прежде чем сохранить.')}else if(out)ps('Не удалось распознать продукты.')}catch(e){ps(e.message)}},'secondary'));
- if(p.adult){
-  const portions=jfield('Подтверждённые продукты и граммы','text','',{required:false,maxLength:250,placeholder:' рис 150 г, курица 100 г'}),estimateText=el('p','','muted');
-  const manual=el('details',undefined,'panel'),manualFields={};manual.append(el('summary','Ввести известные КБЖУ вручную'));
-  for(const [k,label,max] of [['kcal','Ккал',20000],['protein','Белки, г',2000],['fat','Жиры, г',2000],['carbs','Углеводы, г',2000]]){const field=jfield(label,'number','',{required:false,min:0,max,step:1});manualFields[k]=field.input;manual.append(field.wrap)}manual.append(jbutton('Применить значения',()=>{const vals={};for(const [k,input] of Object.entries(manualFields)){if(input.value===''||!input.checkValidity()){ps('Заполни четыре известных значения.');return}vals[k]=[Number(input.value),Number(input.value)]}nutrients=vals;estimateText.textContent=nutrientText(vals)},'secondary'));form.append(manual);
-  form.append(portions.wrap,jbutton('Оценить КБЖУ по составу',async()=>{if(!aiConsent.input.checked){ps('Подтверди использование ИИ.');return}const out=await personalRequest('food_estimate',{confirm:true,portions:portions.input.value},false);nutrients=out?.nutrients||null;estimateText.textContent=nutrients?nutrientText(nutrients):'Нет надёжной оценки. Можно сохранить без чисел.'},'secondary'),estimateText);
-  name.input.addEventListener('input',()=>{nutrients=null;estimateText.textContent=''});portions.input.addEventListener('input',()=>{nutrients=null;estimateText.textContent=''});
+const foodMetrics=[['kcal','Калории','ккал',20000],['protein','Белки','г',2000],['fat','Жиры','г',2000],['carbs','Углеводы','г',2000]];
+const foodRange=([low,high])=>low===high?String(low):low+'–'+high;
+function remainingFood([low,high],goal,unit){
+ if(low>goal)return 'Сверх цели '+foodRange([low-goal,high-goal])+' '+unit;
+ if(high>goal)return 'Цель в пределах оценки';
+ if(low===goal)return 'Цель достигнута';
+ return 'Осталось '+foodRange([goal-high,goal-low])+' '+unit;
+}
+function foodSummary(root,d){
+ const card=el('div',undefined,'panel food-summary'),hasGoals=Object.keys(d.goals).length>0;
+ card.append(el('h2','Сегодня · '+d.date.slice(8)+'.'+d.date.slice(5,7)),el('small','Сахалин · Записей: '+d.count,'muted'));
+ if(d.missing)card.append(el('p','Без КБЖУ: '+d.missing+'. Эти блюда не учтены в сумме и остатке.','muted'));
+ const settings=el('details'),form=el('form',undefined,'hy-form'),fields={};
+ settings.append(el('summary',hasGoals?'Изменить цели':'Задать дневные цели'));
+ form.append(el('p','Заполни нужные поля. Цели сохраняются в личном дневнике до 90 дней после изменения.','muted'));
+ for(const [key,label,unit,max] of foodMetrics){
+  const row=el('div',undefined,'food-metric'),goal=d.goals[key],range=d.totals[key];
+  row.append(el('span',label),el('strong',foodRange(range)+(goal?' / '+goal:'')+' '+unit));
+  if(goal){
+   const bar=el('progress');bar.max=goal;bar.value=Math.min(goal,range[0]);bar.setAttribute('aria-label',label+' · нижняя граница');
+   row.append(bar,el('small',remainingFood(range,goal,unit)));
+  }
+  card.append(row);
+  const field=jfield(label+', '+unit,'number',goal??'',{required:false,min:1,max,step:1});
+  fields[key]=field.input;form.append(field.wrap);
  }
- const consent=consentField('Согласен хранить запись питания до 90 дней после последнего изменения.');form.append(consent.wrap,submitButton('Сохранить блюдо'));
- form.addEventListener('submit',async e=>{e.preventDefault();await personalRequest('meal_save',{confirm:consent.input.checked,id,date:when.input.value,description:name.input.value,nutrients})});
+ form.append(submitButton('Сохранить цели'));
+ form.addEventListener('submit',e=>{
+  e.preventDefault();const goals={};
+  for(const [k,input] of Object.entries(fields))if(input.value!=='')goals[k]=Number(input.value);
+  if(!Object.keys(goals).length){ps('Укажи хотя бы одну цель.');return}
+  personalRequest('food_goals',{goals,confirm:true});
+ });
+ if(hasGoals)form.append(jbutton('Удалить цели',()=>journalConfirm('Убрать дневные цели? Блюда останутся.',()=>personalRequest('food_goals_clear',{confirm:true})),'text-button'));
+ settings.append(form);card.append(settings);root.append(card);
+}
+function renderFood(root,p){
+ if(p.adult&&p.daily)foodSummary(root,p.daily);
+ const form=el('form',undefined,'panel hy-form'),id=nonce(),name=jfield('Блюдо','text','',{maxLength:180,placeholder:'Рис с курицей'}),when=jfield('Дата','date',dayKey(Date.now()),{max:dayKey(Date.now())});
+ const file=fileField('Фото блюда'),ai=consentField('Разрешаю передать ИИ фото еды или состав для оценки. Фото не сохраняется. Не загружай людей или документы.');
+ ai.input.required=false;
+ const feedback=el('p','','muted'),portions=el('div',undefined,'food-portions'),items=[];
+ feedback.setAttribute('role','status');
+ let nutrients=null;
+ const clear=()=>{nutrients=null;feedback.textContent=''};
+ file.input.addEventListener('change',clear);
+ name.input.addEventListener('input',clear);
+ function addProduct(value=''){
+  if(items.length>=8)return;
+  const line=el('div',undefined,'food-product'),product=jfield('Продукт','text',value,{required:false,maxLength:46,placeholder:'Рис'}),grams=jfield('Граммы','number','',{required:false,min:1,max:2000,step:1});
+  const item={product:product.input,grams:grams.input};items.push(item);
+  const remove=jbutton('×',()=>{items.splice(items.indexOf(item),1);line.remove();clear()},'text-button');
+  remove.setAttribute('aria-label','Удалить продукт');
+  line.append(product.wrap,grams.wrap,remove);line.addEventListener('input',clear);portions.append(line);
+ }
+ const recognize=jbutton('Распознать фото',async()=>{
+  if(personalBusy||recognize.disabled)return;
+  recognize.after(feedback);
+  if(!ai.input.checked){feedback.textContent='Подтверди отправку фото ИИ.';return}
+  recognize.disabled=true;clear();feedback.textContent='Распознаём продукты…';
+  try{
+   const out=await personalRequest('food_recognize',{confirm:true,image:await jpegData(file.input.files[0])},false);
+   if(!out?.description){feedback.textContent=$('personal-status').textContent||'Не удалось распознать продукты.';return}
+   name.input.value=out.description;
+   if(p.adult){
+    items.length=0;portions.replaceChildren();
+    for(const value of out.description.split(/[,;]+/).map(x=>x.trim()).filter(Boolean).slice(0,8))addProduct(value);
+    feedback.textContent='Проверь продукты, укажи граммы и нажми «Рассчитать КБЖУ».';
+   }else feedback.textContent='Проверь название блюда.';
+  }catch(e){feedback.textContent=e.message}finally{recognize.disabled=false}
+ });
+ form.append(el('h2','Добавить блюдо'),file.wrap,ai.wrap,recognize,name.wrap);
+ if(p.adult){
+  addProduct();
+  const estimate=jbutton('Рассчитать КБЖУ',async()=>{
+   if(personalBusy)return;
+   estimate.after(feedback);
+   if(!ai.input.checked){feedback.textContent='Подтверди отправку состава ИИ.';return}
+   const rows=items.filter(x=>x.product.value.trim()||x.grams.value);
+   if(!rows.length||rows.some(x=>!x.product.value.trim()||!x.grams.value||!x.grams.checkValidity())){feedback.textContent='Для каждого продукта укажи название и граммы.';return}
+   const text=rows.map(x=>x.product.value.trim()+' '+x.grams.value+' г').join(', ');
+   if(!name.input.value.trim())name.input.value=rows.map(x=>x.product.value.trim()).join(', ').slice(0,180);
+   clear();feedback.textContent='Считаем КБЖУ…';
+   const out=await personalRequest('food_estimate',{confirm:true,portions:text},false);
+   if(feedback.textContent!=='Считаем КБЖУ…')return;
+   nutrients=out?.nutrients||null;feedback.textContent=nutrients?nutrientText(nutrients):$('personal-status').textContent||'Нет надёжной оценки. Введи значения вручную.';
+  });
+  const manual=el('details');manual.append(el('summary','Ввести КБЖУ вручную'));
+  const fields={};
+  for(const [key,label,unit,max] of foodMetrics){
+   const f=jfield(label+', '+unit,'number','',{required:false,min:0,max,step:1});fields[key]=f.input;manual.append(f.wrap);
+   f.input.addEventListener('input',clear);
+  }
+  manual.addEventListener('invalid',()=>manual.open=true,true);
+  manual.append(jbutton('Применить значения',()=>{
+   manual.after(feedback);
+   const n={};
+   for(const [key,input] of Object.entries(fields)){
+    if(!input.value||!input.checkValidity()){feedback.textContent='Заполни все четыре значения.';return}
+    n[key]=[Number(input.value),Number(input.value)];
+   }
+   nutrients=n;feedback.textContent=nutrientText(n);manual.open=false;
+  }));
+  form.append(portions,jbutton('+ Продукт',()=>addProduct(),'text-button'),estimate,manual);
+ }
+ const consent=consentField('Согласен хранить запись питания до 90 дней после последнего изменения.');
+ form.append(feedback,when.wrap,consent.wrap,submitButton('Сохранить блюдо'));
+ form.addEventListener('submit',e=>{
+  e.preventDefault();if(personalBusy||recognize.disabled)return;
+  const save=()=>personalRequest('meal_save',{confirm:consent.input.checked,id,date:when.input.value,description:name.input.value,nutrients});
+  if(p.adult&&!nutrients)journalConfirm('Сохранить блюдо без КБЖУ? В дневной итог оно не войдёт.',save);else save();
+ });
  root.append(form);if(!p.adult)adultPanel(root);
  root.append(el('h2','История питания'));for(const m of [...p.meals].reverse()){const c=el('div',undefined,'panel');c.append(el('h3',m.description),el('p',m.date));if(p.adult&&m.nutrients)c.append(el('p',nutrientText(m.nutrients)));c.append(jbutton('Удалить',()=>journalConfirm('Удалить блюдо?',()=>personalRequest('meal_delete',{confirm:true,index:m.index,date:m.date,description:m.description})),'text-button'));root.append(c)}
  const notes=el('div',undefined,'panel');notes.append(el('h2','Консультация по питанию'),el('p','Оценка состава приблизительная. Для персональных вопросов о питании открой личный чат с помощником.'),jbutton('Перейти в бот',()=>tg?.close(),'secondary'));root.append(notes);
 }
-const nutrientText=n=>'Оценка: '+n.kcal.join('–')+' ккал; Б '+n.protein.join('–')+' г · Ж '+n.fat.join('–')+' г · У '+n.carbs.join('–')+' г';
+const nutrientText=n=>foodRange(n.kcal)+' ккал · Б '+foodRange(n.protein)+' г · Ж '+foodRange(n.fat)+' г · У '+foodRange(n.carbs)+' г';
 function renderBody(root,p){
  if(!p.adult){adultPanel(root);for(const m of p.measurements)root.append(jbutton('Удалить замер · '+m.date,()=>deleteItem('measurements',m.id),'secondary'));return}
  const weights=p.measurements.filter(x=>x.weight>0).map(x=>({date:x.date,value:x.weight})).sort((a,b)=>a.date.localeCompare(b.date));
