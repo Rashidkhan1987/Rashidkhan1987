@@ -15,9 +15,9 @@ function stopSocRecording(){if(socRecording){socRecording.cancel=true;try{socRec
 
 const socStatus=t=>{$('social-status').textContent=t||''};
 const socRoot=()=>$('social-content');
-async function socRequest(action,fields={}){
- if(!tg?.initData)return null;if(socBusy){if(!['state','delete'].includes(action)){socStatus('Подожди завершения предыдущего запроса.');return null}for(let i=0;i<80&&socBusy;i++)await new Promise(r=>setTimeout(r,100));if(socBusy){socStatus('Соединение занято. Попробуй ещё раз.');return null}}socBusy=true;socStatus('');
- try{const r=await fetch('/api/social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...fields}),cache:'no-store'}),out=await r.json();if(!r.ok){if(r.status===401||r.status===403&&action==='state'){soc=null;socRoot().replaceChildren()}throw Error(out.error||'Ошибка соединения');}return out}catch(e){socStatus(e.message);return null}finally{socBusy=false}
+async function socRequest(action,fields={},onError=socStatus){
+ if(!tg?.initData){onError('Открой приложение заново из Telegram.');return null;}if(socBusy){if(!['state','delete'].includes(action)){onError('Подожди завершения предыдущего запроса.');return null}for(let i=0;i<80&&socBusy;i++)await new Promise(r=>setTimeout(r,100));if(socBusy){onError('Соединение занято. Попробуй ещё раз.');return null}}socBusy=true;socStatus('');
+ try{const r=await fetch('/api/social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...fields}),cache:'no-store'}),out=await r.json();if(!r.ok){if(r.status===401||r.status===403&&action==='state'){soc=null;socRoot().replaceChildren()}throw Error(out.error||'Ошибка соединения');}return out}catch(e){onError(e.message||'Нет соединения. Попробуй ещё раз.');return null}finally{socBusy=false}
 }
 async function loadSocial(){
  const n=++socGeneration;const out=await socRequest('state');if(n!==socGeneration||!isSocial())return;
@@ -93,16 +93,17 @@ function ownPostDelete(m,bubble){
  button.setAttribute('aria-label',m.isReply?'Удалить свой комментарий':'Удалить свою публикацию');
  const confirm=el('div',undefined,'post-delete-confirm');confirm.hidden=true;
  const label=el('span',m.isReply?'Удалить комментарий?':'Удалить публикацию со всеми вложениями?');
- const cancel=socialButton('Отмена',()=>{confirm.hidden=true;button.hidden=false},'secondary');
+ const error=el('span',undefined,'post-delete-error');error.hidden=true;error.setAttribute('role','alert');
+ const cancel=socialButton('Отмена',()=>{confirm.hidden=true;button.hidden=false;error.hidden=true},'secondary');
  const yes=socialButton('Удалить',async()=>{
-  if(yes.disabled)return;yes.disabled=cancel.disabled=true;
+  if(yes.disabled)return;yes.disabled=cancel.disabled=true;yes.textContent='Удаляем…';error.hidden=true;
   const v=socRoomView;
-  try{const out=await socRequest('delete',{message:m.id});if(!out)return;if(socReply?.id===m.id){socReply=null;if(v)v.reply.hidden=true}
+  try{const out=await socRequest('delete',{message:m.id},message=>{error.textContent=message;error.hidden=false});if(!out?.ok)return;if(socReply?.id===m.id){socReply=null;if(v)v.reply.hidden=true}
    // Remove only after the server confirms the deletion, then sync the feed.
    bubble.remove();if(v===socRoomView){v.signature=null;await refreshSocialRoom();socStatus('Публикация удалена.')}
-  }finally{yes.disabled=cancel.disabled=false}
+  }finally{yes.disabled=cancel.disabled=false;yes.textContent='Удалить'}
  },'post-delete-yes');
- confirm.append(label,cancel,yes);area.append(button,confirm);return area
+ confirm.append(label,cancel,yes,error);area.append(button,confirm);return area
 }
 function socBubble(m,feed=false){
  const bubble=el('article',undefined,feed?'feed-post':'social-message'+(m.mine?' mine':'')),meta=el('div',undefined,'social-meta'),who=el('div',undefined,'soc-person-meta');

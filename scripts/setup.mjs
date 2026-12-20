@@ -4,6 +4,7 @@ import {publishBoundEntry,refreshBoundChannelEntry} from '../lib/entry.mjs';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {telegram,secretFor,webhookUrl,answer} from '../lib/bot.mjs';
 import {probeMemory} from '../lib/memory.mjs';
+import {socialFailureCode,SocialStorageError,probeSocialDeletion} from '../lib/social.mjs';
 const status={service:'fitness-ai-bot',telegram:'not_checked',ai:'not_checked'};
 const token=process.env.TELEGRAM_BOT_TOKEN;
 if(process.env.VERCEL_ENV==='production' && token){
@@ -25,7 +26,8 @@ if(process.env.VERCEL_ENV==='production' && token){
   try{status.entry=(await publishBoundEntry(token)).status;console.log('Group entry status:',status.entry)}catch{status.entry='error';console.error('Group entry setup failed');}
  }
  try{status.channelMenu=(await refreshBoundChannelEntry(token)).status;console.log('Channel menu setup status:',status.channelMenu)}catch{status.channelMenu='error';console.error('Channel menu setup failed');}
- try{await probeMemory();status.memory='verified';}catch{status.memory='unavailable';console.error('Private storage check failed');}
+ try{await probeMemory();status.memory='verified';}catch(e){status.memory='unavailable';console.error('Private storage create/update/delete check failed',socialFailureCode(new SocialStorageError('probe',e)));}
+ try{await probeSocialDeletion();status.socialDeletion='verified';console.log('Social deletion smoke test: verified');}catch(e){status.socialDeletion='failed';console.error('Social deletion smoke test failed',socialFailureCode(e));}
  const auth=process.env.AI_GATEWAY_API_KEY||process.env.VERCEL_OIDC_TOKEN;
  if(auth){
   try{await answer('Ответь одним словом: готов.',auth);status.ai='verified';}

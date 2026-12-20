@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {socialAction,socialId} from '../lib/social.mjs';
+import {socialAction,socialId,probeSocialDeletion,socialFailureCode,SocialStorageError} from '../lib/social.mjs';
 import {socialMediaPath} from '../lib/social-media.mjs';
 import {storyAction} from '../lib/stories.mjs';
 import handler from '../api/social.js';
@@ -94,4 +94,16 @@ test('author can delete a feed photo and the stored file; other members cannot d
  await run(1,'delete',{message:photo.id});assert.equal(rows.has(path),false);
  assert.equal((await run(2,'messages',{room:'feed'})).messages.length,0);
  await assert.rejects(run(2,'media',{message:photo.id}),{status:404});
+});
+
+test('deletion retries are idempotent without giving access to someone else’s existing post',async()=>{
+ const {join,run}=setup();await join(1,'Alpha');await join(2,'Beta');await run(1,'send',{room:'feed',text:'Test',nonce:randomUUID()});
+ const post=(await run(1,'messages',{room:'feed'})).messages[0];await assert.rejects(run(2,'delete',{message:post.id}),{status:403});
+ assert.equal((await run(1,'delete',{message:post.id})).ok,true);assert.equal((await run(1,'delete',{message:post.id})).ok,true);
+});
+test('isolated storage smoke test verifies real delete path and cleans up its fixtures',async()=>{
+ const rows=new Map();let etag=0;
+ const db={read:async k=>structuredClone(rows.get(k)),write:async(k,profile,expected)=>{assert.equal(rows.get(k)?.etag,expected);const r={profile:structuredClone(profile),etag:String(++etag)};rows.set(k,r);return r},remove:async(k,expected)=>{assert.equal(rows.get(k)?.etag,expected);rows.delete(k)}};
+ await probeSocialDeletion(db);assert.equal(rows.size,0);
+ assert.equal(socialFailureCode(new SocialStorageError('write',Error('secret path; precondition failed'))),'write-conflict');
 });
