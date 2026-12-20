@@ -97,3 +97,18 @@ test('legacy channel post 21 is replaced once and only unpinned after verificati
  assert.equal((await run()).pinConfirmed,true);assert.equal((await run()).status,'already_pinned');
  assert.equal(posts,1);assert.equal(unpins,1);
 });
+test('Main Mini App activation switches both channel links in place',async()=>{
+ let edited;
+ const db={read:async()=>({profile:{status:'pinned',direct:false,messageId:24},etag:'old'}),write:async()=>{}};
+ const send=async(t,m,b)=>{
+ if(m==='getChat')return {id:-100222,title:'Gsport Fitness',type:'channel',pinned_message:{message_id:24}};
+ if(m==='getMe')return {id:123,username:'FitBot',has_main_web_app:true};
+ if(m==='getChatMember')return b.user_id===99?{status:'creator'}:{status:'administrator',can_post_messages:true,can_edit_messages:true};
+ if(m==='editMessageText'){edited=b;return {message_id:24}}
+ if(m==='pinChatMessage')return true;
+ throw Error(m)};
+ const result=await pinGroupApp('t',-100222,{db,send,owner:99});
+ assert.equal(result.direct,true);assert.equal(edited.message_id,24);
+ assert.ok(edited.text.endsWith('https://t.me/FitBot?startapp'));
+ assert.equal(edited.reply_markup.inline_keyboard[0][0].url,'https://t.me/FitBot?startapp');
+});
