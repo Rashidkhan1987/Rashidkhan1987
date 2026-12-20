@@ -41,9 +41,10 @@ function render(){
  renderHomeProgress(data.progress);
  const a=data.account,mine=data.slots.filter(s=>s.mine),first=mine[0];
  const next=data.slots.filter(s=>s.at>Date.now()&&(s.mine||data.member)).sort((a,b)=>Number(b.mine)-Number(a.mine)||a.at-b.at)[0];
+ $('booking-summary').hidden=!next;
  $('quick-label').textContent=next?(next.mine?'Твоя запись · Сахалин':'Свободно · Сахалин'):'Тренировки с тренером';
  $('quick-time').textContent=next?date(next.at,{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}):'Выбрать время';
- $('quick-action').textContent=next?(next.mine?'Изменить':'Записаться'):'Календарь';
+ $('quick-action').textContent=next?(next.mine?'К записи':'Записаться'):'Календарь';
  $('quick-action').disabled=busy;
  const calendar=()=>{week=next?Math.max(0,Math.min(12,Math.floor((Date.parse(dayKey(next.at))-Date.parse(dayKey(Date.now())))/(7*dayms)))):0;buildSlots();selectTab('schedule')};
  $('quick-action').onclick=()=>next&&!next.mine?confirmAction('book',next):calendar();

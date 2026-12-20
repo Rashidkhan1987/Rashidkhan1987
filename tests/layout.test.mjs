@@ -15,7 +15,7 @@ function setup(){
 test('home contains no profile information and personal routes remain accessible',()=>{
  const home=section('home'),profile=section('profile');assert.ok(home&&profile);
  for(const id of ['next-value','next-caption','profile-units','profile-visits','profile-code','program']){assert.ok(profile.includes('id="'+id+'"'));assert.ok(!home.includes('id="'+id+'"'))}
- assert.match(home,/data-tab="schedule"/);assert.match(home,/quick-ai/);assert.match(home,/data-tab="run"/);
+ assert.doesNotMatch(home,/data-tab="schedule"/);assert.match(home,/quick-ai/);assert.match(home,/data-tab="run"/);
  assert.match(profile,/data-tab="schedule"/);assert.match(profile,/data-tab="pass"/);
  assert.match(section('schedule'),/data-tab="profile"/);assert.match(section('pass'),/data-tab="profile"/);
  for(const id of ['run','journal','garmin','exercises'])assert.ok(section(id));
@@ -83,8 +83,12 @@ test('feed has no visible navigation or badge, and profile retains client shortc
  assert.doesNotMatch(section('home'),/data-tab="feed"/);
 });
 
-test('booking last, daily Sakhalin running cycle with one interval and one rest day',()=>{
- const home=section('home');assert.ok(home.indexOf('quick-book')>home.indexOf('quick-ai'));
+test('booking is in the calendar above the weekly slots',()=>{
+ assert.doesNotMatch(section('home'),/quick-book/);
+ assert.match(section('schedule'),/Запись к тренеру[\s\S]*quick-book[\s\S]*quick-action[\s\S]*id="slots"/);
+});
+test('daily Sakhalin running cycle with one interval and one rest day',()=>{
+
  const {ctx,run}=setup();
  for(let w=0;w<4;w++){
   const plans=Array.from({length:7},(_,i)=>{ctx.at=Date.UTC(2026,11,20+w*7+i,13);return run('dailyRun(at)')});
