@@ -257,3 +257,8 @@ nav button,nav.owner button{font-size:clamp(10px,2.7vw,12px);min-height:52px}
 #home{gap:10px}
 #quick-date{min-height:44px;align-content:center}
 #stories .story-chip:only-child:has(.add){flex-direction:row} #home .sport-card img{object-position:50% 40%}
+#home .sport-run .sport-card-copy{flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:5px;background:linear-gradient(65deg,#000d,transparent 82%)}
+#home .sport-run img{object-position:65% 40%}
+#run-summary{color:#fff;font-size:14px;line-height:1.25;text-shadow:0 1px 4px #000}
+#run-list li{line-height:1.55;padding:16px 4px}
+#run-stage:not(:empty){line-height:1.5;margin:12px 0}

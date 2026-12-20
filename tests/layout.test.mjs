@@ -94,3 +94,15 @@ test('booking last, daily Sakhalin running cycle with one interval and one rest 
   if(!w)assert.equal(plans[2].title,'Интервалы · 10 км');
  }
 });
+test('running shows today only with a detailed session and photo',()=>{
+ assert.match(section('home'),/running\.webp/);
+ assert.doesNotMatch(section('run'),/run-week|План недели/);
+ const {ctx,run}=setup();
+ for(let i=0;i<28;i++){
+  ctx.at=Date.UTC(2026,11,21+i);
+  const plan=run('dailyRun(at)');
+  if(plan.title==='День отдыха'){assert.ok(plan.desc.length>80);continue}
+  assert.ok(plan.stages.length>=4);
+  if(plan.title.endsWith('мин'))assert.equal(plan.stages.reduce((n,x)=>n+Number(x.match(/(\d+) мин/)[1]),0),Number(plan.title.match(/(\d+) мин/)[1]));
+ }
+});
