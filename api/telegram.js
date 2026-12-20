@@ -1,3 +1,4 @@
+import {memoryAction,memoryNotice} from '../lib/sport-memory.mjs';
 import {appHereCommand,appStartCommand,pinGroupApp} from '../lib/group-app.mjs';
 import {miniButton} from '../lib/app-link.mjs';
 import {workoutRoute,replyWorkout} from '../lib/workout-publish.mjs';
@@ -8,7 +9,7 @@ import {clubUpdate,bookingRoute} from '../lib/club.mjs';
 import {fitnessEnabledFor,fitnessUpdate,fitnessMenu,getFitnessContext,reserveAI} from '../lib/fitness.mjs';
 import { verify, telegram, question, welcome, answer, localConsultationReply } from '../lib/bot.mjs';
 import {profilePath,memoryCommand,handleMemory,storage,safeProfile,rememberTopic} from '../lib/memory.mjs';
-import {dialogPath,dialogCommand,handleDialog,priorReply,rememberReply,quotedReply,priorContext,enableContext,rememberExchange,contextTerms,contextMenu,contextSettings} from '../lib/dialog.mjs';
+import {dialogPath,dialogCommand,handleDialog,priorReply,rememberReply,quotedReply,contextMenu,contextSettings} from '../lib/dialog.mjs';
 import {administratorId,personalChat,coachRequest,coachUrl,sharePath,shareCommand,handleShare,copyConsultation} from '../lib/privacy.mjs';
 import {menuAction,memoryTerms,removeMenu} from '../lib/menu.mjs';
 import {bindDaily,isDailyBind} from '../lib/daily.mjs';
@@ -39,9 +40,9 @@ export default { async fetch(request) {
    await telegram(token,'answerCallbackQuery',{callback_query_id:cb.id});
    const dp=dialogPath(token,id,id);
    if(cb.data==='context:skip')return new Response('OK');
-   if(cb.data==='context:on'){await handleMemory({name:'memory_on'},profilePath(token,id,id));await enableContext(dp);await telegram(token,'sendMessage',{chat_id:id,text:'✅ Контекст включён. Продолжай разговор, я учту твои предыдущие ответы. Старые сообщения до включения недоступны.',reply_markup:contextSettings});}
+   if(cb.data==='context:on'){await memoryAction(token,id,{op:'enable',confirm:true});await telegram(token,'sendMessage',{chat_id:id,text:'✅ Спортивная память включена. Буду учитывать выбранные параметры и общие темы вопросов. Для точного продолжения нажми «Ответить» на мой совет.',reply_markup:contextSettings});}
    else if(cb.data==='context:off'){await handleDialog('dialog_off',dp);await handleMemory({name:'forget'},profilePath(token,id,id));await telegram(token,'sendMessage',{chat_id:id,text:'Контекст и память фитнес-параметров выключены и удалены. Дневники не затронуты.',reply_markup:contextSettings});}
-   else if(cb.data==='context:settings')await telegram(token,'sendMessage',{chat_id:id,text:contextTerms,reply_markup:{inline_keyboard:[...contextMenu.inline_keyboard,[{text:'Удалить контекст и память профиля',callback_data:'context:off'}]]}});
+   else if(cb.data==='context:settings')await telegram(token,'sendMessage',{chat_id:id,text:memoryNotice+' Открой приложение → Профиль → Память ИИ.',reply_markup:{inline_keyboard:[...contextMenu.inline_keyboard,[{text:'Редактировать в приложении',web_app:miniButton.web_app}],[{text:'Удалить контекст и память профиля',callback_data:'context:off'}]]}});
    return new Response('OK');
   }
   const v2=fitnessEnabledFor(update.callback_query?.from?.id||message?.from?.id);
@@ -91,7 +92,7 @@ export default { async fetch(request) {
   const dp=dialogPath(token,message.chat.id,message.from?.id);
   const path=profilePath(token,message.chat.id,message.from?.id);
   if(action==='menu'||question(message,bot.username)?.welcome){
-   await telegram(token,'sendMessage',{chat_id:message.chat.id,text:welcome+'\n\nЧтобы я помнил твои ответы между сообщениями, открой память диалога.',reply_markup:contextSettings});
+   await telegram(token,'sendMessage',{chat_id:message.chat.id,text:welcome+'\n\nЧтобы я учитывал твои цели и спортивные предпочтения, открой память ИИ.',reply_markup:contextSettings});
    return new Response('OK');
   }
   if(action==='memoryOn'){
@@ -143,7 +144,8 @@ export default { async fetch(request) {
    if(claim!=='claimed')return new Response('Retry',{status:503});
    let old=null;
    if(dp)try{dialogOld=await storage.read(dp)}catch{console.error('Dialog read unavailable');}
-   const history=priorContext(dialogOld?.profile,thread);
+   const history=[];
+   if(dialogOld?.profile?.version===2){try{await storage.remove(dp,dialogOld.etag);}catch{console.error('Legacy dialog cleanup unavailable');}dialogOld=null;}
    const reference=quotedReply(message,bot.username)||(!history.length?priorReply(dialogOld?.profile,thread):null);
    if(path)try{old=await storage.read(path)}catch{console.error('Memory read unavailable');}
    try {
@@ -151,7 +153,7 @@ export default { async fetch(request) {
     if(!await reserveAI(token,message.from.id,'text',storage,new Date(),{accessChecked:true})){await telegram(token,'sendMessage',{chat_id:message.chat.id,text:'Лимит ИИ-консультаций исчерпан или сервис временно недоступен. Связь с тренером доступна.',reply_markup:v2?fitnessMenu:contextSettings});return new Response('OK');}
     if(v2){
      const profileV2=await getFitnessContext(token,message.from.id);
-     if(profileV2)context={...context,fitnessProfile:profileV2};
+     if(profileV2)context={...context,fitnessProfile:{...profileV2,...context?.attrs}};
     }
     result=await answer(q.text,process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN,fetch,context,q.screen===true,reference,history);
     if(result===null){if(isGroup)console.info('Group routing: semantic ignored');return new Response('OK');}
@@ -160,11 +162,12 @@ export default { async fetch(request) {
    }
    catch(error) { console.error('AI request failed:',error.message); if(q.uncertain)return new Response('OK'); result='Извините, ИИ временно недоступен. Попробуйте позже. При медицинских вопросах обратитесь к врачу.'; }
   }
-  if(saveDialog&&dialogOld)try{if(dialogOld.profile.version===2)await rememberExchange(dp,dialogOld,q.text,result,thread);else await rememberReply(dp,dialogOld,result,thread)}catch{console.error('Dialog update unavailable');result+='\n\n⚠️ Не удалось сохранить этот ответ в памяти. Чтобы продолжить, нажми «Ответить» на сообщение.';}
+  if(saveDialog&&dialogOld)try{if(dialogOld.profile.version===1)await rememberReply(dp,dialogOld,result,thread)}catch{console.error('Dialog update unavailable');result+='\n\n⚠️ Не удалось сохранить этот ответ в памяти. Чтобы продолжить, нажми «Ответить» на сообщение.';}
   await telegram(token,'sendMessage',{chat_id:message.chat.id,text:result,reply_markup:v2?fitnessMenu:contextSettings,reply_parameters:{message_id:message.message_id,allow_sending_without_reply:true},...(message.message_thread_id?{message_thread_id:message.message_thread_id}:{})});
   if(isGroup) console.info('Group reply delivered');
   if(saveDialog&&admin)try{await copyConsultation(token,admin,message.from.id,q.text,result)}catch{console.error('Admin copy unavailable');}
   return new Response('OK');
  } catch(error) { console.error('Webhook processing failed:',error.message?.startsWith('telegram_')?error.message:'internal'); return new Response('Retry',{status:503}); }
 }};
+
 
