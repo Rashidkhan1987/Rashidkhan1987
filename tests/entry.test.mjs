@@ -37,3 +37,17 @@ test('existing channel menu is edited in place exactly once, adds booking deep l
  const edit=calls.find(x=>x.method==='editMessageText');assert.equal(edit.body.message_id,42);assert.equal(edit.body.reply_markup.inline_keyboard[2][0].url,'https://t.me/FitBot?start=book');assert.equal(calls.filter(x=>x.method==='sendMessage').length,1);
  assert.equal((await refreshBoundChannelEntry('test',{db,send,owner:99})).status,'already_pinned');assert.equal(calls.filter(x=>x.method==='editMessageText').length,1);
 });
+
+
+test('legacy menu cleanup targets only the known bot message and is idempotent',async()=>{
+ const {removeLegacyEntry}=await import('../lib/entry.mjs');
+ const rows=new Map(),calls=[];let seq=0;
+ const db={read:async k=>rows.get(k)||null,write:async(k,v,etag)=>{assert.equal(rows.get(k)?.etag,etag);rows.set(k,{profile:structuredClone(v),etag:String(++seq)})}};
+ const send=async(t,method,body)=>{calls.push({method,body});if(method==='getChatMember')return {status:'creator'};if(method==='getMe')return {id:123,username:'FitBot'};if(method==='sendMessage')return {message_id:42};if(method==='pinChatMessage')return true;if(method==='deleteMessage')throw Error('too old');if(method==='unpinChatMessage'||method==='editMessageReplyMarkup'){assert.equal(body.message_id,42);assert.equal(body.chat_id,-123);return true}throw Error('unexpected')};
+ await publishGroupEntry('test',-123,{db,send,owner:99});
+ assert.equal((await removeLegacyEntry('test',-123,{db,send,owner:99})).status,'unpinned');
+ assert.equal((await removeLegacyEntry('test',-123,{db,send,owner:99})).status,'removed');
+ assert.equal(calls.filter(c=>c.method==='unpinChatMessage').length,1);
+ assert.equal(calls.filter(c=>c.method==='sendMessage').length,1);
+ assert.equal((await removeLegacyEntry('test',-555,{db,send,owner:99})).status,'not_found');
+});

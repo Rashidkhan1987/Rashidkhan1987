@@ -61,12 +61,6 @@
       "timezone": "Asia/Sakhalin",
       "path": "/api/backup",
       "requestMethod": "GET"
-    },
-    "hyrox-workout": {
-      "schedule": "0 9 * * *",
-      "timezone": "Asia/Sakhalin",
-      "path": "/api/workout",
-      "requestMethod": "GET"
     }
   },
   "headers": [

@@ -63,3 +63,11 @@ test('daily result saved only for verified member; shared content visible to eve
  assert.equal((await hyroxDashboard(token,2,db,+now)).results.length,0);
  await hyroxAction(token,1,'hyrox_delete',{confirm:true,resultId:nonce},{db,now:+now});assert.equal((await hyroxDashboard(token,1,db,+now)).results.length,0);
 });
+
+
+test('former workout cron cannot publish to Telegram even with valid credentials',async()=>{
+ const saved={};for(const k of ['CRON_SECRET','TELEGRAM_BOT_TOKEN','VERCEL_ENV'])saved[k]=process.env[k];
+ Object.assign(process.env,{CRON_SECRET:'fake',TELEGRAM_BOT_TOKEN:'fake',VERCEL_ENV:'production'});
+ try{const r=await dailyHandler.fetch(new Request('https://test.example/api/workout',{headers:{authorization:'Bearer fake'}}));assert.deepEqual(await r.json(),{status:'group_publication_disabled'})}
+ finally{for(const k of Object.keys(saved)){if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k]}}
+});

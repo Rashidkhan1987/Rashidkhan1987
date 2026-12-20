@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {connectChannel} from '../lib/channel.mjs';
 import {bindDaily,publishDaily} from '../lib/daily.mjs';
 
-test('channel switch requires authenticated owner, private channel and rights, then pins before switching the daily destination',async()=>{
+test('channel switch requires authenticated owner, private channel and rights, then switches without posting a menu the daily destination',async()=>{
  const old=process.env.ADMIN_TELEGRAM_CHAT_ID;process.env.ADMIN_TELEGRAM_CHAT_ID='99';
  const rows=new Map(),calls=[];let seq=0,mid=41,publicChannel=false,allowPin=false,allowRights=true;
  const db={read:async k=>rows.get(k)||null,write:async(k,v,etag)=>{assert.equal(rows.get(k)?.etag,etag);rows.set(k,{profile:structuredClone(v),etag:String(++seq)})}};
@@ -26,17 +26,13 @@ test('channel switch requires authenticated owner, private channel and rights, t
   assert.equal(calls.length,before);
   publicChannel=true;assert.equal((await connectChannel(m,'test',{db,send})).status,'not_private_channel');
   publicChannel=false;allowRights=false;assert.equal((await connectChannel(m,'test',{db,send})).status,'bot_not_admin');
-  allowRights=true;assert.equal((await connectChannel(m,'test',{db,send})).status,'posted_not_pinned');
-  assert.equal(binding().chatId,-111);
-  allowPin=true;const shared={...m,text:undefined,forward_origin:undefined,chat_shared:{request_id:734021,chat_id:-100222}};
-  const connected=await connectChannel(shared,'test',{db,send});assert.equal(connected.status,'connected');assert.equal(connected.title,'Gsport Fitness');assert.equal(connected.link,'https://t.me/c/222/42');assert.equal(connected.pinConfirmed,true);
-  const checked=await connectChannel({...m,text:'Проверить канал',forward_origin:undefined},'test',{db,send});assert.equal(checked.link,connected.link);
+  allowRights=true;
+  const shared={...m,text:undefined,forward_origin:undefined,chat_shared:{request_id:734021,chat_id:-100222}};
+  const connected=await connectChannel(shared,'test',{db,send});assert.equal(connected.status,'connected');assert.equal(connected.title,'Gsport Fitness');
+  const checked=await connectChannel({...m,text:'Проверить канал',forward_origin:undefined},'test',{db,send});assert.equal(checked.status,'connected');
   assert.equal(binding().chatId,-100222);assert.equal(binding().chatType,'channel');
-  assert.equal(calls.filter(c=>c.method==='sendMessage').length,1);
-  const repair=await connectChannel({...m,text:'Восстановить меню канала',forward_origin:undefined},'test',{db,send});
-  assert.equal(repair.link,'https://t.me/c/222/43');assert.equal(calls.filter(c=>c.method==='sendMessage').length,2);
   await connectChannel({...m,text:'Восстановить меню канала',forward_origin:undefined},'test',{db,send});
-  assert.equal(calls.filter(c=>c.method==='sendMessage').length,2);
+  assert.equal(calls.filter(c=>c.method==='sendMessage'||c.method==='pinChatMessage').length,0);
   let posts=0;const fetcher=async(url,opts)=>{posts++;assert.equal(opts.body.get('chat_id'),'-100222');return Response.json({ok:true})};
   const date=new Date('2026-12-20T00:00:00Z');
   publicChannel=true;assert.equal((await publishDaily('test',date,db,send,fetcher)).status,'channel_not_verified');assert.equal(posts,0);
@@ -44,3 +40,4 @@ test('channel switch requires authenticated owner, private channel and rights, t
   assert.equal((await publishDaily('test',date,db,send,fetcher)).status,'already_sent');assert.equal(posts,1);
  }finally{if(old===undefined)delete process.env.ADMIN_TELEGRAM_CHAT_ID;else process.env.ADMIN_TELEGRAM_CHAT_ID=old}
 });
+

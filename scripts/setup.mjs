@@ -1,6 +1,6 @@
 import {miniUrl} from '../lib/app-link.mjs';
 import {backupBusiness} from '../lib/backup.mjs';
-import {publishBoundEntry,refreshBoundChannelEntry} from '../lib/entry.mjs';
+import {removeBoundLegacyEntry} from '../lib/entry.mjs';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {telegram,secretFor,webhookUrl,answer} from '../lib/bot.mjs';
 import {probeMemory} from '../lib/memory.mjs';
@@ -22,10 +22,7 @@ if(process.env.VERCEL_ENV==='production' && token){
  } catch(e){status.telegram='connection_failed';console.error('Telegram setup failed:',e.message?.startsWith('telegram_')?e.message:'network');}
  try{await telegram(token,'setChatMenuButton',{menu_button:{type:'web_app',text:'Gsport Fitness',web_app:{url:miniUrl}}});status.miniApp='menu_registered';console.log('Mini App menu registered')}catch{status.miniApp='menu_failed';console.error('Mini App menu setup failed')}
  try{const b=await backupBusiness(token);status.backup=b.status;console.log('Business backup:',b.status)}catch{status.backup='failed';console.error('Business backup failed')}
- if(process.env.FITNESS_ENTRY_PIN_ON_DEPLOY==='1'){
-  try{status.entry=(await publishBoundEntry(token)).status;console.log('Group entry status:',status.entry)}catch{status.entry='error';console.error('Group entry setup failed');}
- }
- try{status.channelMenu=(await refreshBoundChannelEntry(token)).status;console.log('Channel menu setup status:',status.channelMenu)}catch{status.channelMenu='error';console.error('Channel menu setup failed');}
+ try{status.entry=(await removeBoundLegacyEntry(token)).status;console.log('Legacy group menu cleanup:',status.entry)}catch{status.entry='error';console.error('Legacy menu cleanup failed');}
  try{await probeMemory();status.memory='verified';}catch(e){status.memory='unavailable';console.error('Private storage create/update/delete check failed',socialFailureCode(new SocialStorageError('probe',e)));}
  try{await probeSocialDeletion();status.socialDeletion='verified';console.log('Social deletion smoke test: verified');}catch(e){status.socialDeletion='failed';console.error('Social deletion smoke test failed',socialFailureCode(e));throw Error('Social storage verification failed; preserve current deployment');}
  const auth=process.env.AI_GATEWAY_API_KEY||process.env.VERCEL_OIDC_TOKEN;
@@ -37,4 +34,5 @@ if(process.env.VERCEL_ENV==='production' && token){
 await mkdir('public',{recursive:true});
 await writeFile('public/status.json',JSON.stringify(status,null,2));
 console.log('Fitness AI setup status:',status.telegram,status.ai);
+
 

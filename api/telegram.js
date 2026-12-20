@@ -1,7 +1,7 @@
 import {workoutRoute,replyWorkout} from '../lib/workout-publish.mjs';
 import {memberAccess,claimConsultation} from '../lib/access.mjs';
 import {channelRequest,connectChannel,channelResult,channelPicker} from '../lib/channel.mjs';
-import {entryCommand,publishGroupEntry} from '../lib/entry.mjs';
+import {removeLegacyEntry} from '../lib/entry.mjs';
 import {clubUpdate,bookingRoute} from '../lib/club.mjs';
 import {fitnessEnabledFor,fitnessUpdate,fitnessMenu,getFitnessContext,reserveAI} from '../lib/fitness.mjs';
 import { verify, telegram, question, welcome, answer, localConsultationReply } from '../lib/bot.mjs';
@@ -57,20 +57,12 @@ export default { async fetch(request) {
   if(isGroup) console.info('Group message received:',message.from?.is_bot?'bot_sender':'human_sender',typeof message.text==='string'?'text':'nontext');
   if(message.from?.is_bot) return new Response('OK');
   if(isGroup){
-   // Daily articles and the persistent pinned entry are the only regular group content.
-   // Ignore all ordinary messages before even calling Telegram or the AI service.
-   if(message.from?.id!==administratorId()||!/^\/(?:pin_entry|daily_bind)(?:@\w+)?$/i.test(String(message.text||'').trim()))return new Response('OK');
+   // Group is a publication-only destination. Only the verified owner may bind it.
+   if(message.from?.id!==administratorId()||!/^\/daily_bind(?:@\w+)?$/i.test(String(message.text||'').trim()))return new Response('OK');
    const bot=await telegram(token,'getMe');
-   if(entryCommand(message.text,bot.username)){
-    if(message.from?.id===administratorId()){
-     const r=await publishGroupEntry(token,message.chat.id,{manual:true});
-     if(r.status!=='pinned'&&r.status!=='already_pinned')await telegram(token,'sendMessage',{chat_id:message.from.id,text:r.status==='posted_not_pinned'?'Сообщение с кнопками опубликовано, но не удалось закрепить. Дай боту право закреплять сообщения и повтори /pin_entry.':'Не удалось подтвердить закрепление. Проверь привязку и права администратора.',disable_notification:true});
-    }
-    return new Response('OK');
-   }
-   if(isDailyBind(message.text,bot.username)){
-    if(await bindDaily(message,token))await telegram(token,'sendMessage',{chat_id:message.chat.id,text:'✅ Ежедневная рубрика подключена. Публикация в 08:00 по Сахалину.',...(message.message_thread_id?{message_thread_id:message.message_thread_id}:{})});
-    return new Response('OK');
+   if(isDailyBind(message.text,bot.username)&&await bindDaily(message,token)){
+    try{await removeLegacyEntry(token,message.chat.id);}catch{console.warn('Legacy menu cleanup unavailable');}
+    await telegram(token,'sendMessage',{chat_id:message.from.id,text:'✅ Рубрика аминокислот подключена к группе. Ежедневно в 08:00 по Сахалину.'});
    }
    return new Response('OK');
   }
@@ -162,3 +154,4 @@ export default { async fetch(request) {
   return new Response('OK');
  } catch(error) { console.error('Webhook processing failed:',error.message?.startsWith('telegram_')?error.message:'internal'); return new Response('Retry',{status:503}); }
 }};
+
