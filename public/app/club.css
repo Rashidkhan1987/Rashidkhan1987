@@ -17,3 +17,5 @@
 #hy-live .panel h2,#race-analysis h2{font-size:21px}
 #race-today .race-focus{background:linear-gradient(120deg,#2d2915,#1a1915);border-color:#665820}
 #race-today .race-focus small{color:#ffda32}
+.shell header .brand img.mark{display:block;flex:0 0 48px;width:48px;height:48px;object-fit:contain;border-radius:0;background:transparent;box-shadow:none}
+@media(max-width:359px){.shell header .brand img.mark{width:38px;height:38px;flex-basis:38px}}

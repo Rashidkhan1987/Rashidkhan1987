@@ -54,7 +54,7 @@ test('approved home concept preserves the clean brand-first layout and concise t
  const home=section('home');
  assert.ok(!home.includes('class="home-title"'));assert.ok(!home.includes('sport-arrow'));
  assert.doesNotMatch(home,/Программа · Дневник|Подготовка · Результаты/);
- assert.match(html,/class="mark" aria-hidden="true">G\.<\/div>/);
+ assert.ok(html.includes('<img class="mark" src="/app/images/gs-monogram.svg" alt="" width="48" height="48">'));
  assert.match(home,/width="1000" height="563"/);
 });
 test('HYROX no longer offers a live simulation but race date is retained in My plan',()=>{
