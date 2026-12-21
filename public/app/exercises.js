@@ -79,7 +79,7 @@ function exercisePicker(input){
   current=exerciseCatalog.find(e=>e.strength&&normalizeExercise(e.name)===normalizeExercise(input.value))||null;
   select.value=current?.id||'';video.hidden=!current;
  }
- select.addEventListener('change',()=>{const e=exerciseCatalog.find(x=>x.id===select.value&&x.strength);if(e){input.value=e.name;match()}else{current=null;video.hidden=true}});
+ select.addEventListener('change',()=>{const e=exerciseCatalog.find(x=>x.id===select.value&&x.strength);if(e){input.value=e.name;input.dispatchEvent?.(new Event('change',{bubbles:true}));match()}else{current=null;video.hidden=true}});
  input.addEventListener('input',match);video.addEventListener('click',()=>{if(current)exerciseVideo(current)});match();return wrap;
 }
 $('exercise-training').addEventListener('click',()=>openExerciseCatalog('all','profile'));
@@ -89,4 +89,5 @@ $('exercise-back').addEventListener('click',()=>selectTab(exerciseBack));
 $('exercise-search').addEventListener('input',renderExerciseCatalog);
 
 $('exercise-ai').addEventListener('click',()=>{if(typeof openJournalAI==='function')openJournalAI()});
+
 

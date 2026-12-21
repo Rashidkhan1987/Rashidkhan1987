@@ -13,7 +13,7 @@ function trainingFields(container,initial,planMode,tracker=null){
  function addExercise(x={}){
   if(fields.length>=12)return;
   const box=el('div',undefined,'journal-exercise'),heading=el('div',undefined,'section-title');
-  const field={box,sets:[]};fields.push(field);
+  const field={box,source:x,sets:[]};fields.push(field);
   heading.append(el('h3','Упражнение'),jbutton('Убрать',()=>{fields.splice(fields.indexOf(field),1);box.remove();tracker?.refresh()},'text-button'));box.append(heading);
   const exercise=jfield('Название','text',x.name,{maxLength:60,placeholder:'Например, жим лёжа'});field.name=exercise.input;box.append(exercise.wrap);if(typeof exercisePicker==='function')box.append(exercisePicker(exercise.input));
   if(planMode){
@@ -27,7 +27,7 @@ function trainingFields(container,initial,planMode,tracker=null){
     const line=el('div',undefined,'journal-set');
     const reps=jfield('Повт.','number',s.reps??'',{min:1,max:100,step:1}),weight=jfield('Кг','number',s.weight??'',{min:0,max:1000,step:0.01});
     const set={reps:reps.input,weight:weight.input,done:!tracker};field.sets.push(set);line.append(reps.wrap,weight.wrap,jbutton('×',()=>{field.sets.splice(field.sets.indexOf(set),1);line.remove();tracker?.refresh()},'journal-remove'));rows.append(line);
-    if(tracker){reps.input.required=false;weight.input.required=false;const mark=jbutton('✓ Подход',()=>{if(set.done){set.done=false;mark.textContent='✓ Подход';line.classList.toggle('done',false);mark.setAttribute('aria-pressed','false');tracker.undo(mark);return}if(!reps.input.value||weight.input.value===''||!reps.input.checkValidity()||!weight.input.checkValidity()){tracker.notice('Укажи фактические повторения и вес (0 кг без отягощения).');return}set.done=true;mark.textContent='✓ Выполнено';line.classList.toggle('done',true);mark.setAttribute('aria-pressed','true');tracker.complete(mark) },'set-mark');mark.setAttribute('aria-pressed','false');line.append(mark);const unmark=()=>{if(set.done){set.done=false;mark.textContent='✓ Подход';line.classList.toggle('done',false);mark.setAttribute('aria-pressed','false');tracker.undo(mark)}};reps.input.addEventListener('input',unmark);weight.input.addEventListener('input',unmark)}
+    if(tracker){reps.input.required=false;weight.input.required=false;const mark=jbutton('✓ Подход',()=>{if(set.done){set.done=false;mark.textContent='✓ Подход';line.classList.toggle('done',false);mark.setAttribute('aria-pressed','false');tracker.undo(mark);return}if(!reps.input.value||weight.input.value===''||!reps.input.checkValidity()||!weight.input.checkValidity()){tracker.notice('Укажи фактические повторения и вес (0 кг без отягощения).');return}set.done=true;mark.textContent='✓ Выполнено';line.classList.toggle('done',true);mark.setAttribute('aria-pressed','true');tracker.complete(mark) },'set-mark');mark.setAttribute('aria-pressed','false');line.append(mark);if(s.done===true&&s.weight!==''&&s.reps!==''&&reps.input.checkValidity()&&weight.input.checkValidity()){set.done=true;mark.textContent='✓ Выполнено';line.classList.toggle('done',true);mark.setAttribute('aria-pressed','true')}const unmark=()=>{if(set.done){set.done=false;mark.textContent='✓ Подход';line.classList.toggle('done',false);mark.setAttribute('aria-pressed','false');tracker.undo(mark)}};reps.input.addEventListener('input',unmark);weight.input.addEventListener('input',unmark)}
    };
    (Array.isArray(x.sets)?x.sets:[{}]).forEach(addSet);box.append(jbutton('＋ Подход',()=>{
     const prev=field.sets.at(-1);addSet(prev?{reps:prev.reps.value,weight:prev.weight.value}:{});tracker?.refresh();
@@ -40,17 +40,42 @@ function trainingFields(container,initial,planMode,tracker=null){
       if(value&&!set.done){set.weight.value=value.weight;set.reps.value=value.reps}
      });
     },'text-button');
+    const hint=el('p','','muted');
+    let original=exercise.input.value;
+    const replace=()=>{
+     if(original===exercise.input.value)return;
+     if(field.sets.some(s=>s.done)){exercise.input.value=original;tracker.notice('Для замены сначала сними отметки выполненных подходов.');return}
+     original=exercise.input.value;x.fixed=false;x.target=null;
+     const prev=tracker.previous(original);
+     field.sets.forEach((s,i)=>{s.weight.value=(prev[i]||prev.at(-1))?.weight??''});
+    };
+    exercise.input.addEventListener('change',replace);
+    exercise.input.addEventListener('input',()=>{if(field.sets.some(s=>s.done))exercise.input.value=original});
     const update=()=>{
      const previous=tracker.previous(exercise.input.value);
+     const info=strengthHint(journalData?.sessions||[],exercise.input.value,field.sets.length,x.target,x.fixed);
+     hint.hidden=!info;if(info){hint.textContent=info.text;if(hint.style)hint.style.color=info.color}
      last.hidden=fill.hidden=!previous.length;
      last.textContent='В прошлый раз · '+previous.map(s=>s.weight+' кг × '+s.reps).join(' / ');
     };
     exercise.input.addEventListener('input',update);exercise.input.addEventListener('change',update);
-    update();box.insertBefore(last,rows);box.insertBefore(fill,rows);
+    update();box.insertBefore(hint,rows);box.insertBefore(last,rows);
+    if(typeof exerciseCatalog!=='undefined'){
+     const alternatives=el('div');box.insertBefore(alternatives,rows);
+     const suggest=()=>{
+      alternatives.replaceChildren();
+      const item=exerciseCatalog.find(e=>e.name===exercise.input.value&&e.strength);
+      if(!item)return;
+      for(const e of exerciseCatalog.filter(e=>e.strength&&e.id!==item.id&&[['squat','legpress'],['rdl','rdl-db'],['bench','pushup'],['pullup','lat']].some(pair=>pair.includes(item.id)&&pair.includes(e.id))).slice(0,2)){
+       alternatives.append(jbutton('Заменить на «'+e.name+'»',()=>{exercise.input.value=e.name;exercise.input.dispatchEvent(new Event('change',{bubbles:true}));exercise.input.dispatchEvent(new Event('input',{bubbles:true}))},'text-button'));
+      }
+     };exercise.input.addEventListener('change',suggest);suggest();
+    }box.insertBefore(fill,rows);
    }
   }
   container.insertBefore(box,add);
  }
+ if(tracker)tracker.snapshot=()=>fields.map(f=>({name:f.name.value,target:f.source.target,fixed:f.source.fixed,sets:f.sets.map(s=>({weight:s.weight.value,reps:s.reps.value,done:s.done}))}));
  const add=jbutton('＋ Упражнение',()=>{addExercise();tracker?.refresh()},'secondary');container.append(add);
  (initial?.length?initial:[{}]).forEach(addExercise);
  return ()=>fields.map(f=>planMode?{name:f.name.value,sets:Number(f.count.value),reps:Number(f.reps.value),weight:f.weight.value===''?null:Number(f.weight.value)}:{name:f.name.value,sets:f.sets.filter(s=>!tracker||s.done).map(s=>({reps:Number(s.reps.value),weight:s.weight.value===''?null:Number(s.weight.value)}))});
@@ -114,14 +139,19 @@ async function journalRequest(action,extra={}){
   journalData=out.journal;if(data&&journalData?.progress){data.progress=journalData.progress;renderHomeProgress(data.progress)}jstatus(out.message||'');return true;
  }catch(e){jstatus(e.message||'Не удалось подключиться.');return false}finally{journalBusy=false;inputs.forEach(([x,was])=>x.disabled=was)}
 }
-async function loadJournal(){if(await journalRequest('journal_dashboard')&&!journalDraft)renderJournal()}
+async function loadJournal(){if(await journalRequest('journal_dashboard')&&!journalDraft){
+ journalPlanDay=nextStrengthDay(journalData.plan,journalData.sessions);
+ journalAIDay=nextStrengthDay(journalData.aiPlan,journalData.sessions);
+ journalDraft=restoreStrengthDraft();renderJournal();
+ if(journalDraft)jstatus('Восстановлена незавершённая тренировка.');
+ }}
 function startJournal(plan){
  if(journalBusy)return;
  const exercises=(plan?.exercises||[]).map(x=>{
   const past=previousStrengthSets(journalData?.sessions||[],x.name);
   const sets=Array.isArray(x.sets)?x.sets.map(({reps,weight})=>({reps,weight})):
    Array.from({length:x.sets},(_,i)=>({reps:x.reps,weight:x.weight??(past[i]||past.at(-1))?.weight??''}));
-  return {name:x.name,sets};
+  return {name:x.name,sets,...(!Array.isArray(x.sets)?{target:x.reps,fixed:x.weight!=null}:{})};
  });
  journalDraft={id:nonce(),title:plan?.title||'Силовая тренировка',date:dayKey(Date.now()),exercises};
  renderJournal();window.scrollTo(0,0);
@@ -145,9 +175,20 @@ function renderJournalForm(root){
  const title=jfield('Название','text',draft.title,{maxLength:80,placeholder:'Например, Спина'}),dateInput=jfield('Дата','date',draft.date,{max:dayKey(Date.now()),min:'2000-01-01'});const meta=el('details');meta.append(el('summary','Название и дата · '+draft.date),title.wrap,dateInput.wrap);
  meta.addEventListener('invalid',()=>meta.open=true,true);form.append(meta);
  const exercises=el('div',undefined,'journal-exercises');form.append(exercises);const read=trainingFields(exercises,draft.exercises,false,tracker);tracker.refresh();
+ if(draftKey()){
+  const auto=el('input'),wrap=el('label',undefined,'check');auto.type='checkbox';auto.checked=!!draft.until;
+  wrap.append(auto,document.createTextNode('Автосохранение на этом устройстве на 24 часа'));form.append(wrap);
+  const persist=()=>{
+   if(journalDraft!==draft||!auto.checked)return;
+   try{localStorage.setItem(draftKey(),JSON.stringify({id:draft.id,title:title.input.value,date:dateInput.input.value,exercises:tracker.snapshot(),until:Date.now()+86400000}))}
+   catch{auto.checked=false;clearStrengthDraft();tracker.notice('Не удалось сохранить черновик на устройстве.')}
+  };
+  auto.addEventListener('change',()=>auto.checked?persist():clearStrengthDraft());
+  for(const event of ['input','change','click'])form.addEventListener(event,persist);
+ }
  const consent=el('input');consent.type='checkbox';consent.required=true;const label=el('label',undefined,'check');label.append(consent,document.createTextNode('Согласен сохранять личные результаты до 90 дней после последнего изменения. Доступ к сводкам для тренера и ИИ даю отдельно.'));form.append(label);
- const save=el('button','Завершить и сохранить','primary');save.type='submit';form.append(save,jbutton('Отменить тренировку',()=>journalConfirm('Выйти без сохранения подходов?',()=>{tracker.stop();journalDraft=null;renderJournal()})));
- form.addEventListener('submit',async e=>{e.preventDefault();const completed=read().filter(x=>x.sets.length);if(!completed.length){tracker.notice('Отметь хотя бы один выполненный подход.');return}const pr=personalRecords(journalData?.sessions||[],completed);if(await journalRequest('journal_save',{id:draft.id,title:title.input.value,date:dateInput.input.value,exercises:completed,consent:consent.checked})){tracker.stop();journalDraft=null;renderJournal();showWorkoutResult(root,completed,pr)}});
+ const save=el('button','Завершить и сохранить','primary');save.type='submit';form.append(save,jbutton('Отменить тренировку',()=>journalConfirm('Выйти без сохранения подходов?',()=>{tracker.stop();clearStrengthDraft();journalDraft=null;renderJournal()})));
+ form.addEventListener('submit',async e=>{e.preventDefault();const completed=read().filter(x=>x.sets.length);if(!completed.length){tracker.notice('Отметь хотя бы один выполненный подход.');return}const pr=personalRecords(journalData?.sessions||[],completed);if(await journalRequest('journal_save',{id:draft.id,title:title.input.value,date:dateInput.input.value,exercises:completed,consent:consent.checked})){tracker.stop();clearStrengthDraft();journalDraft=null;journalPlanDay=nextStrengthDay(journalData.plan,journalData.sessions);journalAIDay=nextStrengthDay(journalData.aiPlan,journalData.sessions);renderJournal();showWorkoutResult(root,completed,pr)}});
  root.append(form);
 }
 function journalConfirm(message,fn){try{if(tg?.showConfirm){tg.showConfirm(message,ok=>{if(ok)fn()});return}}catch{}if(window.confirm(message))fn()}
@@ -234,7 +275,7 @@ function renderJournal(){
   },'primary');
   quick.append(launch);
   onPick=(day,source)=>{selected=day;caption.textContent=(source==='coach'?'План тренера':'План ИИ')+' · '+day.title};
-  if(selected){onPick(selected,coachDays.length?'coach':'ai');quick.append(caption)}
+  if(selected){if(days.length>1)quick.append(el('small',sessions.length?'День по истории · можно выбрать другой':'Выбери день программы','muted'));onPick(selected,coachDays.length?'coach':'ai');quick.append(caption)}
 
   if(sessions.length)quick.append(jbutton('Повторить · '+sessions[0].title,()=>startJournal(sessions[0])));
   root.append(quick);
@@ -317,3 +358,41 @@ function trainingAnalytics(sessions){
 }
 
 
+
+
+function nextStrengthDay(plan,sessions){
+ const days=planDays(plan);
+ for(const s of sessions){
+  const matches=days.map((d,i)=>d.title===s.title&&d.exercises.some(e=>s.exercises.some(x=>x.name===e.name))?i:-1).filter(i=>i>=0);
+  if(matches.length===1)return (matches[0]+1)%days.length;
+ }
+ return 0;
+}
+function strengthHint(sessions,name,sets,reps,fixed){
+ const history=[];
+ for(const session of sessions){
+  const list=previousStrengthSets([session],name);
+  if(list.length)history.push(list);
+  if(history.length===2)break;
+ }
+ if(!history.length)return null;
+ const [last,older]=history;
+ const peak=a=>Math.max(...a.map(s=>s.weight));
+ const delta=older?Math.round((peak(last)-peak(older))*100)/100:0;
+ const trend=older&&delta===0?'Макс. вес без изменений · ':older?'Макс. вес '+(delta>0?'↑ +':delta<0?'↓ ':'= ')+(delta||0)+' кг · ':'';
+ const achieved=history.length===2&&sets>0&&reps>0&&history.every(a=>a.length>=sets&&a.slice(0,sets).every((s,i)=>s.reps>=reps&&s.weight===last[i]?.weight&&s.weight>0));
+ const hint=fixed?'Вес задан в плане.':achieved?'Цель выполнена дважды. Если оставался запас и техника стабильна, можно обсудить с тренером минимальный шаг веса.':'Ориентир — прошлые подходы. Уточни вес по самочувствию.';
+ return {text:trend+hint,color:delta>0?'#bdf75b':delta<0?'#ffd56b':'#ccc'};
+}
+function draftKey(){return journalData?.draftKey?'gsport:strength:'+journalData.draftKey:null}
+function clearStrengthDraft(){
+ try{const k=draftKey();if(k)localStorage.removeItem(k)}catch{}
+}
+function restoreStrengthDraft(){
+ const k=draftKey();if(!k)return null;
+ try{
+  const d=JSON.parse(localStorage.getItem(k));if(!d)return null;
+  if(!journalData.member||!Number.isFinite(d.until)||d.until<=Date.now()||journalData.sessions.some(s=>s.id===d.id)||!Array.isArray(d.exercises)||d.exercises.length>12||d.exercises.some(e=>!Array.isArray(e.sets)||e.sets.length>10)){clearStrengthDraft();return null}
+  return d;
+ }catch{clearStrengthDraft();return null}
+}
