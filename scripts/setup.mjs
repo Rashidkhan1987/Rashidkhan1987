@@ -14,7 +14,25 @@ const token=process.env.TELEGRAM_BOT_TOKEN;
 if(process.env.VERCEL_ENV==='production' && process.env.SUPABASE_SECRET_KEY){
  const {createSupabaseStorage}=await import('../lib/supabase.mjs');
  try{
-  await probeMemory(createSupabaseStorage());
+  const active=process.env.GSPORT_STORAGE==='supabase';
+  const destination=active?storage:createSupabaseStorage();
+  await probeMemory(destination);
+  if(active){
+   const {randomUUID}=await import('node:crypto');
+   const {miniDashboard}=await import('../lib/miniapp.mjs');
+   const {journalDashboard,aiProgramPath}=await import('../lib/journal.mjs');
+   const {administratorId}=await import('../lib/privacy.mjs');
+   const fixture=randomUUID(), owner=administratorId();
+   if(!owner)throw Error('probe_owner');
+   const path=aiProgramPath(fixture,owner);
+   const {etag}=await destination.write(path,{version:1,plan:{title:'probe'}},undefined,1);
+   try{
+    const other=owner===1?2:1;
+    const [home,journal,guest]=await Promise.all([miniDashboard(fixture,owner),journalDashboard(fixture,owner),journalDashboard(fixture,other)]);
+    if(!home.isOwner||home.limited||!journal.member||journal.aiPlan?.title!=='probe'||guest.aiPlan||guest.member)throw Error('probe_dashboard');
+   }finally{await destination.remove(path,etag)}
+   console.log('Supabase dashboard verified: owner, AI plan, isolation');
+  }
   console.log('Supabase lifecycle verified');
  }catch(e){
   const reason=/^(storage_http_\d+|storage_invalid_response|supabase_config|supabase_server_key_required|probe_\w+|TimeoutError)$/.test(e.message)?e.message:'connection';
