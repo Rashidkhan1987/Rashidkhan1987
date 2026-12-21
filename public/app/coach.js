@@ -15,7 +15,7 @@ async function coachRequest(action,extra={}){
  coachBusy=true;cs('Загрузка…');const controls=[...$('coach').querySelectorAll('button,input,select,textarea')].map(b=>[b,b.disabled]);for(const [b] of controls)b.disabled=true;
  try{
   const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});
-  const out=await r.json();if(!r.ok){if(r.status===401||r.status===403){clearCoach();data.isOwner=false;$('coach-nav').hidden=true;$('nav').classList.remove('owner');selectTab('home');status(out.error)}throw Error(out.error||'Ошибка запроса')}
+  const out=await r.json();if(!r.ok){if(r.status===401||r.status===403){clearCoach();data.isOwner=false;$('coach-nav').hidden=true;selectTab('home');status(out.error)}throw Error(out.error||'Ошибка запроса')}
   if(!data?.isOwner)return false;coachData=out.coach;cs(out.message||'');return true;
  }catch(e){cs(e.message||'Ошибка соединения. Перед повтором проверь записи.');return false}
  finally{coachBusy=false;for(const [b,disabled] of controls)if(b.isConnected)b.disabled=disabled}
@@ -203,5 +203,6 @@ function renderCoach(){
  if(coachTab==='today')renderCoachToday(root);else if(coachTab==='clients')renderClients(root);else if(coachTab==='schedule')renderSchedule(root);else renderFinance(root);
 }
 for(const b of document.querySelectorAll('[data-coach-tab]'))b.addEventListener('click',()=>{if(coachBusy)return;if(coachEditor){confirmCoach('Закрыть редактор без сохранения?',()=>coachOpenTab(b.dataset.coachTab));return}coachOpenTab(b.dataset.coachTab)});
+
 
 

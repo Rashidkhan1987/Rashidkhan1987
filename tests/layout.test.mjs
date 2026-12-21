@@ -8,7 +8,7 @@ const section=id=>html.match(new RegExp('<section id="'+id+'"[^>]*>([\\s\\S]*?)<
 function setup(telegram){
  const ids=new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(x=>[x[1],element()]));
  function element(){const classes=new Set();return {hidden:true,dataset:{},classList:{toggle:(k,v)=>{if(v)classes.add(k);else classes.delete(k)},contains:k=>classes.has(k)},addEventListener(){},replaceChildren(){this.children=[]},append(...c){this.children=(this.children||[]).concat(c)},setAttribute(){},children:[]}}
- const nav=Array.from(html.match(/<nav id="nav"[\s\S]*?<\/nav>/)[0].matchAll(/<button[^>]*data-tab="([^"]+)"/g),m=>Object.assign(element(),{dataset:{tab:m[1]}}));
+ const nav=[];
  const document={getElementById:id=>ids.get(id),querySelectorAll:q=>q==='nav button'?nav:nav,createElement:element};
  const ctx=vm.createContext({document,window:{Telegram:telegram,scrollTo(){}},location:{search:'',hash:''},URLSearchParams,Intl,Date,console});vm.runInContext(script,ctx);return {ids,nav,ctx,run:s=>vm.runInContext(s,ctx)}
 }
@@ -17,21 +17,24 @@ test('home contains no profile information and personal routes remain accessible
  for(const id of ['next-value','next-caption','profile-units','profile-visits','profile-code','program']){assert.ok(profile.includes('id="'+id+'"'));assert.ok(!home.includes('id="'+id+'"'))}
  assert.doesNotMatch(home,/data-tab="schedule"/);assert.match(home,/quick-ai/);assert.match(home,/data-tab="run"/);
  assert.match(profile,/data-tab="schedule"/);assert.match(profile,/data-tab="pass"/);
- assert.doesNotMatch(section('schedule'),/data-tab="profile"/);assert.match(section('pass'),/data-tab="profile"/);
+ assert.match(section('schedule'),/data-tab="profile"/);assert.match(section('pass'),/data-tab="profile"/);
  for(const id of ['run','journal','garmin','exercises'])assert.ok(section(id));
  assert.match(section('profile'),/data-tab="journal"/);assert.match(section('profile'),/data-tab="garmin"/);
 });
-test('four public tabs, fifth only owner, and child screens highlight their parent',()=>{
+test('header profile and owner-only coach replace bottom navigation',()=>{
  const {ids,nav,ctx,run}=setup();
- assert.deepEqual(nav.map(b=>b.dataset.tab),['home','schedule','social','profile','coach']);
+ assert.doesNotMatch(html,/<nav |data-tab="social"|id="chat-badge"/);
+ assert.match(html,/<header>.*id="coach-nav" data-tab="coach" hidden.*id="avatar" data-tab="profile"/);
+ assert.match(section('profile'),/data-tab="home"/);assert.match(section('coach'),/data-tab="home"/);
+ assert.doesNotMatch(script,/avatar'\).textContent/);
  ctx.fixture={member:true,isOwner:false,slots:[],account:{units:8,visits:2,paid:42,debt:0},code:'ABC',program:'План',remind:true};
  run('data=fixture;render();selectTab("home")');
  assert.equal(ids.get('coach-nav').hidden,true);assert.equal(ids.get('profile-units').textContent,8);assert.equal(ids.get('profile-visits').textContent,2);
  assert.equal(ids.get('home').hidden,false);assert.equal(ids.get('profile').hidden,true);
  for(const [child,parent] of [['schedule','schedule'],['pass','profile'],['journal','home'],['garmin','profile'],['exercises','home'],['hyrox','home']]){
-  run('selectTab('+JSON.stringify(child)+')');assert.equal(ids.get(child).hidden,false);assert.equal(nav.find(b=>b.dataset.tab===parent).classList.contains('active'),true);
+  run('selectTab('+JSON.stringify(child)+')');assert.equal(ids.get(child).hidden,false);assert.equal(ids.get('home').hidden,true);
  }
- run('selectTab("feed")');assert.equal(run('tab'),'social');assert.equal(ids.get('social').hidden,false);
+ run('selectTab("feed")');assert.equal(run('tab'),'home');assert.equal(ids.get('social').hidden,true);
  run('selectTab("coach")');assert.equal(ids.get('coach').hidden,true);assert.equal(ids.get('home').hidden,false);
  run('data.isOwner=true;render();selectTab("coach")');assert.equal(ids.get('coach').hidden,false);assert.equal(ids.get('coach-nav').hidden,false);
 });
@@ -61,16 +64,16 @@ test('HYROX no longer offers a live simulation but race date is retained in My p
  assert.match(section('hyrox'),/id="hy-training" hidden><div id="hy-plan"><\/div><div id="hy-live"><\/div>/);
  assert.doesNotMatch(section('hyrox'),/Таймер симуляции/);
 });
-test('club stories appear above the sport cards alongside the new community nav tab',()=>{
+test('club stories appear above the sport cards without a community navigation tab',()=>{
  const home=section('home');
  assert.ok(home.indexOf('id="stories"')>=0&&home.indexOf('id="stories"')<home.indexOf('class="sport-directions"'));
  assert.match(html,/id="story-overlay"[^>]*role="dialog"/);
  assert.match(html,/src="\/app\/stories.js"/);
 });
-test('chat navigation is unified, with new chat and back controls rather than three subtabs',()=>{
+test('community settings preserve stories without chat entry points',()=>{
  assert.match(section('social'),/id="social-new"/);assert.match(section('social'),/id="social-back"/);assert.doesNotMatch(section('social'),/data-social-tab/);
  const social=readFileSync(new URL('../public/app/social.js',import.meta.url),'utf8');
- assert.match(social,/soc\.previews/);assert.match(social,/chat-row/);assert.match(social,/Найти человека/);
+ assert.doesNotMatch(social,/function replyToStory|setInterval\(refreshPassiveBadge/);assert.match(social,/socTab='settings'/);
  const stories=readFileSync(new URL('../public/app/stories.js',import.meta.url),'utf8');
  assert.match(stories,/storyGroups/);assert.match(stories,/story-gestures/);assert.match(stories,/Опубликовать историю/);assert.doesNotMatch(stories,/hyPlanSelect/);
 });
@@ -155,3 +158,4 @@ test('remaining nutrition handles exact, uncertain and exceeded targets',()=>{
   const css=readFileSync(new URL('../public/app/premium.css',import.meta.url),'utf8');assert.match(css,/\.hy-hero \.hy-back\{position:absolute;[^}]*width:44px;height:44px/);
   const {ids,run}=setup();run('selectTab("hyrox");selectTab("home")');assert.equal(ids.get('hyrox').hidden,true);assert.equal(ids.get('home').hidden,false);
  });
+

@@ -7,9 +7,9 @@ function socialChrome(title,{back=false,add=false,room=false}={}){
  document.body.classList.toggle('soc-in-room',room);
 }
 function exitSocial(){clearInterval(socPoll);socPoll=null;socGeneration++;socRequestVersion++;socRoom=null;socRoomView=null;socReply=null;stopSocRecording();releaseSocMedia();document.body.classList.remove('soc-active','soc-in-room');socRoot().replaceChildren()}
-function enterSocial(name){exitSocial();document.body.classList.add('soc-active');socTab=socTarget?.settings?'settings':socTarget?.peer?'people':'inbox';socialChrome('Чаты',{add:true});loadSocial();socPoll=setInterval(()=>{if(document.hidden||socBusy||!isSocial()||socRecording)return;if(socRoomView)refreshSocialRoom(true);else if(soc&&!soc.profile)return;else refreshSocialState()},15000)}
-function updateSocBadges(){const u=soc?.unread||{},count=Object.entries(u).filter(([k])=>k!=='feed').reduce((n,[,v])=>n+v,0)+(soc?.links||[]).filter(l=>l.to===soc.me&&l.status==='pending').length;for(const [id,n] of [['chat-badge',count]]){const b=$(id);b.textContent=n>99?'99+':String(n);b.hidden=!n}}
-async function refreshSocialState(){const out=await socRequest('state',{},()=>{},true);if(out&&isSocial()){const before=JSON.stringify(soc);soc=out;updateSocBadges();if(!socRoom&&before!==JSON.stringify(out)&&socTab!=='settings'&&!document.activeElement?.matches('input,textarea'))renderSocial()}}
+function enterSocial(){exitSocial();document.body.classList.add('soc-active');socTab='settings';socialChrome('Профиль сообщества',{back:true});loadSocial()}
+
+async function refreshSocialState(){const out=await socRequest('state',{},()=>{},true);if(out&&isSocial()){const before=JSON.stringify(soc);soc=out;if(!socRoom&&before!==JSON.stringify(out)&&socTab!=='settings'&&!document.activeElement?.matches('input,textarea'))renderSocial()}}
 function releaseSocMedia(){for(const url of socMediaUrls)URL.revokeObjectURL(url);socMediaUrls=[]}
 function stopSocRecording(){if(socRecording){socRecording.cancel=true;try{socRecording.rec.stop()}catch{}socRecording.stream.getTracks().forEach(t=>t.stop());clearTimeout(socRecording.timer);socRecording=null}}
 
@@ -34,7 +34,7 @@ async function socRequest(action,fields={},onError=socStatus,background=false){
 }
 async function loadSocial(){
  const n=++socGeneration;const out=await socRequest('state');if(n!==socGeneration||!isSocial())return;
- if(out){soc=out;updateSocBadges();const target=socTarget;
+ if(out){soc=out;const target=socTarget;
   if(soc.profile){socTarget=null;if(target?.story){await loadStories(true);selectTab('home');if(storyData?.canPublish)openStoryPublisher();return}
    if(target?.peer){const link=soc.links.find(l=>l.person.id===target.peer&&l.status==='accepted');if(link){socTab='inbox';openSocialRoom({peer:target.peer,title:link.person.name},target.text);return}socTab='people';renderSocial(target.peer);return}}
   renderSocial()
@@ -54,8 +54,8 @@ function chatRow(title,sub,icon,action,unread=0,at=0){
 }
 function renderSocial(focusPeer){
  if(!soc||!isSocial())return;const root=socRoot();root.replaceChildren();socRoomView=null;
- if(soc.banned){socialChrome('Сообщество');root.append(socialPanel('Доступ ограничен','Обратись к тренеру.'));return}
- if(!soc.profile){socialChrome('Gsport Club',{back:!!socTarget?.story});root.append(socialProfile());if(soc.owner)root.append(socialModeration());return}
+ if(soc.banned){socialChrome('Сообщество',{back:true});root.append(socialPanel('Доступ ограничен','Обратись к тренеру.'));return}
+ if(!soc.profile){socialChrome('Gsport Club',{back:true});root.append(socialProfile());if(soc.owner)root.append(socialModeration());return}
  if(socRoom){renderSocialRoom();return}
  if(socTab==='settings'){socialChrome('Мой профиль',{back:true});root.append(socialProfile());if(soc.blocked.length){const p=socialPanel('Заблокированные');for(const person of soc.blocked)p.append(socialButton('Разблокировать '+person.name,()=>socMut('unblock',{peer:person.id})));root.append(p)}if(soc.owner)root.append(socialModeration());return}
  if(socTab==='people'){
@@ -147,7 +147,7 @@ async function refreshSocialRoom(automatic=false){
   if(feed){const top=result.messages.filter(m=>!m.isReply).reverse();for(const m of top){const card=socBubble(m,true),comments=result.messages.filter(c=>c.reply?.id===m.id);if(comments.length){const block=el('div',undefined,'feed-comments');block.append(el('small','Комментарии · '+comments.length));for(const c of comments)block.append(socBubble(c,true));card.append(block)}v.list.append(card)}if(!top.length)v.list.append(el('p','Поделись первым результатом клуба.','muted'))}
   else{for(const m of result.messages)v.list.append(socBubble(m));if(!result.messages.length)v.list.append(el('p','Начни разговор первым.','muted'));v.list.scrollTop=wasNearBottom||!automatic?v.list.scrollHeight:oldTop}
  }
- if(!automatic||changed&&canRender){const read=await socRequest('read',v.room,automatic?()=>{}:socStatus,automatic);if(read&&soc&&result.room){soc.unread||={};soc.unread[result.room]=0;updateSocBadges()}}
+ if(!automatic||changed&&canRender){const read=await socRequest('read',v.room,automatic?()=>{}:socStatus,automatic);if(read&&soc&&result.room){soc.unread||={};soc.unread[result.room]=0}}
 }
 const socReadFile=file=>new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(Error('Не удалось прочитать файл'));r.readAsDataURL(file)});
 async function prepareSocMedia(file){if(!file)return null;if(file.type.startsWith('image/'))return {type:'image/jpeg',data:await jpegData(file)};const type=file.type.split(';')[0];if(file.size>1500000||!['video/mp4','audio/mp4','audio/ogg','audio/webm','audio/mpeg'].includes(type))throw Error('До 1,5 МБ: MP4, OGG, WebM или MP3.');return {type,data:await socReadFile(file)}}
@@ -191,16 +191,8 @@ async function renderSocialRoom(prefill=''){
  if(selected)journalConfirm('Отправить файл? Подтверди, что у тебя есть право поделиться им.',transmit);else await transmit()});
  await refreshSocialRoom()
 }
-$('social-back').addEventListener('click',()=>{if(!soc?.profile&&socTarget?.story){socTarget=null;selectTab('home');return}switchSocial('inbox')});
+$('social-back').addEventListener('click',()=>{const destination=socTarget?.story?'home':'profile';socTarget=null;selectTab(destination)});
 $('social-new').addEventListener('click',()=>{if(soc?.profile)switchSocial('people')});
 $('social-refresh').addEventListener('click',()=>socRoomView?refreshSocialRoom():loadSocial());
 $('social-profile-link').addEventListener('click',()=>{socTarget={settings:true};selectTab('social')});
 function joinForStory(){socTarget={story:true};selectTab('social')}
-function replyToStory(peer,text){socTarget={peer,text};closeStory();selectTab('social')}
-
-// Low-frequency in-app alerts when the app remains open on another screen.
-// No background push or AI calls; discard response if navigation changed.
-let socBadgeBusy=false;
-async function refreshPassiveBadge(){if(!tg?.initData||!data||isSocial()||document.hidden||socBusy||socBadgeBusy)return;socBadgeBusy=true;try{const r=await appFetch('/api/social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action:'state'}),cache:'no-store'},12000);if(!r.ok||isSocial())return;const out=await r.json();if(!isSocial()){soc=out;updateSocBadges()}}catch{}finally{socBadgeBusy=false}}
-setInterval(refreshPassiveBadge,60000);
-if(tg?.initData)setTimeout(refreshPassiveBadge,2000);

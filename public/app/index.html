@@ -7,11 +7,11 @@
 <meta name="theme-color" content="#0d0d0d">
 <title>Gsport Fitness</title>
 <link rel="stylesheet" href="/app/style.css">
-<link rel="stylesheet" href="/app/premium.css?v=hy-back3">
+<link rel="stylesheet" href="/app/premium.css?v=header4">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script defer src="/app/network.js"></script>
-<script defer src="/app/app.js?v=today1"></script>
-<script defer src="/app/coach.js?v=memory1"></script>
+<script defer src="/app/app.js?v=header4"></script>
+<script defer src="/app/coach.js?v=header4"></script>
 <script defer src="/app/hyrox.js"></script>
 <script defer src="/app/garmin.js"></script>
 <script defer src="/app/exercises.js"></script>
@@ -20,14 +20,14 @@
 <script defer src="/app/hyrox-live.js"></script>
 <script defer src="/app/personal.js?v=food1"></script>
 <script defer src="/app/stories.js"></script>
-<script defer src="/app/social.js"></script>
+<script defer src="/app/social.js?v=header4"></script>
 <script defer src="/app/sport-memory.js?v=today1"></script>
 <link rel="stylesheet" href="/app/today.css">
 <script defer src="/app/today.js?v=resume1"></script>
 </head>
 <body>
 <main class="shell">
- <header><div class="brand"><div class="mark" aria-hidden="true">G.</div><div><strong>GSPORT<span>.</span></strong><small>FITNESS CLUB</small></div></div><button id="avatar" data-tab="profile" aria-label="Мой профиль">G</button><button hidden id="refresh" class="icon" aria-label="Обновить">↻</button></header>
+ <header><div class="brand"><div class="mark" aria-hidden="true">G.</div><div><strong>GSPORT<span>.</span></strong><small>FITNESS CLUB</small></div></div><div class="top-actions"><button id="coach-nav" data-tab="coach" hidden>Тренер</button><button id="avatar" data-tab="profile" aria-label="Мой профиль" hidden><span aria-hidden="true"></span></button></div><button hidden id="refresh" class="icon" aria-label="Обновить">↻</button></header>
  <p id="status" role="status" class="status">Загружаем твой кабинет…</p>
  <section id="home" class="screen" hidden>
   <div id="stories" class="story-section" hidden><div class="story-heading"><button id="story-refresh" class="text-button" aria-label="Обновить истории" hidden>↻</button></div><div id="story-strip" class="story-strip"></div><p id="story-status" class="status" role="status"></p></div>
@@ -57,7 +57,7 @@
   <ol id="run-list"></ol><p id="run-hint" class="muted">Переключай этапы вручную по времени или дистанции на часах. Прогресс сохраняется до закрытия приложения.</p>
  </section>
  <section id="schedule" class="screen" hidden>
-  <div class="garmin-heading"><div><h1>Запись к тренеру</h1><p class="muted">Время по Сахалину</p></div></div>
+  <div class="garmin-heading"><button data-tab="profile" class="icon" aria-label="Назад в профиль">‹</button><div><h1>Запись к тренеру</h1><p class="muted">Время по Сахалину</p></div></div>
   <div id="join-box" class="panel" hidden><h2>Запись в клуб</h2><p>Для записи мы сохраняем Telegram ID, код клиента и бронирования до 90 дней после активности. Тренер видит код и время записи. Финансовый учёт хранится отдельно; зашифрованные резервные копии — до 30 дней. Удаление данных доступно в боте.</p><label class="check"><input id="consent" type="checkbox"> Согласен на участие и обработку данных для бронирования.</label><button id="join" class="primary" disabled>Подключить запись</button></div>
   <div class="quick-book" id="booking-summary" hidden><button id="quick-date"><small id="quick-label"></small><strong id="quick-time"></strong></button><button id="quick-action">Календарь</button></div>
   <div class="week"><button id="prev" aria-label="Предыдущая неделя">‹</button><strong id="week-label">—</strong><button id="next" aria-label="Следующая неделя">›</button></div><div id="cal-days"></div>
@@ -107,8 +107,8 @@
   </div>
  </section>
  <section id="profile" class="screen" hidden>
-  <h1>Мой профиль<span class="accent">.</span></h1>
-  <button class="profile-action" data-tab="schedule"><span class="profile-icon" aria-hidden="true">▦</span><span class="profile-action-body"><small id="next-caption">Ближайшая тренировка</small><strong id="next-value">—</strong><b>Записаться / расписание</b></span><span class="profile-arrow" aria-hidden="true">›</span></button>
+  <div class="garmin-heading"><button data-tab="home" class="icon" aria-label="На главную">‹</button><h1>Мой профиль<span class="accent">.</span></h1></div>
+  <button class="profile-action" data-tab="schedule"><span class="profile-icon" aria-hidden="true">▦</span><span class="profile-action-body"><small id="next-caption">Ближайшая тренировка</small><strong id="next-value">—</strong><b>Календарь и запись</b></span><span class="profile-arrow" aria-hidden="true">›</span></button>
   <button class="profile-membership" data-tab="pass" aria-label="Мой абонемент, подробнее"><span class="section-title"><strong>Мой абонемент</strong><span class="profile-arrow" aria-hidden="true">›</span></span><span class="profile-stats"><span><small>Осталось занятий</small><strong id="profile-units">—</strong></span><span><small>Посещено</small><strong id="profile-visits">—</strong></span></span></button>
   <div class="home-progress">
    <div class="section-title"><h2>Мой прогресс</h2><button class="text-button" data-tab="journal">Дневник →</button></div>
@@ -163,7 +163,7 @@
   <div id="garmin-detail" hidden><button id="garmin-back" class="secondary">← Список тренировок</button><div id="garmin-details"></div><button id="garmin-delete" class="secondary">Удалить тренировку</button></div>
  </section>
  <section id="coach" class="screen" hidden>
-  <h1>Кабинет тренера</h1><p class="muted">Закрытый раздел владельца · время по Сахалину</p>
+  <div class="garmin-heading"><button data-tab="home" class="icon" aria-label="На главную">‹</button><h1>Кабинет тренера</h1></div><p class="muted">Закрытый раздел владельца · время по Сахалину</p>
   <div id="coach-tabs" class="coach-tabs coach-tabs-four" aria-label="Разделы тренера"><button data-coach-tab="today" class="active" aria-pressed="true">Сегодня</button><button data-coach-tab="clients" aria-pressed="false">Клиенты</button><button data-coach-tab="schedule" aria-pressed="false">Запись</button><button data-coach-tab="finance" aria-pressed="false">Финансы</button></div>
   <p id="coach-status" class="status" role="status"></p><div id="coach-content"></div>
  </section>
@@ -177,15 +177,16 @@
   <p id="community-status" class="status" role="status"></p><div id="community-content"></div>
  </section>
  <section id="social" class="screen" hidden>
-  <div class="social-title" id="social-title-row"><button id="social-back" class="icon" aria-label="Назад" hidden>‹</button><h1 id="social-title">Чаты</h1><button id="social-new" class="icon social-new" aria-label="Новый чат">＋</button><button id="social-refresh" class="icon" aria-label="Обновить" hidden>↻</button></div>
+  <div class="social-title" id="social-title-row"><button id="social-back" class="icon" aria-label="Назад" hidden>‹</button><h1 id="social-title">Профиль сообщества</h1><button id="social-new" class="icon social-new" aria-label="Новый чат">＋</button><button id="social-refresh" class="icon" aria-label="Обновить" hidden>↻</button></div>
   <p id="social-status" class="status" role="status"></p><div id="social-content"></div>
  </section>
  <section id="outside" class="screen" hidden><h1>Открой в Telegram</h1><p>Личный кабинет доступен только через кнопку Gsport Fitness в нашем боте.</p></section>
 </main>
 <div id="story-overlay" class="story-overlay" role="dialog" aria-modal="true" aria-label="История Gsport" hidden><div id="story-dialog" class="story-dialog"></div></div>
-<nav id="nav" hidden><button data-tab="home" class="active"><span>⌂</span>Главная</button><button data-tab="schedule"><span aria-hidden="true">▦</span>Календарь</button><button data-tab="social"><span class="nav-chat-icon" aria-hidden="true"></span>Чаты<i id="chat-badge" class="nav-unread" hidden></i></button><button data-tab="profile"><span>◎</span>Профиль</button><button id="coach-nav" data-tab="coach" hidden><span>⚙</span>Тренер</button></nav>
+
 </body>
 </html>
+
 
 
 
