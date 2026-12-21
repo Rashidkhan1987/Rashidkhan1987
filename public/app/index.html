@@ -10,18 +10,20 @@
 <link rel="stylesheet" href="/app/premium.css?v=hy-back3">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script defer src="/app/network.js"></script>
-<script defer src="/app/app.js?v=calendar4"></script>
+<script defer src="/app/app.js?v=today1"></script>
 <script defer src="/app/coach.js?v=memory1"></script>
 <script defer src="/app/hyrox.js"></script>
 <script defer src="/app/garmin.js"></script>
 <script defer src="/app/exercises.js"></script>
-<script defer src="/app/journal.js?v=choice1"></script>
+<script defer src="/app/journal.js?v=today1"></script>
 <script defer src="/app/hyrox-plan.js"></script>
 <script defer src="/app/hyrox-live.js"></script>
 <script defer src="/app/personal.js?v=food1"></script>
 <script defer src="/app/stories.js"></script>
 <script defer src="/app/social.js"></script>
-<script defer src="/app/sport-memory.js?v=1"></script>
+<script defer src="/app/sport-memory.js?v=today1"></script>
+<link rel="stylesheet" href="/app/today.css">
+<script defer src="/app/today.js"></script>
 </head>
 <body>
 <main class="shell">
@@ -29,6 +31,12 @@
  <p id="status" role="status" class="status">Загружаем твой кабинет…</p>
  <section id="home" class="screen" hidden>
   <div id="stories" class="story-section" hidden><div class="story-heading"><button id="story-refresh" class="text-button" aria-label="Обновить истории" hidden>↻</button></div><div id="story-strip" class="story-strip"></div><p id="story-status" class="status" role="status"></p></div>
+  <div id="today-panel" hidden>
+   <div class="today-line"><strong id="today-title">Сегодня</strong><span id="today-week"></span></div>
+   <button id="today-appointment" hidden></button>
+   <button id="today-food" data-diary="food">Питание</button>
+   <button class="primary" id="today-start">Начать тренировку</button>
+  </div>
   <div class="sport-directions">
    <button class="sport-card sport-strength" data-tab="journal">
     <img src="/app/images/strength.webp" width="1000" height="563" alt="">
@@ -178,5 +186,6 @@
 <nav id="nav" hidden><button data-tab="home" class="active"><span>⌂</span>Главная</button><button data-tab="schedule"><span aria-hidden="true">▦</span>Календарь</button><button data-tab="social"><span class="nav-chat-icon" aria-hidden="true"></span>Чаты<i id="chat-badge" class="nav-unread" hidden></i></button><button data-tab="profile"><span>◎</span>Профиль</button><button id="coach-nav" data-tab="coach" hidden><span>⚙</span>Тренер</button></nav>
 </body>
 </html>
+
 
 
