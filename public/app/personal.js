@@ -50,7 +50,7 @@ function foodSummary(root,d){
   personalRequest('food_goals',{goals,confirm:true});
  });
  if(hasGoals)form.append(jbutton('Удалить цели',()=>journalConfirm('Убрать дневные цели? Блюда останутся.',()=>personalRequest('food_goals_clear',{confirm:true})),'text-button'));
- settings.append(form);card.append(settings);root.append(card);
+ settings.append(foodCalculator(fields),form);card.append(settings,menuToday(d));root.append(card);
 }
 function renderFood(root,p){
  if(p.adult&&p.daily)foodSummary(root,p.daily);
@@ -125,7 +125,11 @@ function renderFood(root,p){
  form.append(feedback,when.wrap,consent.wrap,submitButton('Сохранить блюдо'));
  form.addEventListener('submit',e=>{
   e.preventDefault();if(personalBusy||recognize.disabled)return;
-  const save=()=>personalRequest('meal_save',{confirm:consent.input.checked,id,date:when.input.value,description:name.input.value,nutrients});
+  const save=async()=>{const saved=await personalRequest('meal_save',{confirm:consent.input.checked,id,date:when.input.value,description:name.input.value,nutrients});
+   if(saved?.personal?.daily?.date===when.input.value&&personalTab==='food'&&tab==='personal'){
+    const menu=$('food-menu-today');if(menu){menu.open=true;menu.scrollIntoView({block:'center'})}
+   }
+  };
   if(p.adult&&!nutrients)journalConfirm('Сохранить блюдо без КБЖУ? В дневной итог оно не войдёт.',save);else save();
  });
  root.append(form);if(!p.adult)adultPanel(root);
@@ -254,3 +258,59 @@ $('strength-trends').onclick=async()=>{
  pick.onchange=()=>chart.replaceChildren(kiloChart('Лучший вес за день',series[pick.selectedIndex].points));
  root.replaceChildren(pick,chart,best,el('small','По последним 60 тренировкам с записями в дневнике.'));pick.onchange();
 };
+
+// Health Canada DRI EER equations for adults 19+, activity order matches the selector.
+function maintenanceFood(sex,activity,age,height,weight){
+ const equations={
+  m:[[753.07,6.5,14.1],[581.47,8.3,14.94],[1004.82,6.52,15.91],[-517.88,15.61,19.11]],
+  f:[[584.9,5.72,11.71],[575.77,6.6,12.14],[710.25,6.54,12.34],[511.83,9.07,12.56]]
+ };
+ if(!Number.isInteger(age)||age<19||age>100||!(height>=120&&height<=230&&weight>=35&&weight<=250)||!equations[sex]?.[activity])return null;
+ const [base,h,w]=equations[sex][activity];
+ const kcal=Math.round((base-(sex==='m'?10.83:7.01)*age+h*height+w*weight)/10)*10;
+ return {kcal,protein:Math.round(kcal*.2/4),fat:Math.round(kcal*.3/9),carbs:Math.round(kcal*.5/4)};
+}
+function foodCalculator(fields){
+ const box=el('details'),form=el('form',undefined,'hy-form');
+ box.append(el('summary','Рассчитать КБЖУ для поддержания веса'),form);
+ form.autocomplete='off';
+ form.append(el('small','Для взрослых с 19 лет. Не подходит при беременности, кормлении грудью и лечебной диете. Исходные данные остаются на устройстве.','muted'));
+ function choice(label,values){
+  const wrap=el('label',label),select=el('select');select.required=true;
+  for(const [id,name] of [['','Выбери'],...values]){const option=el('option',name);option.value=id;select.append(option)}
+  wrap.append(select);form.append(wrap);return select;
+ }
+ const sex=choice('Пол для расчёта',[['m','Мужской'],['f','Женский']]);
+ const activity=choice('Обычная активность за день',['Минимальная','Невысокая','Активный день','Очень высокая'].map((name,i)=>[String(i),name]));
+ const inputs=[['Возраст, лет',19,100,1],['Рост, см',120,230,0.1],['Вес, кг',35,250,0.1]].map(([label,min,max,step])=>{
+  const f=jfield(label,'number','',{min,max,step});form.append(f.wrap);return f.input;
+ });
+ form.append(el('small','Оценка энергии по формулам DRI. Пример распределения калорий — 20% белков, 30% жиров и 50% углеводов. Проверь и при необходимости измени цели ниже.','muted'),submitButton('Подставить в цели'));
+ form.addEventListener('submit',e=>{
+  e.preventDefault();
+  const goals=maintenanceFood(sex.value,activity.value,...inputs.map(i=>Number(i.value)));
+  if(!goals)return;
+  for(const [key,value] of Object.entries(goals))fields[key].value=value;
+  form.reset();box.open=false;fields.kcal.scrollIntoView({block:'center'});
+ });
+ return box;
+}
+function menuToday(d){
+ const box=el('details'),form=el('form',undefined,'hy-form');
+ box.id='food-menu-today';box.append(el('summary',d.count?'Чем дополнить рацион сегодня?':'Меню на день'),form);
+ if(d.missing)form.append(el('p','Часть блюд без КБЖУ. ИИ предложит варианты без расчёта точного остатка.','muted'));
+ const consent=consentField('Разрешаю один раз передать ИИ цели КБЖУ, итоги дня и названия последних 8 блюд за сегодня.');
+ const send=submitButton('Предложить меню'),out=el('div');
+ out.setAttribute('role','status');out.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5';
+ form.append(consent.wrap,send,out,el('small','Учитывай свои ограничения и аллергии. Предложения не добавляются в дневник автоматически.','muted'));
+ form.addEventListener('submit',async e=>{
+  e.preventDefault();if(send.disabled||!consent.input.checked)return;
+  if(personalBusy){out.textContent='Дождись завершения текущего запроса.';return}
+  send.disabled=true;consent.input.checked=false;out.textContent='Подбираю блюда…';
+  try{
+   const result=await personalRequest('food_menu',{confirm:true,shareToday:true,date:d.date},false);
+   out.textContent=result?.reply||$('personal-status').textContent||'Попробуй ещё раз.';
+  }finally{send.disabled=false}
+ });
+ return box;
+}
