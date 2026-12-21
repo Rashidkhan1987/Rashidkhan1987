@@ -130,7 +130,36 @@ function renderFood(root,p){
  });
  root.append(form);if(!p.adult)adultPanel(root);
  root.append(el('h2','История питания'));for(const m of [...p.meals].reverse()){const c=el('div',undefined,'panel');c.append(el('h3',m.description),el('p',m.date));if(p.adult&&m.nutrients)c.append(el('p',nutrientText(m.nutrients)));c.append(jbutton('Удалить',()=>journalConfirm('Удалить блюдо?',()=>personalRequest('meal_delete',{confirm:true,index:m.index,date:m.date,description:m.description})),'text-button'));root.append(c)}
- const notes=el('div',undefined,'panel');notes.append(el('h2','Консультация по питанию'),el('p','Оценка состава приблизительная. Для персональных вопросов о питании открой личный чат с помощником.'),jbutton('Перейти в бот',()=>tg?.close(),'secondary'));root.append(notes);
+ nutritionQuestion(root);
+}
+function nutritionQuestion(root){
+ const box=el('form',undefined,'panel hy-form'),question=el('textarea',undefined,'coach-search');
+ question.rows=3;question.maxLength=800;question.required=true;
+ question.placeholder='Что съесть перед вечерней тренировкой?';
+ question.setAttribute('aria-label','Вопрос по питанию');
+ question.style.cssText='width:100%;height:auto;min-height:88px;font-size:16px;resize:vertical';
+ const send=submitButton('Спросить ИИ'),result=el('div');
+ result.setAttribute('role','status');result.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5';
+ result.hidden=true;
+ const clear=jbutton('Новый вопрос',()=>{question.value='';result.textContent='';result.hidden=clear.hidden=true;question.focus()},'text-button');
+ clear.hidden=true;
+ box.append(el('h2','Консультация по питанию'),question,el('small','ИИ получит только вопрос. Не указывай личные данные. Ответ виден только тебе.','muted'),send,result,clear);
+ box.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(send.disabled)return;
+  const text=question.value.trim();
+  if(!text){question.value='';question.focus();return}
+  send.disabled=question.disabled=true;clear.hidden=true;result.hidden=false;
+  result.textContent='Готовлю ответ…';
+  try{
+   const r=await appFetch('/api/personal',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({action:'food_ask',initData:tg?.initData,question:text,confirm:true})});
+   const out=await r.json();
+   result.textContent=r.ok?out.reply:(out.error||'Не удалось получить ответ.');
+   clear.hidden=!r.ok;
+  }catch{result.textContent='Ошибка соединения. Попробуй ещё раз.'}
+  finally{send.disabled=question.disabled=false}
+ });
+ root.append(box);
 }
 const nutrientText=n=>foodRange(n.kcal)+' ккал · Б '+foodRange(n.protein)+' г · Ж '+foodRange(n.fat)+' г · У '+foodRange(n.carbs)+' г';
 function renderBody(root,p){
