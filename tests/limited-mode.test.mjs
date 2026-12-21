@@ -34,3 +34,20 @@ test('device workout selection, account isolation and rotation survive reopening
  assert.equal(ctx.nextStrengthDay(plan,ctx.deviceSessions('a')),1);
  assert.equal(ctx.previousStrengthSets(ctx.deviceSessions('a'),entry.exercises[0].name)[0].weight,20);
 });
+test('only clients see Telegram contact when cloud is suspended',()=>{
+ const old=process.env.ADMIN_TELEGRAM_CHAT_ID;
+ try{
+  process.env.ADMIN_TELEGRAM_CHAT_ID='808';
+  const owner=limitedDashboard('test',808),client=limitedDashboard('test',809);
+  assert.equal(owner.coachUrl,null);assert.equal(owner.isOwner,false);
+  assert.ok(client.coachUrl.startsWith('https://t.me/'));
+  const nodes=new Map(),getElementById=id=>{if(!nodes.has(id))nodes.set(id,{hidden:true,addEventListener(){},replaceChildren(){},append(){},classList:{toggle(){}}});return nodes.get(id)};
+  const ctx=vm.createContext({owner,client,window:{scrollTo(){}},document:{getElementById,querySelectorAll:()=>[],createElement:()=>getElementById('li')},location:{search:''},URLSearchParams});
+  vm.runInContext(readFileSync('public/app/app.js','utf8'),ctx);
+  vm.runInContext('data=client;render()',ctx);
+  assert.equal(getElementById('direct-contact').hidden,false);
+  vm.runInContext('data=owner;render()',ctx);
+  assert.equal(getElementById('direct-contact').hidden,true);
+  assert.equal(getElementById('direct-contact').onclick,null);
+ }finally{if(old===undefined)delete process.env.ADMIN_TELEGRAM_CHAT_ID;else process.env.ADMIN_TELEGRAM_CHAT_ID=old}
+});

@@ -112,11 +112,11 @@ function renderHomeProgress(progress){
 function render(){
  if(!data)return;
  $('quick-ai').hidden=!!data.limited;
- const contact=$('direct-contact');if(contact){contact.hidden=!data.limited;contact.onclick=coach}
+ const contact=$('direct-contact');if(contact){contact.hidden=!data.limited||!data.coachUrl;contact.onclick=contact.hidden?null:coach}
  if(data.limited){
   $('outside').hidden=true;$('avatar').hidden=$('coach-nav').hidden=true;
   $('refresh').hidden=false;
-  status('Доступны тренировки на телефоне. Облачные планы временно недоступны.');
+  status(data.coachUrl?'Планы ИИ временно недоступны. Тренировки можно сохранить на телефоне.':'Планы ИИ и кабинет тренера недоступны. Превышен лимит хранилища.');
   return;
  }
  $('avatar').hidden=false;$('outside').hidden=true;$('coach-nav').hidden=!data.isOwner;if(!data.isOwner&&typeof clearCoach==='function')clearCoach();if(!data.member&&typeof clearHyrox==='function')clearHyrox();
