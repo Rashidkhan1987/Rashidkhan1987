@@ -64,12 +64,12 @@ test('HYROX no longer offers a live simulation but race date is retained in My p
  assert.match(section('hyrox'),/id="hy-training" hidden><div id="hy-plan"><\/div><div id="hy-live"><\/div>/);
  assert.doesNotMatch(section('hyrox'),/Таймер симуляции/);
 });
-test('home starts with workouts and profile retains stories and food',()=>{
+test('home starts with workouts and profile retains food without stories',()=>{
  assert.match(section('home'),/^\s*<div class="sport-directions">/);
  assert.doesNotMatch(section('home'),/today-panel|id="stories"/);
- assert.match(section('profile'),/id="stories"/);
+ assert.doesNotMatch(section('profile'),/id="stories"/);
  assert.match(section('profile'),/data-diary="food"/);
- assert.match(html,/id="story-overlay"[^>]*role="dialog"/);
+ assert.doesNotMatch(html,/id="story-overlay"[^>]*role="dialog"/);
 });
 test('community settings preserve stories without chat entry points',()=>{
  assert.match(section('social'),/id="social-new"/);assert.match(section('social'),/id="social-back"/);assert.doesNotMatch(section('social'),/data-social-tab/);
@@ -159,4 +159,3 @@ test('remaining nutrition handles exact, uncertain and exceeded targets',()=>{
   const css=readFileSync(new URL('../public/app/premium.css',import.meta.url),'utf8');assert.match(css,/\.hy-hero \.hy-back\{position:absolute;[^}]*width:44px;height:44px/);
   const {ids,run}=setup();run('selectTab("hyrox");selectTab("home")');assert.equal(ids.get('hyrox').hidden,true);assert.equal(ids.get('home').hidden,false);
  });
-

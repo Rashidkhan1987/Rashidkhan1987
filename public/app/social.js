@@ -35,7 +35,7 @@ async function socRequest(action,fields={},onError=socStatus,background=false){
 async function loadSocial(){
  const n=++socGeneration;const out=await socRequest('state');if(n!==socGeneration||!isSocial())return;
  if(out){soc=out;const target=socTarget;
-  if(soc.profile){socTarget=null;if(target?.story){await loadStories(true);selectTab('home');if(storyData?.canPublish)openStoryPublisher();return}
+  if(soc.profile){socTarget=null;
    if(target?.peer){const link=soc.links.find(l=>l.person.id===target.peer&&l.status==='accepted');if(link){socTab='inbox';openSocialRoom({peer:target.peer,title:link.person.name},target.text);return}socTab='people';renderSocial(target.peer);return}}
   renderSocial()
  }else if(!soc)socRoot().replaceChildren(el('p','Не удалось открыть сообщество.','muted'),jbutton('Попробовать снова',loadSocial,'secondary'));
@@ -86,8 +86,8 @@ function socialProfile(){
  const f=el('form',undefined,'hy-form'),name=jfield('Имя','text',soc.profile?.name||tg?.initDataUnsafe?.user?.first_name||'',{maxLength:28,placeholder:'Как к тебе обращаться?'}),focus=jfield('Спорт (необязательно)','text',soc.profile?.focus||'',{maxLength:40,required:false,placeholder:'Например, HYROX'});
  if(!soc.profile)p.append(el('p','Общайся со спортсменами, делись историями и достижениями.','muted'));
  const notice=el('p','Имя и публикации видны только участникам клуба. Сообщения хранятся до 30 дней. Нажимая кнопку, ты соглашаешься с этим.','join-notice');
- const submit=submitButton(soc.profile?'Сохранить':'Вступить в клуб');f.append(name.wrap);if(soc.profile)f.append(focus.wrap);f.append(notice,submit);f.addEventListener('submit',async e=>{e.preventDefault();submit.disabled=true;try{await socMut('join',{name:name.input.value,focus:focus.input.value.trim()||'Фитнес',confirm:true},async()=>{storyData=null;socTab='inbox';await loadSocial()})}finally{submit.disabled=false}});p.append(f);
- if(soc.profile)p.append(socialButton('Удалить профиль сообщества',()=>journalConfirm('Удалить профиль, свои сообщения и личные чаты? Истории перестанут быть видны участникам.',()=>socMut('leave',{confirm:true},async()=>{storyData=null;socRoom=null;await loadSocial()})),'text-button'));return p
+ const submit=submitButton(soc.profile?'Сохранить':'Вступить в клуб');f.append(name.wrap);if(soc.profile)f.append(focus.wrap);f.append(notice,submit);f.addEventListener('submit',async e=>{e.preventDefault();submit.disabled=true;try{await socMut('join',{name:name.input.value,focus:focus.input.value.trim()||'Фитнес',confirm:true},async()=>{socTab='inbox';await loadSocial()})}finally{submit.disabled=false}});p.append(f);
+ if(soc.profile)p.append(socialButton('Удалить профиль сообщества',()=>journalConfirm('Удалить профиль, свои сообщения и личные чаты? Истории перестанут быть видны участникам.',()=>socMut('leave',{confirm:true},async()=>{socRoom=null;await loadSocial()})),'text-button'));return p
 }
 function socialModeration(){
  const p=socialPanel('Модерация','Только тренер. Здесь видны сообщения, на которые пожаловались.');
@@ -195,4 +195,3 @@ $('social-back').addEventListener('click',()=>{const destination=socTarget?.stor
 $('social-new').addEventListener('click',()=>{if(soc?.profile)switchSocial('people')});
 $('social-refresh').addEventListener('click',()=>socRoomView?refreshSocialRoom():loadSocial());
 $('social-profile-link').addEventListener('click',()=>{socTarget={settings:true};selectTab('social')});
-function joinForStory(){socTarget={story:true};selectTab('social')}

@@ -44,9 +44,9 @@ function editor(){
   if(field.options){for(const [value,name] of field.options){const option=el('option',name);option.value=value;input.append(option)}}else if(!field.multiline){input.type=field.type||'text';if(field.type==='number'){input.min=field.min??0;input.max=field.max??1000000;input.step=1}}
   input.required=true;if(field.maxLength)input.maxLength=field.maxLength;if(field.placeholder)input.placeholder=field.placeholder;if(field.value!==undefined)input.value=field.value;inputs[field.key]=input;lab.append(input);form.append(lab);
  }
- const submit=el('button','Сохранить','primary');submit.type='submit';form.append(submit,btn('Отмена',()=>{coachEditor=null;renderCoach()}));
+ const submit=el('button',op==='contact'?'Отправить':'Сохранить','primary');submit.type='submit';form.append(submit,btn('Отмена',()=>{coachEditor=null;renderCoach()}));
  form.addEventListener('submit',e=>{e.preventDefault();if(coachBusy)return;const values={...base};for(const [k,input] of Object.entries(inputs))values[k]=input.value;
-  const message=op==='pack'?'Добавить абонемент: '+values.units+' занятий, '+values.price+' ₽, получено '+values.paid+' ₽?':op==='payment'?'Записать фактически полученные '+values.paid+' ₽?':op==='book'?'Подтвердить согласованную запись?':op==='move'?'Подтвердить согласованный перенос?':'Сохранить изменения?';
+  const message=op==='contact'?'Отправить сообщение клиенту «'+title+'» через бота?':op==='pack'?'Добавить абонемент: '+values.units+' занятий, '+values.price+' ₽, получено '+values.paid+' ₽?':op==='payment'?'Записать фактически полученные '+values.paid+' ₽?':op==='book'?'Подтвердить согласованную запись?':op==='move'?'Подтвердить согласованный перенос?':'Сохранить изменения?';
   confirmCoach(message,()=>mutate(op,values))
  });wrap.append(form);return wrap;
 }
@@ -92,6 +92,10 @@ function renderCoachToday(root){
  root.append(list);
 }
 function renderClientOverview(c,root){
+ const activity=card();
+ activity.append(el('h3',visitLabel(c)),el('p','Всего посещений по учёту: '+c.visits,'muted'));
+ if(!c.manual)activity.append(btn('Написать клиенту',()=>showEditor(c.name,[{key:'text',label:'Сообщение через бота',multiline:true,maxLength:500}],'contact',{code:c.code},'Без медицинских данных и контактов.')));
+ root.append(activity);
  const plans=card();plans.append(el('h3','Назначенные программы'));
  for(const [id,label,plan] of [['strength','Силовые',c.trainingPlan],['hyrox','HYROX',c.hyroxPlan]]){
   plans.append(btn(label+' · '+(plan?.title|| (plan?'Открыть':'Назначить'))+' →',()=>{coachClientTab=id;renderCoach()}));
@@ -151,19 +155,28 @@ function renderClient(c,root){
  else if(coachClientTab==='strength'||coachClientTab==='hyrox')renderClientPlan(c,root,coachClientTab);
  else{root.append(coachStats([['Осталось занятий',c.units],['К оплате',rub(c.debt)],['Посещено',c.visits],['Оплачено',rub(c.paid)]]));renderClientOverview(c,root)}
 }
+function visitLabel(c){
+ return c.lastVisit?'Последнее посещение · '+c.lastVisit.split('-').reverse().join('.'):'Нет отметок о посещении';
+}
+function visitFilter(c,filter,today){
+ if(filter==='unmarked')return !c.lastVisit;
+ if(!c.lastVisit)return false;
+ const elapsed=(Date.parse(today)-Date.parse(c.lastVisit))/86400000;
+ return filter==='recent'?elapsed>=0&&elapsed<7:filter==='inactive'&&elapsed>=7;
+}
 function renderClients(root){
  const c=coachData.clients.find(c=>c.code===coachClient);if(c){renderClient(c,root);return}
  if(coachEditor){root.append(editor());return}
  root.append(btn('＋ Добавить клиента',addCoachClient,'primary'));
  const search=el('input',undefined,'coach-search');search.type='search';search.setAttribute('aria-label','Поиск клиента');search.placeholder='Имя или код клиента';search.value=coachQuery;root.append(search);
  const filters=el('div',undefined,'coach-filters'),list=el('div',undefined,'coach-stack'),count=el('p',undefined,'muted coach-list-count');
- const choices=[['all','Все'],['low','Заканчивается'],['debt','К оплате']];
+ const choices=[['all','Все'],['recent','За 7 дней'],['inactive','Пауза 7+ дней'],['unmarked','Без отметок'],['low','Заканчивается'],['debt','К оплате']];
  const update=()=>{
-  list.replaceChildren();const query=coachQuery.trim().toLowerCase(),filtered=coachData.clients.filter(c=>(c.name+' '+c.code).toLowerCase().includes(query)&&(coachFilter==='all'||coachFilter==='low'&&c.units<=1||coachFilter==='debt'&&c.debt>0));
+  list.replaceChildren();const today=dayKey(Date.now()),query=coachQuery.trim().toLowerCase(),filtered=coachData.clients.filter(c=>(c.name+' '+c.code).toLowerCase().includes(query)&&(coachFilter==='all'||visitFilter(c,coachFilter,today)||coachFilter==='low'&&c.units<=1||coachFilter==='debt'&&c.debt>0));
   count.textContent='Клиентов: '+filtered.length;
   for(const c of filtered){
    const item=btn(undefined,()=>openCoachClient(c.code),'coach-client-row'),initial=el('span',(c.name||'К').trim().slice(0,1).toUpperCase(),'coach-client-avatar'),main=el('span',undefined,'coach-client-main'),right=el('span',undefined,'coach-client-right');
-   initial.setAttribute('aria-hidden','true');main.append(el('strong',c.name),el('small',(c.manual?'Ручная карточка':'Telegram')+' · '+c.code.slice(0,8)));right.append(el('strong',String(c.units)+' зан.',c.units<=1?'coach-warning':''),el('small',c.debt>0?'Долг '+rub(c.debt):'Нет долга',c.debt>0?'coach-warning':''));item.append(initial,main,right,el('span','›','coach-client-arrow'));list.append(item)
+   initial.setAttribute('aria-hidden','true');main.append(el('strong',c.name),el('small',(c.manual?'Ручная карточка':'Telegram')+' · '+c.code.slice(0,8)),el('small',visitLabel(c)));right.append(el('strong',String(c.units)+' зан.',c.units<=1?'coach-warning':''),el('small',c.debt>0?'Долг '+rub(c.debt):'Нет долга',c.debt>0?'coach-warning':''));item.append(initial,main,right,el('span','›','coach-client-arrow'));list.append(item)
   }
   if(!filtered.length)list.append(empty('Клиентов не найдено.'));
   for(const b of filters.children){const active=b.dataset.filter===coachFilter;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))}
@@ -203,6 +216,3 @@ function renderCoach(){
  if(coachTab==='today')renderCoachToday(root);else if(coachTab==='clients')renderClients(root);else if(coachTab==='schedule')renderSchedule(root);else renderFinance(root);
 }
 for(const b of document.querySelectorAll('[data-coach-tab]'))b.addEventListener('click',()=>{if(coachBusy)return;if(coachEditor){confirmCoach('Закрыть редактор без сохранения?',()=>coachOpenTab(b.dataset.coachTab));return}coachOpenTab(b.dataset.coachTab)});
-
-
-
