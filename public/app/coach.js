@@ -90,6 +90,18 @@ function renderCoachToday(root){
   list.append(item)
  }
  root.append(list);
+ if(coachData.publication){
+  const info=card(),destination={channel:'Частный канал',group:'Группа',none:'Место публикации не выбрано',unknown:'Не удалось проверить подключение'};
+  info.append(el('h3','Рубрика аминокислот'),el('p',destination[coachData.publication]+' · 08:00 по Сахалину','muted'));
+  if(coachData.publication!=='unknown'){
+   const link='https://t.me/rashid1987_coach40_helper_bot?start=gsport_channel';
+   info.append(btn(coachData.publication==='none'?'Подключить публикации':'Изменить место публикации',()=>{
+    if(typeof tg?.openTelegramLink==='function')tg.openTelegramLink(link);
+    else window.location.href=link;
+   }));
+  }
+  root.append(info);
+ }
 }
 function renderClientOverview(c,root){
  const activity=card();

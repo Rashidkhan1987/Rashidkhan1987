@@ -43,3 +43,14 @@ test('owner edits shared schedule, assigns program, does not expose other accoun
  await run('move',{code,slot:slots[0].id,next:slots[1].id});slots=(await coachDashboard(token,99,db)).slots;assert.equal(slots[0].client,null);assert.equal(slots[1].client,code);
  await run('delete_slot',{slot:slots[0].id});assert.equal((await coachDashboard(token,99,db)).slots.length,1);assert.equal(sent.length,3);assert.ok(sent.every(x=>x.chat_id===1))
 }));
+
+test('publication status is owner-only and does not include the Telegram destination ID',()=>withOwner(async()=>{
+ const {bindDestination}=await import('../lib/daily.mjs');
+ const {db}=fake();
+ assert.equal((await coachDashboard(token,99,db)).publication,'none');
+ await bindDestination(token,{owner:99,chatId:-10012345,chatType:'channel'},db);
+ const result=await coachDashboard(token,99,db);
+ assert.equal(result.publication,'channel');
+ assert.ok(!JSON.stringify(result).includes('-10012345'));
+ assert.equal((await miniDashboard(token,1,db)).publication,undefined);
+}));

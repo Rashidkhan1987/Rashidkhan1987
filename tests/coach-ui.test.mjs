@@ -45,3 +45,15 @@ test('client filters and separate training directions preserve all actions witho
 test('owner check never opens coach content for a non-owner',()=>{
  const {root,run}=fixture();run('clearCoach();data.isOwner=false;coachData=model;renderCoach()');assert.equal(root.children.length,0);
 });
+
+
+test('owner can reopen the publication picker from Today without automatic posting',()=>{
+ const {ctx,root,run}=fixture();const links=[];
+ ctx.tg={openTelegramLink:url=>links.push(url)};
+ run("coachData.publication='none';renderCoach()");
+ assert.equal(links.length,0);
+ find(root,'Подключить публикации').click();
+ assert.deepEqual(links,['https://t.me/rashid1987_coach40_helper_bot?start=gsport_channel']);
+ run("coachData.publication='channel';renderCoach()");
+ assert.ok(has(root,'Частный канал · 08:00 по Сахалину'));
+});

@@ -41,3 +41,15 @@ test('channel switch requires authenticated owner, private channel and rights, t
  }finally{if(old===undefined)delete process.env.ADMIN_TELEGRAM_CHAT_ID;else process.env.ADMIN_TELEGRAM_CHAT_ID=old}
 });
 
+test('publication deep link only opens the private owner picker and cannot switch by itself',async()=>{
+ const old=process.env.ADMIN_TELEGRAM_CHAT_ID;process.env.ADMIN_TELEGRAM_CHAT_ID='99';
+ const db={};const send=async()=>assert.fail('unexpected API request');
+ const m={text:'/start gsport_channel',from:{id:99},chat:{id:99,type:'private'}};
+ try{
+  const open=msg=>connectChannel(msg,'test',{db,send});
+  assert.equal((await open(m)).status,'choose_channel');
+  assert.equal((await open({...m,from:{id:10},chat:{id:10,type:'private'}})).status,'ignored');
+  assert.equal((await open({...m,chat:{id:-1,type:'group'}})).status,'ignored');
+  assert.equal(await open({...m,text:'/start'}),null);
+ }finally{if(old===undefined)delete process.env.ADMIN_TELEGRAM_CHAT_ID;else process.env.ADMIN_TELEGRAM_CHAT_ID=old}
+});
