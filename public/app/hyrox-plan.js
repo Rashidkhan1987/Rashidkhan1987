@@ -77,12 +77,12 @@ function renderHyroxCustom(root){
  },'primary');
  root.append(button);
 }
-function buildHyroxCustomForm(){
+function buildHyroxCustomForm(seed=null){
  const id=hyNewNonce(),form=el('form',undefined,'panel hy-form');form.id='hy-custom-form';
  form.append(el('h2','Своя тренировка HYROX'),el('p','Запиши выполненные упражнения и фактическую нагрузку.'));
- const title=jfield('Название','text','',{maxLength:80,placeholder:'Например, интервалы и сани'}),dateInput=jfield('Дата','date',dayKey(Date.now()),{max:dayKey(Date.now()),min:dayKey(Date.now()-365*dayms)});
+ const title=jfield('Название','text',seed?.title||'',{maxLength:80,placeholder:'Например, интервалы и сани'}),dateInput=jfield('Дата','date',dayKey(Date.now()),{max:dayKey(Date.now()),min:dayKey(Date.now()-365*dayms)});
  form.append(title.wrap,dateInput.wrap);
- const blocks=el('div',undefined,'journal-exercises');form.append(blocks);const read=hyroxBlockFields(blocks);
+ const blocks=el('div',undefined,'journal-exercises');form.append(blocks);const read=hyroxBlockFields(blocks,seed?.blocks);
  const minutes=jfield('Минуты','number','',{min:0,max:600,step:1,required:false}),seconds=jfield('Секунды','number','',{min:0,max:59,step:1,required:false});
  const grid=el('div',undefined,'hy-form-grid');grid.append(minutes.wrap,seconds.wrap);
  const completion=hyPlanSelect('Выполнение',[['complete','Завершено'],['partial','Частично']],'complete');

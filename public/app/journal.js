@@ -136,7 +136,7 @@ async function journalRequest(action,extra={}){
    if(!out.workout?.exercises?.length)throw Error('Не удалось получить тренировку.');
    jstatus('');return out.workout;
   }
-  journalData=out.journal;if(data&&journalData?.progress){data.progress=journalData.progress;renderHomeProgress(data.progress)}jstatus(out.message||'');return true;
+  journalData=out.journal;if(typeof syncClubStrength==="function")syncClubStrength(journalData);if(data&&journalData?.progress){data.progress=journalData.progress;renderHomeProgress(data.progress)}jstatus(out.message||'');return true;
  }catch(e){jstatus(e.message||'Не удалось подключиться.');return false}finally{journalBusy=false;inputs.forEach(([x,was])=>x.disabled=was)}
 }
 async function loadJournal(){if(await journalRequest('journal_dashboard')&&!journalDraft){
@@ -219,6 +219,7 @@ function renderAIProgramForm(root,single=false){
   goal.placeholder='Например, спина и плечи за 45 минут';
   const more=el('details');more.append(el('summary','Возраст, вес и история · по желанию'),age.wrap,mass.wrap,use);form.append(more);
  }else form.append(age.wrap,mass.wrap,use);
+ const readBalance=!single&&typeof balanceControls==='function'?balanceControls(form,days.input,goal,level.input):()=>({});
  const adult=el('input');adult.type='checkbox';adult.required=true;const ageLabel=el('label',undefined,'check');ageLabel.append(adult,document.createTextNode('Мне 18 лет или больше.'));
  const consent=el('input');consent.type='checkbox';consent.required=true;const consentLabel=el('label',undefined,'check');consentLabel.append(consent,document.createTextNode(single?'Согласен передать ИИ цель, опыт, оборудование и заполненные возраст и вес. Результаты сохраню отдельно.':'Согласен передать цель, опыт, частоту, оборудование и указанные возраст и вес ИИ-сервису. Сохранить только готовый план в моём личном кабинете на срок до 90 дней.'));
  form.append(el('p','Не указывай имена, контакты или медицинские сведения. При ограничениях по здоровью обсуди нагрузку с тренером и врачом.','muted'),ageLabel,consentLabel);
@@ -228,11 +229,12 @@ function renderAIProgramForm(root,single=false){
  form.append(submit,notice,jbutton('Отмена',()=>{journalAIEditing=false;renderJournal()}));
  form.addEventListener('submit',async e=>{
   e.preventDefault();if(journalBusy)return;
+  const mix=readBalance();if(mix.error){notice.textContent=mix.error;return}
   submit.textContent='Составляем программу…';notice.textContent='Это может занять до 30 секунд.';
-  const ok=await journalRequest('ai_program_generate',{goal:goal.value.replace(/\s+/g,' ').trim(),single,days:single?1:Number(days.input.value),level:level.input.value,equipment:equip.input.value,
+  const ok=await journalRequest('ai_program_generate',{...mix,goal:goal.value.replace(/\s+/g,' ').trim(),single,days:single?1:Number(days.input.value),level:level.input.value,equipment:equip.input.value,
    age:age.input.value?Number(age.input.value):undefined,bodyKg:mass.input.value?Number(mass.input.value):undefined,useHistory:history.checked,adult:adult.checked,consent:consent.checked});
   if(ok&&single){journalAIEditing=false;startJournal(ok);return}
-  if(ok){journalAIEditing=false;journalAIDay=0;renderJournal()}else{submit.textContent=submitLabel;notice.textContent=$('journal-status').textContent||'Не удалось составить программу.'}
+  if(ok){journalAIEditing=false;journalAIDay=0;renderJournal();journalRoot().querySelector?.('.ai-program-panel')?.scrollIntoView?.({block:'start'})}else{submit.textContent=submitLabel;notice.textContent=$('journal-status').textContent||'Не удалось составить программу.'}
  });
  root.append(form);
 }
@@ -273,6 +275,10 @@ function renderJournal(){
      root.replaceChildren();renderAIProgramForm(root,true);window.scrollTo(0,0);
     },'primary'),jbutton('Назад',()=>renderJournal(),'text-button'));
   },'primary');
+  if(typeof balancedDay==='function'&&data?.activity){
+   const slot=balancedDay(dayKey(Date.now()));
+   if(!['free','manual'].includes(slot.kind))quick.append(el('small','Сегодня · '+slot.label,'muted'));
+  }
   quick.append(launch);
   onPick=(day,source)=>{selected=day;caption.textContent=(source==='coach'?'План тренера':'План ИИ')+' · '+day.title};
   if(selected){if(days.length>1)quick.append(el('small',sessions.length?'День по истории · можно выбрать другой':'Выбери день программы','muted'));onPick(selected,coachDays.length?'coach':'ai');quick.append(caption)}
@@ -361,6 +367,11 @@ function trainingAnalytics(sessions){
 
 
 function nextStrengthDay(plan,sessions){
+ if(plan?.dates?.length){
+  const today=dayKey(Date.now());
+  const i=plan.dates.findIndex((d,j)=>d>=today&&!sessions.some(s=>s.date===d&&s.title===plan.days[j].title));
+  if(i>=0)return i;
+ }
  const days=planDays(plan);
  for(const s of sessions){
   const matches=days.map((d,i)=>d.title===s.title&&d.exercises.some(e=>s.exercises.some(x=>x.name===e.name))?i:-1).filter(i=>i>=0);

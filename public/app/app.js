@@ -27,6 +27,7 @@ function calendarDays(start){
  for(let i=0;i<7;i++){
   const at=start+i*dayms,d=dayKey(at),plans=(a.planned||[]).filter(x=>x.date===d);
   const done=[['strength','Силовые'],['hyrox','HYROX'],['visits','С тренером']].filter(([key])=>a[key]?.includes(d)).map(x=>x[1]);
+  if(typeof runnerProfile!=='undefined'&&runnerProfile?.logs.some(x=>x.date===d))done.push('Бег');
   const marked=plans.some(x=>x.done)||done.length>0;
   const booked=data.slots.some(x=>x.mine&&dayKey(x.at)===d);
   const label=date(at,{weekday:'short'})+'\n'+d.slice(-2);
@@ -130,7 +131,7 @@ function render(){
 }
 async function request(action,extra={}){
  if(busy)return;busy=true;status('Загружаем…');render();
- try{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});const out=await r.json();if(!r.ok)throw Error(out.error||'Ошибка соединения');data=out.dashboard;if(typeof syncRunner==='function')syncRunner();$('refresh').hidden=true;status(action==='dashboard'?'':out.message||'Сохранено');render();selectTab(tab)}
+ try{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});const out=await r.json();if(!r.ok)throw Error(out.error||'Ошибка соединения');data=out.dashboard;if(typeof syncRunner==='function')syncRunner();if(typeof updateClubRun==='function')updateClubRun();$('refresh').hidden=true;status(action==='dashboard'?'':out.message||'Сохранено');render();selectTab(tab)}
  catch(e){status(e.message||'Не удалось подключиться.');$('refresh').hidden=false}finally{busy=false;$('refresh').disabled=false;render()}
 }
 for(const b of document.querySelectorAll('[data-tab]'))b.addEventListener('click',()=>{if(b.dataset.tab==='schedule'){moving=null;pickedDay=null;week=0;if(data)buildSlots();if(tg?.initData)request('dashboard')}selectTab(b.dataset.tab)});

@@ -1,0 +1,19 @@
+.club-week,.race-focus{background:linear-gradient(135deg,#25291b,#191a18 80%);border:1px solid #424d2c;border-radius:18px;padding:16px;display:grid;gap:12px;min-width:0}
+.club-week h3,.race-focus h2,.race-focus p{margin:0}
+.club-week small,.race-focus small{line-height:1.45}
+.club-line{display:grid;grid-template-columns:56px minmax(0,1fr);align-items:center;gap:8px;padding:10px 0;font-size:14px;border-bottom:1px solid #ffffff14;overflow-wrap:anywhere}
+.club-line small{color:#c6c9bd;font-variant-numeric:tabular-nums}
+.club-line:last-child{border-bottom:0}
+#club-wod>summary,#hy-live summary,#run-options summary,#run-log summary,#food-menu-today summary{color:var(--lime);font-weight:650;cursor:pointer;line-height:1.45;padding:12px 0}
+#club-wod>summary[hidden]{display:none}
+#hy-live .hy-form,#run .hy-form,.ai-program-form{grid-template-columns:minmax(0,1fr)}
+#hy-live input,#hy-live select,#run select,#run input:not([type=checkbox]),.ai-program-form select,.ai-program-form textarea{max-width:100%;min-width:0;box-sizing:border-box;font-size:16px}
+#hy-training{display:flex;flex-direction:column;gap:10px}
+#hy-training[hidden]{display:none}
+#hy-live:not(:empty){order:-1}
+#race-analysis .panel p{margin-top:4px}
+#run-options .panel,#run-log .panel{padding-block:8px}
+#runner-error:empty{display:none}
+#hy-live .panel h2,#race-analysis h2{font-size:21px}
+#race-today .race-focus{background:linear-gradient(120deg,#2d2915,#1a1915);border-color:#665820}
+#race-today .race-focus small{color:#ffda32}

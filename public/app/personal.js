@@ -4,7 +4,7 @@ const personalRoot=()=>$('personal-content');
 const ps=t=>{$('personal-status').textContent=t||''};
 async function personalRequest(action,fields={},paint=true){
  if(personalBusy||!tg?.initData)return null;personalBusy=true;ps('Загрузка…');
- try{const r=await appFetch('/api/personal',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({action,initData:tg.initData,...fields})}),out=await r.json();if(!r.ok){if(r.status===401){personalData=null;personalRoot().replaceChildren()}throw Error(out.error||'Ошибка запроса')}if(out.personal)personalData=out.personal;ps(out.message||'');if(paint&&out.personal)renderPersonal();return out}catch(e){ps(e.message||'Ошибка соединения');return null}finally{personalBusy=false}
+ try{const r=await appFetch('/api/personal',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({action,initData:tg.initData,...fields})}),out=await r.json();if(!r.ok){if(r.status===401){personalData=null;personalRoot().replaceChildren()}throw Error(out.error||'Ошибка запроса')}if(out.personal){personalData=out.personal;if(data){const d=personalData.daily;data.food=d?{date:d.date,count:d.count,missing:d.missing,kcal:d.totals.kcal,goal:d.goals.kcal||null}:null}}ps(out.message||'');if(paint&&out.personal)renderPersonal();return out}catch(e){ps(e.message||'Ошибка соединения');return null}finally{personalBusy=false}
 }
 async function loadPersonal(){personalData=null;personalRoot().replaceChildren();await personalRequest('personal_dashboard')}
 function consentField(text){const input=el('input');input.type='checkbox';input.required=true;const wrap=el('label',undefined,'check');wrap.append(input,document.createTextNode(text));return {input,wrap}}

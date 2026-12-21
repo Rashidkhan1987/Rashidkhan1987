@@ -10,18 +10,20 @@
 <link rel="stylesheet" href="/app/premium.css?v=header4">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script defer src="/app/network.js"></script>
-<script defer src="/app/app.js?v=runner1"></script>
+<script defer src="/app/app.js?v=club7"></script>
 <script defer src="/app/coach.js?v=clients6"></script>
-<script defer src="/app/hyrox.js"></script>
+<script defer src="/app/hyrox.js?v=club7"></script>
 <script defer src="/app/garmin.js"></script>
 <script defer src="/app/exercises.js?v=smart1"></script>
-<script defer src="/app/journal.js?v=smart1"></script>
-<script defer src="/app/hyrox-plan.js"></script>
-<script defer src="/app/hyrox-live.js"></script>
-<script defer src="/app/personal.js?v=menu2"></script>
+<script defer src="/app/journal.js?v=club7"></script>
+<script defer src="/app/hyrox-plan.js?v=club7"></script>
+<script defer src="/app/hyrox-live.js?v=club7"></script>
+<script defer src="/app/personal.js?v=club7"></script>
 <script defer src="/app/social.js?v=clients6"></script>
 <script defer src="/app/sport-memory.js?v=today1"></script>
-<script defer src="/app/runner.js?v=1"></script>
+<script defer src="/app/runner.js?v=club7"></script>
+<script defer src="/app/balance.js?v=1"></script>
+<link rel="stylesheet" href="/app/club.css?v=1">
 </head>
 <body>
 <main class="shell">
@@ -71,7 +73,7 @@
   <div class="hy-hero"><button type="button" data-tab="home" class="hy-back" aria-label="На главную">‹</button><div class="hy-hero-inner"><span class="eyebrow">GSPORT / HYBRID TRAINING</span><h1>HYROX<span>.</span></h1><p>Тренировка дня, результаты и личный прогресс</p><div class="hy-facts"><div><strong>8 км</strong><span>бег</span></div><div><strong>8</strong><span>станций</span></div></div></div></div>
   <div class="hy-segments" aria-label="Разделы HYROX"><button data-hy-tab="today" class="active">Сегодня</button><button data-hy-tab="journal">Результаты</button><button data-hy-tab="stations">Станции</button><button data-hy-tab="training">Мой план</button></div>
   <p id="hy-status" class="status" role="status"></p>
-  <div id="hy-today"><div id="wod-content"></div>
+  <div id="hy-today"><div id="race-today"></div><details id="club-wod" open><summary hidden>Общий комплекс дня · альтернатива</summary><div id="wod-content"></div></details>
    <form id="wod-form" class="panel hy-form" hidden><h2>Записать тренировку</h2>
     <label>Вариант<select id="wod-variant"><option value="base">Основной</option><option value="adapted">Адаптированный</option></select></label>
     <label>Выполнение<select id="wod-completion"><option value="complete">Завершено</option><option value="partial">Частично</option></select></label>
@@ -94,9 +96,9 @@
     <button type="submit" class="primary">Сохранить результат</button><button type="button" id="hy-cancel" class="secondary">Отмена</button>
    </form>
   </div>
-  <div id="hy-stations" hidden><button id="exercise-hyrox" class="primary">Видео техники всех станций →</button><p class="muted">Стандартный взрослый формат: перед каждой станцией — 1 км бега. Вес зависит от категории.</p><div id="hy-station-list" class="hy-history"></div><button id="hy-official" class="secondary">Официальное описание гонки ↗</button></div>
+  <div id="hy-stations" hidden><div id="race-analysis"></div><button id="exercise-hyrox" class="primary">Видео техники всех станций →</button><p class="muted">Стандартный взрослый формат: перед каждой станцией — 1 км бега. Вес зависит от категории.</p><div id="hy-station-list" class="hy-history"></div><button id="hy-official" class="secondary">Официальное описание гонки ↗</button></div>
   <div id="hy-training" hidden><div id="hy-plan"></div><div id="hy-live"></div>
-   <div class="panel"><h2>Направления работы</h2><div class="hy-training-row"><strong>Бег</strong><span>Выносливость и устойчивый темп</span></div><div class="hy-training-row"><strong>Станции</strong><span>Техника и экономичность движений</span></div><div class="hy-training-row"><strong>Комбинации</strong><span>Переходы между бегом и упражнениями</span></div><div class="hy-training-row"><strong>Восстановление</strong><span>Отдых и постепенная нагрузка</span></div></div><button id="hy-coach" class="primary">Связаться с тренером ↗</button>
+   <button id="hy-coach" class="primary">Связаться с тренером ↗</button>
   </div>
  </section>
  <section id="profile" class="screen" hidden>

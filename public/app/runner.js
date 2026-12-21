@@ -29,7 +29,13 @@ function runningSession(p,key){
  'Заминка · 5 минут ходьбы. При боли или головокружении остановись.'];
  return {title:type+' · '+runKm(km),desc,stages,week,km,long,canGrow:long&&!reduced&&week%4!==3&&recent.length>=p.days-1&&recent.every(x=>x.km>=x.target*.9)};
 }
-function runnerToday(key){return runnerProfile&&runningSession(runnerProfile,key)}
+function runnerToday(key){
+ const own=runnerProfile&&runningSession(runnerProfile,key);
+ if(typeof balancedDay!=='function'||!data||own&&!own.km)return own;
+ const slot=balancedDay(key);
+ if(['race','recover','hyrox','coach','done','ai'].includes(slot.kind)||slot.kind==='manual'&&!slot.label.includes('Бег'))return {title:slot.label,desc:'Отдельный бег не запланирован. Если есть назначение тренера, следуй ему.',stages:[],week:own?.week||0};
+ return own;
+}
 function syncRunner(){
  const k=data?.runKey?'gsport:run:'+data.runKey:'';
  if(k===runnerKey)return;
@@ -44,7 +50,7 @@ function storeRunner(p){
  try{
   if(p)localStorage.setItem(runnerKey,JSON.stringify(p));else localStorage.removeItem(runnerKey);
  }catch{$('runner-error').textContent='Не удалось изменить данные. Проверь разрешение на локальное хранение.';return}
- runnerProfile=p;runDay='';refreshRun();
+ runnerProfile=p;if(typeof buildSlots==='function'&&data)buildSlots();runDay='';refreshRun();
 }
 function runnerStep(done,key){
  const options=$('run-options');options.hidden=!done;$('run-log').hidden=!done;
