@@ -1,4 +1,4 @@
-import {memoryAction,memoryNotice} from '../lib/sport-memory.mjs';
+import {memoryAction,memoryNotice,strengthContext} from '../lib/sport-memory.mjs';
 import {appHereCommand,appStartCommand,pinGroupApp} from '../lib/group-app.mjs';
 import {miniButton} from '../lib/app-link.mjs';
 import {workoutRoute,replyWorkout} from '../lib/workout-publish.mjs';
@@ -155,6 +155,10 @@ export default { async fetch(request) {
      const profileV2=await getFitnessContext(token,message.from.id);
      if(profileV2)context={...context,fitnessProfile:{...profileV2,...context?.attrs}};
     }
+    if(context&&/тренир|нагруз|восстанов|силов|прогресс|подход|повтор|упражнен|дневник|программ|рабоч.{0,4} вес|присед|жим|тяг[аиу]/i.test(q.text)){
+     const summary=await strengthContext(token,message.from.id,old).catch(()=>null);
+     if(summary)context.strength=summary;
+    }
     result=await answer(q.text,process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN,fetch,context,q.screen===true,reference,history);
     if(result===null){if(isGroup)console.info('Group routing: semantic ignored');return new Response('OK');}
     saveDialog=true;
@@ -169,5 +173,6 @@ export default { async fetch(request) {
   return new Response('OK');
  } catch(error) { console.error('Webhook processing failed:',error.message?.startsWith('telegram_')?error.message:'internal'); return new Response('Retry',{status:503}); }
 }};
+
 
 

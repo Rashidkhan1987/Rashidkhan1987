@@ -30,7 +30,9 @@ function renderSportMemory(m){
  sportMemoryContent.append(smEl('p','Темы консультаций: '+(m.topics.join(', ')||'пока нет')));
  if(m.topics.length)sportMemoryContent.append(smButton('Очистить темы',()=>sportMemoryRequest('topics_clear')));
  sportMemoryContent.append(smEl('p',m.coach?'Тренер видит выбранные параметры. Темы и переписка не передаются.':'Тренер не видит эту память.'));
+ sportMemoryContent.append(smButton(m.useJournal?'Отключить дневник для ИИ':'Учитывать силовые в чате с ИИ',()=>smConfirm(m.useJournal?'Прекратить передачу сводки ИИ? Дневник сохранится.':'При вопросах о тренировках передавать ИИ недельные итоги за 28 дней — число занятий, подходов, повторений и объём в кг? Без названий и заметок. Тренер доступа к сводке не получит.',()=>sportMemoryRequest('journal',{enabled:!m.useJournal,confirm:true}))));
  if(m.coachAvailable)sportMemoryContent.append(smButton(m.coach?'Закрыть доступ тренеру':'Разрешить доступ тренеру',()=>smConfirm(m.coach?'Закрыть доступ к спортивной памяти?':'Разрешить владельцу клуба видеть только выбранные параметры в карточке клиента, без вопросов и ответов?',()=>sportMemoryRequest('coach',{enabled:!m.coach,confirm:true}))));
  sportMemoryContent.append(smButton('Удалить и выключить',()=>smConfirm('Удалить спортивную и краткую память ИИ и закрыть доступ тренеру? Дневники и отдельное согласие на пересылку консультаций не изменятся.',()=>sportMemoryRequest('delete',{confirm:true}))));
 }
 sportMemoryPanel.addEventListener('toggle',()=>{if(sportMemoryPanel.open)sportMemoryRequest('view');else sportMemoryContent.replaceChildren()});
+

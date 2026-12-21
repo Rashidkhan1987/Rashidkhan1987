@@ -114,7 +114,9 @@ async function journalRequest(action,extra={}){
   journalData=out.journal;if(data&&journalData?.progress){data.progress=journalData.progress;renderHomeProgress(data.progress)}jstatus(out.message||'');return true;
  }catch(e){jstatus(e.message||'Не удалось подключиться.');return false}finally{journalBusy=false;inputs.forEach(([x,was])=>x.disabled=was)}
 }
-async function loadJournal(){if(await journalRequest('journal_dashboard')){if(!journalDraft)renderJournal()}}
+let journalQuickOpen=false;
+async function loadJournal(){try{if(await journalRequest('journal_dashboard')){if(!journalDraft){renderJournal();if(typeof tab!=='undefined'&&tab==='journal'&&journalQuickOpen)journalRoot().querySelector('.workout-launch .primary')?.click()}}}
+finally{journalQuickOpen=false}}
 function startJournal(plan){
  if(journalBusy)return;
  const exercises=(plan?.exercises||[]).map(x=>{
@@ -315,4 +317,5 @@ function trainingAnalytics(sessions){
  const show=days=>{content.replaceChildren();const t=periodTotals(sessions,days),stats=el('div',undefined,'stats');for(const [label,value] of [['Тренировок',t.sessions],['Подходов',t.sets],['Объём, кг',Math.round(t.volume)]]){const a=el('article');a.append(el('span',label),el('strong',String(value)));stats.append(a)}content.append(stats,el('p','По сохранённым записям (до 60 тренировок).','muted'),el('h3','Активность · последние 28 дней'));const heat=el('div',undefined,'activity-grid');const active=periodTotals(sessions,28).active;for(let i=27;i>=0;i--){const day=dayKey(Date.now()-i*dayms),cell=el('span',day.slice(-2),active.has(day)?'active':'');cell.setAttribute('aria-label',day+(active.has(day)?' · тренировался':' · нет записи'));heat.append(cell)}content.append(heat);for(const b of tabs.children)b.classList.toggle('active',Number(b.dataset.days)===days)};
  for(const [n,label] of [[7,'Неделя'],[30,'Месяц'],[365,'Год']]){const b=jbutton(label,()=>show(n),'program-day-button');b.dataset.days=n;tabs.append(b)}show(30);return p;
 }
+
 
