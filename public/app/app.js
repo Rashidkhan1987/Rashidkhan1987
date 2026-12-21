@@ -7,7 +7,7 @@ const date=(at,opts)=>new Intl.DateTimeFormat('ru-RU',{timeZone:zone,...opts}).f
 const dayKey=at=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(at));
 const rub=value=>value==null?'—':new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:0}).format(value);
 const status=t=>{$('status').textContent=t||''};
-function selectTab(name){if(name==='profile'&&tab!=='profile'){$('trend-content').hidden=true;$('trend-content').replaceChildren();$('strength-trends').setAttribute('aria-expanded','false')}if(name==='feed')name='home';if(name==='coach'&&!data?.isOwner)name='home';tab=name;for(const t of ['home','run','schedule','pass','hyrox','profile','garmin','journal','exercises','coach','personal','community','social'])$(t).hidden=t!==name;window.scrollTo(0,0);if(name==='social'&&typeof enterSocial==='function')enterSocial(name);else if(typeof exitSocial==='function')exitSocial();if(name==='home'&&typeof refreshToday==='function')refreshToday();if(name==='home'&&typeof loadStories==='function')loadStories();if(name==='personal'&&typeof loadPersonal==='function')loadPersonal();if(name==='community'&&typeof loadCommunity==='function')loadCommunity();if(name==='coach'&&typeof loadCoach==='function')loadCoach();if(name==='hyrox'&&typeof loadHyrox==='function')loadHyrox();if(name==='garmin'&&typeof loadGarmin==='function')loadGarmin();if(name==='journal'&&typeof loadJournal==='function')loadJournal();if(name==='exercises'&&typeof renderExerciseCatalog==='function')renderExerciseCatalog()}
+function selectTab(name){if(name==='profile'&&tab!=='profile'){$('trend-content').hidden=true;$('trend-content').replaceChildren();$('strength-trends').setAttribute('aria-expanded','false')}if(name==='feed')name='home';if(name==='coach'&&!data?.isOwner)name='home';tab=name;for(const t of ['home','run','schedule','pass','hyrox','profile','garmin','journal','exercises','coach','personal','community','social'])$(t).hidden=t!==name;window.scrollTo(0,0);if(name==='social'&&typeof enterSocial==='function')enterSocial(name);else if(typeof exitSocial==='function')exitSocial();if(name==='profile'&&typeof loadStories==='function')loadStories();if(name==='personal'&&typeof loadPersonal==='function')loadPersonal();if(name==='community'&&typeof loadCommunity==='function')loadCommunity();if(name==='coach'&&typeof loadCoach==='function')loadCoach();if(name==='hyrox'&&typeof loadHyrox==='function')loadHyrox();if(name==='garmin'&&typeof loadGarmin==='function')loadGarmin();if(name==='journal'&&typeof loadJournal==='function')loadJournal();if(name==='exercises'&&typeof renderExerciseCatalog==='function')renderExerciseCatalog()}
 function coach(){if(data?.coachUrl)tg.openTelegramLink(data.coachUrl)}
 let pickedDay=null,moving=null;
 function calButton(label,handler){
@@ -108,7 +108,7 @@ function renderHomeProgress(progress){
 function render(){
  if(!data)return;
  $('avatar').hidden=false;$('outside').hidden=true;$('coach-nav').hidden=!data.isOwner;if(!data.isOwner&&typeof clearCoach==='function')clearCoach();if(!data.member&&typeof clearHyrox==='function')clearHyrox();
- if(typeof renderToday==="function")renderToday(data);
+
  renderHomeProgress(data.progress);
  const a=data.account,mine=data.slots.filter(s=>s.mine),first=mine[0];
  const next=data.slots.filter(s=>s.at>Date.now()&&(s.mine||data.member)).sort((a,b)=>Number(b.mine)-Number(a.mine)||a.at-b.at)[0];

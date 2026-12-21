@@ -64,11 +64,12 @@ test('HYROX no longer offers a live simulation but race date is retained in My p
  assert.match(section('hyrox'),/id="hy-training" hidden><div id="hy-plan"><\/div><div id="hy-live"><\/div>/);
  assert.doesNotMatch(section('hyrox'),/Таймер симуляции/);
 });
-test('club stories appear above the sport cards without a community navigation tab',()=>{
- const home=section('home');
- assert.ok(home.indexOf('id="stories"')>=0&&home.indexOf('id="stories"')<home.indexOf('class="sport-directions"'));
+test('home starts with workouts and profile retains stories and food',()=>{
+ assert.match(section('home'),/^\s*<div class="sport-directions">/);
+ assert.doesNotMatch(section('home'),/today-panel|id="stories"/);
+ assert.match(section('profile'),/id="stories"/);
+ assert.match(section('profile'),/data-diary="food"/);
  assert.match(html,/id="story-overlay"[^>]*role="dialog"/);
- assert.match(html,/src="\/app\/stories.js"/);
 });
 test('community settings preserve stories without chat entry points',()=>{
  assert.match(section('social'),/id="social-new"/);assert.match(section('social'),/id="social-back"/);assert.doesNotMatch(section('social'),/data-social-tab/);

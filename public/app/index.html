@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="/app/premium.css?v=header4">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script defer src="/app/network.js"></script>
-<script defer src="/app/app.js?v=header4"></script>
+<script defer src="/app/app.js?v=clean5"></script>
 <script defer src="/app/coach.js?v=header4"></script>
 <script defer src="/app/hyrox.js"></script>
 <script defer src="/app/garmin.js"></script>
@@ -19,24 +19,15 @@
 <script defer src="/app/hyrox-plan.js"></script>
 <script defer src="/app/hyrox-live.js"></script>
 <script defer src="/app/personal.js?v=food1"></script>
-<script defer src="/app/stories.js"></script>
+<script defer src="/app/stories.js?v=clean5"></script>
 <script defer src="/app/social.js?v=header4"></script>
 <script defer src="/app/sport-memory.js?v=today1"></script>
-<link rel="stylesheet" href="/app/today.css">
-<script defer src="/app/today.js?v=resume1"></script>
 </head>
 <body>
 <main class="shell">
  <header><div class="brand"><div class="mark" aria-hidden="true">G.</div><div><strong>GSPORT<span>.</span></strong><small>FITNESS CLUB</small></div></div><div class="top-actions"><button id="coach-nav" data-tab="coach" hidden>Тренер</button><button id="avatar" data-tab="profile" aria-label="Мой профиль" hidden><span aria-hidden="true"></span></button></div><button hidden id="refresh" class="icon" aria-label="Обновить">↻</button></header>
  <p id="status" role="status" class="status">Загружаем твой кабинет…</p>
  <section id="home" class="screen" hidden>
-  <div id="stories" class="story-section" hidden><div class="story-heading"><button id="story-refresh" class="text-button" aria-label="Обновить истории" hidden>↻</button></div><div id="story-strip" class="story-strip"></div><p id="story-status" class="status" role="status"></p></div>
-  <div id="today-panel" hidden>
-   <div class="today-line"><strong id="today-title">Сегодня</strong><span id="today-week"></span></div>
-   <button id="today-appointment" hidden></button>
-   <button id="today-food" data-diary="food">Питание</button>
-   <button class="primary" id="today-start" hidden></button>
-  </div>
   <div class="sport-directions">
    <button class="sport-card sport-strength" data-tab="journal">
     <img src="/app/images/strength.webp" width="1000" height="563" alt="">
@@ -126,6 +117,7 @@
    <details class="profile-disclosure"><summary>Заметка тренера</summary><p id="program" class="program">—</p></details>
   <div class="links profile-links"><button id="coach-main">Связаться с тренером <b aria-hidden="true">→</b></button><button id="exercise-training">Библиотека упражнений <b>→</b></button></div>
   <details class="profile-disclosure" id="sport-memory-panel"><summary>Память ИИ</summary><div id="sport-memory-content"></div><p id="sport-memory-status" role="status" class="muted"></p></details>
+    <div id="stories" class="story-section" hidden><div class="story-heading"><button id="story-refresh" class="text-button" aria-label="Обновить истории" hidden>↻</button></div><div id="story-strip" class="story-strip"></div><p id="story-status" class="status" role="status"></p></div>
   <details class="profile-disclosure profile-settings"><summary>Настройки клуба</summary><div class="links profile-links"><button data-tab="garmin">Garmin · импорт и анализ →</button><button id="social-profile-link">Профиль сообщества →</button></div><div class="section-title"><strong>Мой код</strong><strong id="profile-code">—</strong></div><div class="reminders"><div><strong>Напоминания</strong><p>За сутки и примерно за 2 часа</p></div><button id="reminder" class="switch" role="switch" aria-checked="false" aria-label="Напоминания"></button></div></details>
  </section>
  <section id="journal" class="screen" hidden>

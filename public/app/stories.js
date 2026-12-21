@@ -97,4 +97,4 @@ function openStoryPublisher(){
 }
 $('story-refresh').addEventListener('click',()=>loadStories(true));storyOverlay().addEventListener('click',e=>{if(e.target===storyOverlay())closeStory()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!storyOverlay().hidden)closeStory()});
-if(data&&tab==='home')loadStories();
+if(data&&tab==='profile')loadStories();
