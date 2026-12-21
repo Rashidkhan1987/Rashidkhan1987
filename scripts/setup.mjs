@@ -10,6 +10,17 @@ import {storage,probeMemory} from '../lib/memory.mjs';
 import {socialFailureCode,SocialStorageError,probeSocialDeletion} from '../lib/social.mjs';
 const status={service:'fitness-ai-bot',telegram:'not_checked',ai:'not_checked'};
 const token=process.env.TELEGRAM_BOT_TOKEN;
+// Verify the destination independently before changing the active provider.
+if(process.env.VERCEL_ENV==='production' && process.env.SUPABASE_SECRET_KEY){
+ const {createSupabaseStorage}=await import('../lib/supabase.mjs');
+ try{
+  await probeMemory(createSupabaseStorage());
+  console.log('Supabase lifecycle verified');
+ }catch(e){
+  const reason=/^(storage_http_\d+|storage_invalid_response|supabase_config|supabase_server_key_required|probe_\w+|TimeoutError)$/.test(e.message)?e.message:'connection';
+  throw Error('Supabase verification failed: '+reason);
+ }
+}
 if(process.env.VERCEL_ENV==='production' && token){
  try {
   const bot=await telegram(token,'getMe');
