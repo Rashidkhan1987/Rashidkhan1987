@@ -140,3 +140,14 @@ test('workout launcher offers manual or single AI session without weekly selecto
  await form.listeners.submit({preventDefault(){}});
  assert.equal(ctx.started[1],days[0]);
 });
+test('primary button launches saved AI day directly and respects day switch',()=>{
+ const {ctx,root,run}=setup();ctx.dayms=86400000;ctx.dayKey=at=>new Date(at).toISOString().slice(0,10);
+ ctx.fixture={member:true,plan:null,aiPlan:{title:'План',generatedAt:Date.now(),days},sessions:[]};
+ const started=[];ctx.capture=d=>started.push(d);
+ run('startJournal=capture;journalData=fixture;renderJournal()');
+ find(root,'Начать тренировку').click();
+ assert.equal(started[0],days[0]);
+ find(root,'День 2').click();find(root,'Начать тренировку').click();
+ assert.equal(started[1],days[1]);
+ find(root,'Другая тренировка').click();assert.ok(find(root,'Составить самому'));
+});

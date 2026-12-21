@@ -268,20 +268,24 @@ function renderJournal(){
   const coachDays=planDays(plan),days=coachDays.length?coachDays:planDays(aiPlan);
   let selected=days[coachDays.length?journalPlanDay:journalAIDay]||days[0];
   const caption=jbutton('',()=>startJournal(selected));
-  const launch=jbutton('Начать тренировку',()=>{
+  const chooseWorkout=()=>{
    quick.replaceChildren(el('h3','Как составить тренировку?'),
     jbutton('Составить самому',()=>startJournal()),
     jbutton('Составить с ИИ',()=>{
      root.replaceChildren();renderAIProgramForm(root,true);window.scrollTo(0,0);
     },'primary'),jbutton('Назад',()=>renderJournal(),'text-button'));
-  },'primary');
+  };
+  const launch=jbutton('Начать тренировку',()=>selected?startJournal(selected):chooseWorkout());
   if(typeof balancedDay==='function'&&data?.activity){
    const slot=balancedDay(dayKey(Date.now()));
    if(!['free','manual'].includes(slot.kind))quick.append(el('small','Сегодня · '+slot.label,'muted'));
   }
   quick.append(launch);
   onPick=(day,source)=>{selected=day;caption.textContent=(source==='coach'?'План тренера':'План ИИ')+' · '+day.title};
-  if(selected){if(days.length>1)quick.append(el('small',sessions.length?'День по истории · можно выбрать другой':'Выбери день программы','muted'));onPick(selected,coachDays.length?'coach':'ai');quick.append(caption)}
+  if(selected){
+   onPick(selected,coachDays.length?'coach':'ai');
+   quick.append(caption,jbutton('Другая тренировка',chooseWorkout,'text-button'));
+  }
 
   if(sessions.length)quick.append(jbutton('Повторить · '+sessions[0].title,()=>startJournal(sessions[0])));
   root.append(quick);
