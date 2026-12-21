@@ -45,7 +45,9 @@ function trainingFields(container,initial,planMode,tracker=null){
     const replace=()=>{
      if(original===exercise.input.value)return;
      if(field.sets.some(s=>s.done)){exercise.input.value=original;tracker.notice('Для замены сначала сними отметки выполненных подходов.');return}
-     original=exercise.input.value;x.fixed=false;x.target=null;
+     original=exercise.input.value;x.fixed=false;
+     if(x.progress)for(const set of field.sets)if(Number(set.reps.value)===x.target)set.reps.value=x.baseReps;
+     x.target=null;delete x.progress;delete x.baseReps;
      const prev=tracker.previous(original);
      field.sets.forEach((s,i)=>{s.weight.value=(prev[i]||prev.at(-1))?.weight??''});
     };
@@ -53,7 +55,7 @@ function trainingFields(container,initial,planMode,tracker=null){
     exercise.input.addEventListener('input',()=>{if(field.sets.some(s=>s.done))exercise.input.value=original});
     const update=()=>{
      const previous=tracker.previous(exercise.input.value);
-     const info=strengthHint(journalData?.sessions||[],exercise.input.value,field.sets.length,x.target,x.fixed);
+     const info=x.progress&&original===exercise.input.value?{text:x.progress+' · Можно изменить',color:'#bdf75b'}:strengthHint(journalData?.sessions||[],exercise.input.value,field.sets.length,x.target,x.fixed);
      hint.hidden=!info;if(info){hint.textContent=info.text;if(hint.style)hint.style.color=info.color}
      last.hidden=fill.hidden=!previous.length;
      last.textContent='В прошлый раз · '+previous.map(s=>s.weight+' кг × '+s.reps).join(' / ');
@@ -75,7 +77,7 @@ function trainingFields(container,initial,planMode,tracker=null){
   }
   container.insertBefore(box,add);
  }
- if(tracker)tracker.snapshot=()=>fields.map(f=>({name:f.name.value,target:f.source.target,fixed:f.source.fixed,sets:f.sets.map(s=>({weight:s.weight.value,reps:s.reps.value,done:s.done}))}));
+ if(tracker)tracker.snapshot=()=>fields.map(f=>({name:f.name.value,target:f.source.target,fixed:f.source.fixed,progress:f.source.progress,baseReps:f.source.baseReps,sets:f.sets.map(s=>({weight:s.weight.value,reps:s.reps.value,done:s.done}))}));
  const add=jbutton('＋ Упражнение',()=>{addExercise();tracker?.refresh()},'secondary');container.append(add);
  (initial?.length?initial:[{}]).forEach(addExercise);
  return ()=>fields.map(f=>planMode?{name:f.name.value,sets:Number(f.count.value),reps:Number(f.reps.value),weight:f.weight.value===''?null:Number(f.weight.value)}:{name:f.name.value,sets:f.sets.filter(s=>!tracker||s.done).map(s=>({reps:Number(s.reps.value),weight:s.weight.value===''?null:Number(s.weight.value)}))});
@@ -113,6 +115,36 @@ function trainingPlanEditor(c){
  const submit=el('button','Назначить всю программу','primary');submit.type='submit';form.append(submit,jbutton('Отмена',()=>{coachEditor=null;renderCoach()}));
  form.addEventListener('submit',e=>{e.preventDefault();if(coachBusy)return;const values={code:c.code,title:title.input.value,days:fields.map(f=>({title:f.title.value,exercises:f.read()}))};confirmCoach('Назначить программу на '+fields.length+' трен. дн.?',()=>mutate('training_plan',values))});wrap.append(form);return wrap;
 }
+// Local preview only. Never change the stored weekly plan or a trainer's prescription.
+function progressAIExercise(x,title,sessions,generatedAt,now=Date.now()){
+ if(x.weight!=null||!Number.isInteger(x.sets)||x.sets<1||!Number.isInteger(x.reps)||x.reps>=20||!Number.isFinite(generatedAt))return x;
+ const recent=[];
+ for(const session of sessions){
+  const sets=previousStrengthSets([session],x.name);
+  if(!sets.length)continue;
+  // A different workout or incomplete log interrupts the comparison.
+  if(!Number.isFinite(session.savedAt)||!session.date||session.title!==title||sets.length!==x.sets||session.date<dayKey(generatedAt)||
+     session.savedAt<generatedAt||session.date<dayKey(now-28*86400000)||session.date>=dayKey(now))return x;
+  recent.push({date:session.date,sets});
+  if(recent.length===2)break;
+ }
+ if(recent.length!==2||recent[0].date<=recent[1].date||recent[0].date<dayKey(now-14*86400000))return x;
+ const weight=recent[0].sets[0].weight;
+ const all=recent.flatMap(r=>r.sets);
+ if(!Number.isFinite(weight)||weight<0||all.some(s=>s.weight!==weight||!Number.isInteger(s.reps)||s.reps<x.reps))return x;
+ const reps=Math.min(20,x.reps+2,Math.min(...all.map(s=>s.reps))+1);
+ return {...x,reps,progressWeight:weight,baseReps:x.reps};
+}
+function adjustedAIDay(day){
+ const plan=journalData?.aiPlan;
+ if(!journalData?.member||!plan?.days?.includes(day)||!journalData.sessions?.length)return day;
+ const exercises=day.exercises.map(x=>progressAIExercise(x,day.title,journalData.sessions,plan.generatedAt));
+ return exercises.some(x=>x.baseReps)?{...day,exercises}:day;
+}
+function progressLabel(x){
+ const load=x.progressWeight===0?'без отягощения':x.progressWeight+' кг';
+ return 'По дневнику · '+x.sets+' × '+x.reps+' · '+load+' (в плане '+x.baseReps+')';
+}
 function renderPlanChoices(panel,plan,source='coach',onPick){
  const days=planDays(plan);if(!days.length){panel.append(el('p','Тренер пока не назначил структурированную тренировку.'));return}
  const ai=source==='ai';let chosen=Math.min(Math.max(0,ai?journalAIDay:journalPlanDay),days.length-1);
@@ -120,8 +152,15 @@ function renderPlanChoices(panel,plan,source='coach',onPick){
  const choices=el('div',undefined,'program-day-choices');choices.setAttribute('aria-label','Дни программы');
  const detail=el('div',undefined,'program-day-detail');
  function show(i){chosen=i;if(ai)journalAIDay=i;else journalPlanDay=i;for(const [j,b] of [...choices.children].entries()){b.classList.toggle('active',i===j);b.setAttribute('aria-pressed',String(i===j))}
-  const d=days[i];detail.replaceChildren();detail.append(el('h3',d.title));for(const x of d.exercises)detail.append(el('p',planExerciseText(x)));
+  const d=days[i],preview=ai?adjustedAIDay(d):d;
+  detail.replaceChildren();detail.append(el('h3',d.title));
+  for(const x of preview.exercises){
+   detail.append(el('p',x.baseReps?x.name:planExerciseText(x)));
+   if(x.baseReps)detail.append(el('small',progressLabel(x),'muted'));
+  }
+  if(preview!==d)detail.append(el('p','Цель выполнена в двух тренировках с одинаковым весом. Добавляй повторения только при уверенной технике и запасе сил.','muted'));
   detail.append(jbutton(days.length>1?'Начать день '+(i+1):'Начать по плану',()=>startJournal(d),'primary'));
+  if(preview!==d)detail.append(jbutton('Начать без прибавки',()=>startJournal(d,false),'text-button'));
  }
  if(days.length>1){for(let i=0;i<days.length;i++)choices.append(jbutton('День '+(i+1),()=>{show(i);onPick?.(days[i],source)},'program-day-button'));panel.append(choices)}
  panel.append(detail);show(chosen);
@@ -154,13 +193,14 @@ async function loadJournal(){
  journalDraft=journalDraft||restoreStrengthDraft();renderJournal();
  if(journalDraft)jstatus('Восстановлена незавершённая тренировка.');
  }}
-function startJournal(plan){
+function startJournal(plan,adapt=true){
  if(journalBusy)return;
+ if(adapt)plan=adjustedAIDay(plan);
  const exercises=(plan?.exercises||[]).map(x=>{
   const past=previousStrengthSets(journalData?.sessions||[],x.name);
   const sets=Array.isArray(x.sets)?x.sets.map(({reps,weight})=>({reps,weight})):
-   Array.from({length:x.sets},(_,i)=>({reps:x.reps,weight:x.weight??(past[i]||past.at(-1))?.weight??''}));
-  return {name:x.name,sets,...(!Array.isArray(x.sets)?{target:x.reps,fixed:x.weight!=null}:{})};
+   Array.from({length:x.sets},(_,i)=>({reps:x.reps,weight:x.progressWeight??x.weight??(past[i]||past.at(-1))?.weight??''}));
+  return {name:x.name,sets,...(x.baseReps?{progress:progressLabel(x),baseReps:x.baseReps}:{}),...(!Array.isArray(x.sets)?{target:x.reps,fixed:x.weight!=null}:{})};
  });
  journalDraft={id:nonce(),title:plan?.title||'Силовая тренировка',date:dayKey(Date.now()),exercises};
  renderJournal();window.scrollTo(0,0);
@@ -308,10 +348,15 @@ function renderJournal(){
    if(!['free','manual'].includes(slot.kind))quick.append(el('small','Сегодня · '+slot.label,'muted'));
   }
   quick.append(launch);
-  onPick=(day,source)=>{selected=day;caption.textContent=(source==='coach'?'План тренера':'План ИИ')+' · '+day.title};
+  const change=el('small','','muted');
+  onPick=(day,source)=>{selected=day;
+   const adjusted=source==='ai'?adjustedAIDay(day):day;
+   change.hidden=adjusted===day;
+   change.textContent=change.hidden?'':'Повторы обновлены по дневнику · вес прежний';
+   caption.textContent=(source==='coach'?'План тренера':'План ИИ')+' · '+day.title};
   if(selected){
    onPick(selected,coachDays.length?'coach':'ai');
-   quick.append(caption,jbutton('Другая тренировка',chooseWorkout,'text-button'));
+   quick.append(caption,change,jbutton('Другая тренировка',chooseWorkout,'text-button'));
   }
 
   if(sessions.length)quick.append(jbutton('Повторить · '+sessions[0].title,()=>startJournal(sessions[0])));

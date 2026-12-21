@@ -151,3 +151,24 @@ test('primary button launches saved AI day directly and respects day switch',()=
  assert.equal(started[1],days[1]);
  find(root,'Другая тренировка').click();assert.ok(find(root,'Составить самому'));
 });
+
+test('saved AI preview and both launches agree, original and trainer launches preserve targets',()=>{
+ const {ctx,root,run}=setup();
+ ctx.dayms=86400000;ctx.dayKey=at=>new Date(at).toISOString().slice(0,10);ctx.window={scrollTo(){}};
+ const day={title:'День А',exercises:[{name:'Жим',sets:2,reps:8,weight:null}]};
+ const sessions=[3,10].map(n=>({date:ctx.dayKey(Date.now()-n*ctx.dayms),savedAt:Date.now()-n*ctx.dayms,title:day.title,
+  exercises:[{name:'Жим',sets:[{reps:8,weight:40},{reps:8,weight:40}]}]}));
+ ctx.fixture={member:true,aiPlan:{title:'ИИ',generatedAt:Date.now()-12*ctx.dayms,days:[day]},sessions};
+ run('journalData=fixture;renderJournal()');
+ assert.ok(find(root,'По дневнику · 2 × 9 · 40 кг (в плане 8)'));
+ run('renderJournal=()=>{}');
+ for(const [label,reps] of [['Начать тренировку',9],['Начать по плану',9],['Начать без прибавки',8]]){
+  find(root,label).click();
+  assert.equal(run('journalDraft.exercises[0].sets[0].reps'),reps);
+  assert.equal(run('journalDraft.exercises[0].sets[1].weight'),40);
+ }
+ run('startJournal(JSON.parse(JSON.stringify(fixture.aiPlan.days[0])))');
+ assert.equal(run('journalDraft.exercises[0].sets[0].reps'),8);
+ assert.equal(day.exercises[0].reps,8);
+ assert.equal(sessions[0].exercises[0].sets[0].reps,8);
+});

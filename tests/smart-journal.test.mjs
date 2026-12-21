@@ -30,3 +30,30 @@ test('draft scoped to member, expires and cannot reopen a saved session',()=>{
  save(1);assert.equal(ctx.restoreStrengthDraft(),null);assert.equal(store.size,0);
  save(Date.now()+60000);data.sessions=[{id:'one'}];assert.equal(ctx.restoreStrengthDraft(),null);
 });
+
+test('AI day adapts only after two comparable complete sessions, with bounded progression',()=>{
+ ctx.dayKey=at=>new Date(at).toISOString().slice(0,10);
+ const now=Date.parse('2026-12-21T00:00Z'),ms=86400000;
+ const exercise=Object.freeze({name:'Жим',reps:8,sets:2,weight:null});
+ const row=(ago,reps=8,weight=40)=>({title:'А',date:ctx.dayKey(now-ago*ms),savedAt:now-ago*ms,
+  exercises:[{name:'Жим',sets:[{reps,weight},{reps,weight}]}]});
+ const adapt=(rows,x=exercise,start=now-30*ms)=>ctx.progressAIExercise(x,'А',rows,start,now);
+ const pair=[row(3),row(10)];
+ assert.equal(adapt(pair).reps,9);
+ assert.equal(adapt(pair).progressWeight,40);
+ assert.equal(adapt([row(3,9),row(10,8)]).reps,9);
+ assert.equal(adapt([row(3,9),row(10,9)]).reps,10);
+ assert.equal(adapt([row(3,14),row(10,14)]).reps,10);
+ assert.equal(adapt([row(3,20),row(10,20)],{...exercise,reps:19}).reps,20);
+ assert.equal(adapt([row(3,8,0),row(10,8,0)]).progressWeight,0);
+ const partial=row(3);partial.exercises[0].sets.pop();
+ const varied=row(3);varied.exercises[0].sets[1].weight=45;
+ for(const rows of [[],[row(3)],[partial,...pair],[varied,row(10)],[row(3,7),...pair],
+   [row(3,8,42),row(10)],[row(3),row(3)], [row(0),row(7)],[row(15),row(21)],
+   [row(3),row(29)],[{...row(3),title:'Б'},row(10)]]){
+  assert.equal(adapt(rows),exercise);
+ }
+ assert.equal(adapt(pair,exercise,now-5*ms),exercise);
+ const fixed={...exercise,weight:40};
+ assert.equal(adapt(pair,fixed),fixed);
+});
