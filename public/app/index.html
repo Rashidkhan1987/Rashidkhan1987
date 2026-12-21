@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="/app/premium.css?v=header4">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script defer src="/app/network.js"></script>
-<script defer src="/app/app.js?v=clients6"></script>
+<script defer src="/app/app.js?v=runner1"></script>
 <script defer src="/app/coach.js?v=clients6"></script>
 <script defer src="/app/hyrox.js"></script>
 <script defer src="/app/garmin.js"></script>
@@ -21,6 +21,7 @@
 <script defer src="/app/personal.js?v=menu2"></script>
 <script defer src="/app/social.js?v=clients6"></script>
 <script defer src="/app/sport-memory.js?v=today1"></script>
+<script defer src="/app/runner.js?v=1"></script>
 </head>
 <body>
 <main class="shell">
@@ -42,8 +43,10 @@
  </section>
  <section id="run" class="screen" hidden>
   <div class="garmin-heading"><button data-tab="home" class="icon" aria-label="На главную">‹</button><h1>Бег</h1></div>
+  <div id="run-options"></div>
   <div class="panel"><p class="muted" id="run-date"></p><h2 id="run-title"></h2><p id="run-desc"></p>
   <button id="run-start" class="primary">Начать тренировку</button><p id="run-stage" role="status"></p><button id="run-next" class="secondary" hidden>Следующий этап</button></div>
+  <div id="run-log"></div>
   <ol id="run-list"></ol><p id="run-hint" class="muted">Переключай этапы вручную по времени или дистанции на часах. Прогресс сохраняется до закрытия приложения.</p>
  </section>
  <section id="schedule" class="screen" hidden>

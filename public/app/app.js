@@ -130,7 +130,7 @@ function render(){
 }
 async function request(action,extra={}){
  if(busy)return;busy=true;status('Загружаем…');render();
- try{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});const out=await r.json();if(!r.ok)throw Error(out.error||'Ошибка соединения');data=out.dashboard;$('refresh').hidden=true;status(action==='dashboard'?'':out.message||'Сохранено');render();selectTab(tab)}
+ try{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});const out=await r.json();if(!r.ok)throw Error(out.error||'Ошибка соединения');data=out.dashboard;if(typeof syncRunner==='function')syncRunner();$('refresh').hidden=true;status(action==='dashboard'?'':out.message||'Сохранено');render();selectTab(tab)}
  catch(e){status(e.message||'Не удалось подключиться.');$('refresh').hidden=false}finally{busy=false;$('refresh').disabled=false;render()}
 }
 for(const b of document.querySelectorAll('[data-tab]'))b.addEventListener('click',()=>{if(b.dataset.tab==='schedule'){moving=null;pickedDay=null;week=0;if(data)buildSlots();if(tg?.initData)request('dashboard')}selectTab(b.dataset.tab)});
@@ -187,10 +187,10 @@ function drawStages(){
  runStages.forEach((stage,i)=>{const li=document.createElement('li');li.textContent=stage;li.classList.toggle('current',i===runIndex);$('run-list').append(li)});
 }
 function refreshRun(at=Date.now()){
- const key=dayKey(at),plan=dailyRun(at);
+ const key=dayKey(at),plan=(typeof runnerToday==='function'&&runnerToday(key))||dailyRun(at);
  $('run-summary').textContent=runIndex>=0?'Продолжить тренировку':plan.title;
  if(runDay===key||runIndex>=0)return;
- runDay=key;runStages=plan.stages;
+ runDay=key;runStages=plan.stages;if(typeof renderRunner==='function')renderRunner(key,plan);
  $('run-date').textContent=date(at,{weekday:'long',day:'numeric',month:'long'})+' · Сахалин';
  $('run-title').textContent=plan.title;$('run-desc').textContent=plan.desc;
  $('run-start').hidden=$('run-hint').hidden=!runStages.length;
@@ -206,7 +206,7 @@ function advanceRun(){
  $('run-stage').textContent=done?'Все этапы пройдены':runStages[runIndex];
  $('run-next').textContent=runIndex===runStages.length-1?'Завершить тренировку':'Следующий этап';
  if(done){runIndex=-1;$('run-start').textContent='Начать заново'}
- drawStages();refreshRun();
+ drawStages();if(typeof runnerStep==='function')runnerStep(done,runDay);refreshRun();
 }
 $('run-start').addEventListener('click',advanceRun);
 $('run-next').addEventListener('click',advanceRun);
