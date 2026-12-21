@@ -26,3 +26,13 @@ test('chat consent is separate, scoped to own journal and revocable',async()=>{
  const summary=await read();assert.deepEqual(summary.weeksNewestFirst[0],[1,1,8,160]);assert.doesNotMatch(JSON.stringify(summary),/private/);
  await memoryAction(token,id,{op:'journal',enabled:false,confirm:true},db);assert.equal(await read(),null);
 });
+
+test('home hides generic strength start and can resume a draft',()=>{
+ const nodes={},ctx={dayKey:()=> '2026-12-21',dayms:86400000,journalDraft:null,$:id=>nodes[id]??={}};
+ vm.runInNewContext(readFileSync('public/app/today.js','utf8'),ctx);
+ const d={slots:[],activity:{planned:[{date:'2026-12-21',kind:'Силовые'}]}};
+ ctx.renderToday(d);assert.equal(nodes['today-start'].hidden,true);
+ ctx.journalDraft={};ctx.renderToday(d);assert.equal(nodes['today-start'].hidden,false);
+ assert.equal(nodes['today-start'].textContent,'Продолжить силовую');
+ ctx.journalDraft=null;ctx.renderToday({slots:[]});assert.equal(nodes['today-start'].hidden,true);
+});

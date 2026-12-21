@@ -114,9 +114,7 @@ async function journalRequest(action,extra={}){
   journalData=out.journal;if(data&&journalData?.progress){data.progress=journalData.progress;renderHomeProgress(data.progress)}jstatus(out.message||'');return true;
  }catch(e){jstatus(e.message||'Не удалось подключиться.');return false}finally{journalBusy=false;inputs.forEach(([x,was])=>x.disabled=was)}
 }
-let journalQuickOpen=false;
-async function loadJournal(){try{if(await journalRequest('journal_dashboard')){if(!journalDraft){renderJournal();if(typeof tab!=='undefined'&&tab==='journal'&&journalQuickOpen)journalRoot().querySelector('.workout-launch .primary')?.click()}}}
-finally{journalQuickOpen=false}}
+async function loadJournal(){if(await journalRequest('journal_dashboard')&&!journalDraft)renderJournal()}
 function startJournal(plan){
  if(journalBusy)return;
  const exercises=(plan?.exercises||[]).map(x=>{

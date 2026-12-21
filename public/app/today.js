@@ -22,10 +22,11 @@ function renderToday(d){
  b.textContent=s.next?'Тренер · '+date(s.next.at,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})+' · Сахалин ›':'';
  $('today-food').textContent=s.food+' ›';
  const start=$('today-start');
- start.textContent=journalDraft?'Продолжить силовую':kind==='Бег'?'Открыть бег':kind==='HYROX'?'Открыть HYROX':'Начать тренировку';
+ start.hidden=!journalDraft&&!['Бег','HYROX'].includes(kind);
+ start.textContent=start.hidden?'':journalDraft?'Продолжить силовую':kind==='Бег'?'Открыть бег':'Открыть HYROX';
  start.onclick=()=>{
   if(!journalDraft&&['Бег','HYROX'].includes(kind)){selectTab(kind==='Бег'?'run':'hyrox');return}
-  journalQuickOpen=!journalDraft;journalAIEditing=false;selectTab('journal');
+  if(journalDraft)selectTab('journal');
  };
 }
 $('today-appointment').onclick=()=>{week=0;pickedDay=null;moving=null;selectTab('schedule');request('dashboard')};
