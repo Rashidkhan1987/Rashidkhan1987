@@ -141,7 +141,9 @@ async function journalRequest(action,extra={}){
 }
 async function loadJournal(){
  if(typeof data!=='undefined'&&data?.limited){
-  if(!journalData?.limited)journalData={limited:true,draftKey:data.draftKey,sessions:[]};
+  if(journalDraft&&journalData?.draftKey===data.draftKey&&journalRoot().querySelector?.('form'))return;
+  if(journalData?.draftKey!==data.draftKey)journalDraft=null;
+  journalData={limited:true,draftKey:data.draftKey,sessions:deviceSessions(data.draftKey)};
   if(!journalDraft)journalDraft=restoreStrengthDraft();
   renderJournal();return;
  }
@@ -194,8 +196,19 @@ function renderJournalForm(root){
   for(const event of ['input','change','click'])form.addEventListener(event,persist);
  }
  if(journalData?.limited){
-  form.addEventListener('submit',e=>e.preventDefault());
-  form.append(el('p','Серверное сохранение недоступно. Для черновика включи автосохранение выше.','muted'),jbutton('Вернуться на главную',()=>{tracker.stop();selectTab('home')},'primary'),jbutton('Удалить черновик',()=>journalConfirm('Удалить черновик с устройства?',()=>{tracker.stop();clearStrengthDraft();journalDraft=null;renderJournal()}),'text-button'));
+  const save=el('button','Завершить и сохранить на телефоне','primary');save.type='submit';
+  form.append(el('small','Только на этом устройстве · последние 30 тренировок до удаления. Без отправки тренеру и ИИ.','muted'),save,jbutton('Отменить тренировку',()=>journalConfirm('Выйти без сохранения?',()=>{tracker.stop();clearStrengthDraft();journalDraft=null;renderJournal()}),'text-button'));
+  form.addEventListener('submit',e=>{
+   e.preventDefault();
+   const exercises=read().filter(x=>x.sets.length);
+   if(!exercises.length){tracker.notice('Отметь хотя бы один выполненный подход.');return}
+   const entry={id:draft.id,title:title.input.value,date:dateInput.input.value,exercises};
+   const before=journalData.sessions;
+   try{journalData.sessions=saveDeviceSession(journalData.draftKey,entry)}
+   catch{tracker.notice('Нет доступа к памяти устройства. Тренировка пока не сохранена.');return}
+   tracker.stop();clearStrengthDraft();journalDraft=null;renderJournal();
+   showWorkoutResult(root,exercises,personalRecords(before,exercises));
+  });
   root.append(form);return;
  }
  const consent=el('input');consent.type='checkbox';consent.required=true;const label=el('label',undefined,'check');label.append(consent,document.createTextNode('Согласен сохранять личные результаты до 90 дней после последнего изменения. Доступ к сводкам для тренера и ИИ даю отдельно.'));form.append(label);
@@ -269,11 +282,8 @@ function renderJournal(){
  if(journalLibrary)journalLibrary.hidden=true;
  const root=journalRoot();root.replaceChildren();if(!journalData)return;
  if(journalDraft){renderJournalForm(root);return}
- if(journalData.limited){
-  const panel=el('div',undefined,'panel hy-form');
-  panel.append(el('h2','Силовые'),el('p','План ИИ сейчас нельзя загрузить. Можно записать подходы вручную и включить местное автосохранение на 24 часа.','muted'),jbutton('Начать вручную',()=>startJournal(),'primary'),jbutton('Библиотека упражнений',()=>openExerciseCatalog('all','journal')));
-  root.append(panel);return;
- }
+ if(journalData.limited){renderDevicePlan(root);return}
+ if(journalData.draftKey)deviceHistory(root,journalData.draftKey);
  const {member,plan,aiPlan,sessions}=journalData;
  if(journalAIEditing&&member){renderAIProgramForm(root);return}
  if(!member)journalAIEditing=false;
@@ -427,4 +437,55 @@ function restoreStrengthDraft(){
   if((!journalData.member&&!journalData.limited)||!Number.isFinite(d.until)||d.until<=Date.now()||journalData.sessions.some(s=>s.id===d.id)||!Array.isArray(d.exercises)||d.exercises.length>12||d.exercises.some(e=>!Array.isArray(e.sets)||e.sets.length>10)){clearStrengthDraft();return null}
   return d;
  }catch{clearStrengthDraft();return null}
+}
+
+function devicePlan(){
+ const day=(title,rows)=>({title,exercises:rows.map(([name,reps])=>({name,reps,sets:2,weight:null}))});
+ return {days:[
+  day('Грудь, плечи и трицепс',[['Жим штанги лёжа',8],['Жим гантелей над головой',8],['Разведения гантелей в стороны',10],['Разгибание рук на блоке',10]]),
+  day('Спина и бицепс',[['Тяга верхнего блока',10],['Горизонтальная тяга сидя',10],['Сгибание рук с гантелями',10]]),
+  day('Ноги и ягодицы',[['Жим ногами сидя',10],['Румынская тяга с гантелями',8],['Ягодичный мост с опорой',10]])
+ ]};
+}
+function deviceSessions(key){
+ try{
+  const rows=JSON.parse(localStorage.getItem('gsport:device:'+key)||'[]');
+  return rows.filter(x=>typeof x?.title==='string'&&typeof x.date==='string'&&Array.isArray(x.exercises)&&x.exercises.every(y=>typeof y?.name==='string'&&Array.isArray(y.sets)&&y.sets.every(z=>Number.isFinite(z?.weight)&&Number.isFinite(z?.reps)))).slice(0,30);
+ }catch{return []}
+}
+function saveDeviceSession(key,entry){
+ const rows=[entry,...deviceSessions(key).filter(x=>x.id!==entry.id)].slice(0,30);
+ localStorage.setItem('gsport:device:'+key,JSON.stringify(rows));
+ return rows;
+}
+function deviceHistory(root,key){
+ const rows=deviceSessions(key);if(!rows.length)return;
+ const history=el('details',undefined,'panel food-summary');
+ history.append(el('summary','На телефоне · '+rows.length+' трен.'));
+ for(const x of rows){
+  const box=el('details');box.append(el('summary',x.date+' · '+x.title));
+  for(const y of x.exercises)box.append(el('p',y.name+' · '+y.sets.map(z=>z.weight+' кг × '+z.reps).join(', ')));
+  box.append(jbutton('Повторить',()=>startJournal(x)));
+  history.append(box);
+ }
+ history.append(jbutton('Удалить историю с телефона',()=>journalConfirm('Удалить только местные записи тренировок?',()=>{
+  try{localStorage.removeItem('gsport:device:'+key)}catch{jstatus('Не удалось удалить записи.');return}
+  if(journalData.limited)journalData.sessions=[];
+  renderJournal();
+ }),'text-button'));
+ root.append(history);
+}
+function renderDevicePlan(root){
+ const plan=devicePlan(),panel=el('div',undefined,'panel workout-launch');
+ let index=nextStrengthDay(plan,journalData.sessions);
+ const title=el('h2'),tabs=el('div',undefined,'program-day-choices'),list=el('div');
+ function choose(i){
+  index=i;title.textContent=plan.days[i].title;
+  [...tabs.children].forEach((b,j)=>{b.classList.toggle('active',j===i);b.setAttribute('aria-pressed',String(j===i))});
+  list.replaceChildren(...plan.days[i].exercises.map(x=>el('p',x.name+' · '+x.sets+' × '+x.reps)));
+ }
+ plan.days.forEach((d,i)=>tabs.append(jbutton('День '+(i+1),()=>choose(i),'program-day-button')));
+ choose(index);
+ panel.append(el('small','Временная программа · 3 дня. План ИИ недоступен.'),tabs,title,jbutton('Начать тренировку',()=>startJournal(plan.days[index]),'primary'),list,el('small','Разомнись и выбери посильный вес. Оставь запас в 2–3 повторения. Между занятиями отдыхай.'),jbutton('Начать вручную',()=>startJournal()),jbutton('Библиотека упражнений',()=>openExerciseCatalog('all','journal'),'text-button'));
+ root.append(panel);deviceHistory(root,journalData.draftKey);
 }

@@ -112,10 +112,11 @@ function renderHomeProgress(progress){
 function render(){
  if(!data)return;
  $('quick-ai').hidden=!!data.limited;
+ const contact=$('direct-contact');if(contact){contact.hidden=!data.limited;contact.onclick=coach}
  if(data.limited){
   $('outside').hidden=true;$('avatar').hidden=$('coach-nav').hidden=true;
   $('refresh').hidden=false;
-  status('Локальный режим. Сохранённые планы и запись к тренеру временно недоступны.');
+  status('Доступны тренировки на телефоне. Облачные планы временно недоступны.');
   return;
  }
  $('avatar').hidden=false;$('outside').hidden=true;$('coach-nav').hidden=!data.isOwner;if(!data.isOwner&&typeof clearCoach==='function')clearCoach();if(!data.member&&typeof clearHyrox==='function')clearHyrox();

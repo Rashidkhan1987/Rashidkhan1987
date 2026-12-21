@@ -22,3 +22,15 @@ test('local mode exposes workout cards, hides personal controls, leaves refresh 
  for(const id of ['home','refresh'])assert.equal(getElementById(id).hidden,false);
  for(const id of ['coach-nav','avatar','quick-ai'])assert.equal(getElementById(id).hidden,true);
 });
+test('device workout selection, account isolation and rotation survive reopening',()=>{
+ const store=new Map();
+ const ctx=vm.createContext({localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)}});
+ vm.runInContext(readFileSync('public/app/journal.js','utf8'),ctx);
+ const plan=ctx.devicePlan();
+ assert.equal(plan.days.length,3);
+ const entry={title:plan.days[0].title,id:'first',date:'2026-12-21',exercises:[{name:plan.days[0].exercises[0].name,sets:[{weight:20,reps:8}]}]};
+ ctx.saveDeviceSession('a',entry);ctx.saveDeviceSession('a',entry);
+ assert.equal(ctx.deviceSessions('a').length,1);assert.equal(ctx.deviceSessions('b').length,0);
+ assert.equal(ctx.nextStrengthDay(plan,ctx.deviceSessions('a')),1);
+ assert.equal(ctx.previousStrengthSets(ctx.deviceSessions('a'),entry.exercises[0].name)[0].weight,20);
+});
