@@ -20,3 +20,4 @@
 .shell header .brand img.mark{display:block;flex:0 0 48px;width:48px;height:48px;object-fit:contain;border-radius:0;background:transparent;box-shadow:none}
 @media(max-width:359px){.shell header .brand img.mark{width:38px;height:38px;flex-basis:38px}}
 .shell:has(#home:not([hidden])) header #refresh:not([hidden]){display:grid;flex-shrink:0}
+#quick-ai[hidden]{display:none!important}

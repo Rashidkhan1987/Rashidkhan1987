@@ -5,7 +5,8 @@ import {backupBusiness} from '../lib/backup.mjs';
 import {removeBoundLegacyEntry} from '../lib/entry.mjs';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {telegram,secretFor,webhookUrl,answer} from '../lib/bot.mjs';
-import {probeMemory} from '../lib/memory.mjs';
+import {clubPath} from '../lib/club.mjs';
+import {storage,probeMemory} from '../lib/memory.mjs';
 import {socialFailureCode,SocialStorageError,probeSocialDeletion} from '../lib/social.mjs';
 const status={service:'fitness-ai-bot',telegram:'not_checked',ai:'not_checked'};
 const token=process.env.TELEGRAM_BOT_TOKEN;
@@ -23,12 +24,20 @@ if(process.env.VERCEL_ENV==='production' && token){
   }
  } catch(e){status.telegram='connection_failed';console.error('Telegram setup failed:',e.message?.startsWith('telegram_')?e.message:'network');}
  try{await telegram(token,'setChatMenuButton',{menu_button:{type:'web_app',text:'Gsport Fitness',web_app:{url:miniUrl}}});status.miniApp='menu_registered';console.log('Mini App menu registered')}catch{status.miniApp='menu_failed';console.error('Mini App menu setup failed')}
+ // Ordinary deployments check availability without generating test writes or deletes.
+ try{await storage.read(clubPath(token));status.memory='readable'}
+ catch{status.memory='unavailable';console.warn('Storage unavailable; local training remains available')}
+ if(status.memory==='readable'){
  try{const b=await backupBusiness(token);status.backup=b.status;console.log('Business backup:',b.status)}catch{status.backup='failed';console.error('Business backup failed')}
  try{status.entry=(await removeBoundLegacyEntry(token)).status;console.log('Legacy group menu cleanup:',status.entry)}catch{status.entry='error';console.error('Legacy menu cleanup failed');}
  try{const result=await pinBoundGroupApp(token);status.groupApp=result.status;if(typeof result.direct==='boolean')status.groupAppDirect=result.direct;if(typeof result.pinConfirmed==='boolean')status.groupAppPinConfirmed=result.pinConfirmed;console.log('Group app entry:',status.groupApp,result.messageId,result.pinConfirmed)}catch{status.groupApp='error';console.error('Group app entry failed');}
  try{status.channelLink=await installChannelLink(token)}catch(e){status.channelLink=e.message?.startsWith('telegram_setChatDescription_')?'write_denied':'error'}console.log('Channel link:',status.channelLink);
+ }
+ // Full lifecycle probes remain available for storage migrations and explicit checks.
+ if(process.env.VERIFY_LIVE_STORAGE==='1'){
  try{await probeMemory();status.memory='verified';}catch(e){status.memory='unavailable';console.error('Private storage create/update/delete check failed',socialFailureCode(new SocialStorageError('probe',e)));}
  try{await probeSocialDeletion();status.socialDeletion='verified';console.log('Social deletion smoke test: verified');}catch(e){status.socialDeletion='failed';console.error('Social deletion smoke test failed',socialFailureCode(e));throw Error('Social storage verification failed; preserve current deployment');}
+ }
  const auth=process.env.AI_GATEWAY_API_KEY||process.env.VERCEL_OIDC_TOKEN;
  if(auth){
   try{await answer('Ответь одним словом: готов.',auth);status.ai='verified';}
@@ -38,5 +47,3 @@ if(process.env.VERCEL_ENV==='production' && token){
 await mkdir('public',{recursive:true});
 await writeFile('public/status.json',JSON.stringify(status,null,2));
 console.log('Fitness AI setup status:',status.telegram,status.ai);
-
-

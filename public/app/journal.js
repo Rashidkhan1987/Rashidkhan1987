@@ -139,10 +139,17 @@ async function journalRequest(action,extra={}){
   journalData=out.journal;if(typeof syncClubStrength==="function")syncClubStrength(journalData);if(data&&journalData?.progress){data.progress=journalData.progress;renderHomeProgress(data.progress)}jstatus(out.message||'');return true;
  }catch(e){jstatus(e.message||'Не удалось подключиться.');return false}finally{journalBusy=false;inputs.forEach(([x,was])=>x.disabled=was)}
 }
-async function loadJournal(){if(await journalRequest('journal_dashboard')&&!journalDraft){
+async function loadJournal(){
+ if(typeof data!=='undefined'&&data?.limited){
+  if(!journalData?.limited)journalData={limited:true,draftKey:data.draftKey,sessions:[]};
+  if(!journalDraft)journalDraft=restoreStrengthDraft();
+  renderJournal();return;
+ }
+ const resuming=journalData?.limited;
+ if(await journalRequest('journal_dashboard')&&(!journalDraft||resuming)){
  journalPlanDay=nextStrengthDay(journalData.plan,journalData.sessions);
  journalAIDay=nextStrengthDay(journalData.aiPlan,journalData.sessions);
- journalDraft=restoreStrengthDraft();renderJournal();
+ journalDraft=journalDraft||restoreStrengthDraft();renderJournal();
  if(journalDraft)jstatus('Восстановлена незавершённая тренировка.');
  }}
 function startJournal(plan){
@@ -185,6 +192,11 @@ function renderJournalForm(root){
   };
   auto.addEventListener('change',()=>auto.checked?persist():clearStrengthDraft());
   for(const event of ['input','change','click'])form.addEventListener(event,persist);
+ }
+ if(journalData?.limited){
+  form.addEventListener('submit',e=>e.preventDefault());
+  form.append(el('p','Серверное сохранение недоступно. Для черновика включи автосохранение выше.','muted'),jbutton('Вернуться на главную',()=>{tracker.stop();selectTab('home')},'primary'),jbutton('Удалить черновик',()=>journalConfirm('Удалить черновик с устройства?',()=>{tracker.stop();clearStrengthDraft();journalDraft=null;renderJournal()}),'text-button'));
+  root.append(form);return;
  }
  const consent=el('input');consent.type='checkbox';consent.required=true;const label=el('label',undefined,'check');label.append(consent,document.createTextNode('Согласен сохранять личные результаты до 90 дней после последнего изменения. Доступ к сводкам для тренера и ИИ даю отдельно.'));form.append(label);
  const save=el('button','Завершить и сохранить','primary');save.type='submit';form.append(save,jbutton('Отменить тренировку',()=>journalConfirm('Выйти без сохранения подходов?',()=>{tracker.stop();clearStrengthDraft();journalDraft=null;renderJournal()})));
@@ -257,6 +269,11 @@ function renderJournal(){
  if(journalLibrary)journalLibrary.hidden=true;
  const root=journalRoot();root.replaceChildren();if(!journalData)return;
  if(journalDraft){renderJournalForm(root);return}
+ if(journalData.limited){
+  const panel=el('div',undefined,'panel hy-form');
+  panel.append(el('h2','Силовые'),el('p','План ИИ сейчас нельзя загрузить. Можно записать подходы вручную и включить местное автосохранение на 24 часа.','muted'),jbutton('Начать вручную',()=>startJournal(),'primary'),jbutton('Библиотека упражнений',()=>openExerciseCatalog('all','journal')));
+  root.append(panel);return;
+ }
  const {member,plan,aiPlan,sessions}=journalData;
  if(journalAIEditing&&member){renderAIProgramForm(root);return}
  if(!member)journalAIEditing=false;
@@ -407,7 +424,7 @@ function restoreStrengthDraft(){
  const k=draftKey();if(!k)return null;
  try{
   const d=JSON.parse(localStorage.getItem(k));if(!d)return null;
-  if(!journalData.member||!Number.isFinite(d.until)||d.until<=Date.now()||journalData.sessions.some(s=>s.id===d.id)||!Array.isArray(d.exercises)||d.exercises.length>12||d.exercises.some(e=>!Array.isArray(e.sets)||e.sets.length>10)){clearStrengthDraft();return null}
+  if((!journalData.member&&!journalData.limited)||!Number.isFinite(d.until)||d.until<=Date.now()||journalData.sessions.some(s=>s.id===d.id)||!Array.isArray(d.exercises)||d.exercises.length>12||d.exercises.some(e=>!Array.isArray(e.sets)||e.sets.length>10)){clearStrengthDraft();return null}
   return d;
  }catch{clearStrengthDraft();return null}
 }

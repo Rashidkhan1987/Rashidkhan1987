@@ -7,7 +7,10 @@ const date=(at,opts)=>new Intl.DateTimeFormat('ru-RU',{timeZone:zone,...opts}).f
 const dayKey=at=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(at));
 const rub=value=>value==null?'—':new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:0}).format(value);
 const status=t=>{$('status').textContent=t||''};
-function selectTab(name){if(name==='profile'&&tab!=='profile'){$('trend-content').hidden=true;$('trend-content').replaceChildren();$('strength-trends').setAttribute('aria-expanded','false')}if(name==='feed')name='home';if(name==='coach'&&!data?.isOwner)name='home';tab=name;for(const t of ['home','run','schedule','pass','hyrox','profile','garmin','journal','exercises','coach','personal','community','social'])$(t).hidden=t!==name;window.scrollTo(0,0);if(name==='social'&&typeof enterSocial==='function')enterSocial(name);else if(typeof exitSocial==='function')exitSocial();if(name==='personal'&&typeof loadPersonal==='function')loadPersonal();if(name==='community'&&typeof loadCommunity==='function')loadCommunity();if(name==='coach'&&typeof loadCoach==='function')loadCoach();if(name==='hyrox'&&typeof loadHyrox==='function')loadHyrox();if(name==='garmin'&&typeof loadGarmin==='function')loadGarmin();if(name==='journal'&&typeof loadJournal==='function')loadJournal();if(name==='exercises'&&typeof renderExerciseCatalog==='function')renderExerciseCatalog()}
+function selectTab(name){if(name==='profile'&&tab!=='profile'){$('trend-content').hidden=true;$('trend-content').replaceChildren();$('strength-trends').setAttribute('aria-expanded','false')}if(name==='feed')name='home';if(name==='coach'&&!data?.isOwner)name='home';tab=name;for(const t of ['home','run','schedule','pass','hyrox','profile','garmin','journal','exercises','coach','personal','community','social'])$(t).hidden=t!==name;window.scrollTo(0,0);if(name==='social'&&typeof enterSocial==='function')enterSocial(name);else if(typeof exitSocial==='function')exitSocial();if(name==='personal'&&typeof loadPersonal==='function')loadPersonal();if(name==='community'&&typeof loadCommunity==='function')loadCommunity();if(name==='coach'&&typeof loadCoach==='function')loadCoach();if(name==='hyrox'&&typeof loadHyrox==='function'){
+ if(data?.limited){hyData={member:false,workout:data.workout};hySelectTab('today');hyRender();$('wod-content').querySelector('button')?.remove();$('hy-join').hidden=true;hyStatus('Доступна общая тренировка дня. Личные результаты временно недоступны.')}
+ else loadHyrox();
+}if(name==='garmin'&&typeof loadGarmin==='function')loadGarmin();if(name==='journal'&&typeof loadJournal==='function')loadJournal();if(name==='exercises'&&typeof renderExerciseCatalog==='function')renderExerciseCatalog()}
 function coach(){if(data?.coachUrl)tg.openTelegramLink(data.coachUrl)}
 let pickedDay=null,moving=null;
 function calButton(label,handler){
@@ -108,6 +111,13 @@ function renderHomeProgress(progress){
 }
 function render(){
  if(!data)return;
+ $('quick-ai').hidden=!!data.limited;
+ if(data.limited){
+  $('outside').hidden=true;$('avatar').hidden=$('coach-nav').hidden=true;
+  $('refresh').hidden=false;
+  status('Локальный режим. Сохранённые планы и запись к тренеру временно недоступны.');
+  return;
+ }
  $('avatar').hidden=false;$('outside').hidden=true;$('coach-nav').hidden=!data.isOwner;if(!data.isOwner&&typeof clearCoach==='function')clearCoach();if(!data.member&&typeof clearHyrox==='function')clearHyrox();
 
  renderHomeProgress(data.progress);
@@ -131,7 +141,8 @@ function render(){
 }
 async function request(action,extra={}){
  if(busy)return;busy=true;status('Загружаем…');render();
- try{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});const out=await r.json();if(!r.ok)throw Error(action==='dashboard'&&r.status===503?'Кабинет временно недоступен. Попробуй открыть «Силовые» напрямую или нажми ↻.':out.error||'Ошибка соединения');data=out.dashboard;if(typeof syncRunner==='function')syncRunner();if(typeof updateClubRun==='function')updateClubRun();$('refresh').hidden=!data.financeUnavailable;status(data.financeUnavailable?'Абонемент временно недоступен. Остальные разделы открыты.':action==='dashboard'?'':out.message||'Сохранено');render();selectTab(tab)}
+ try{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});const out=await r.json();if(!r.ok)throw Error(action==='dashboard'&&r.status===503?'Кабинет временно недоступен. Попробуй открыть «Силовые» напрямую или нажми ↻.':out.error||'Ошибка соединения');if(out.dashboard?.limited&&data&&!data.limited)throw Error('Обновление недоступно. Показаны предыдущие данные.');
+ data=out.dashboard;if(typeof syncRunner==='function')syncRunner();if(typeof updateClubRun==='function')updateClubRun();$('refresh').hidden=!data.financeUnavailable;status(data.financeUnavailable?'Абонемент временно недоступен. Остальные разделы открыты.':action==='dashboard'?'':out.message||'Сохранено');render();selectTab(tab)}
  catch(e){
   if(action==='dashboard'&&!data&&tg?.initData&&tab==='home')$('home').hidden=false;
   status(e.message||'Не удалось подключиться.');$('refresh').hidden=false

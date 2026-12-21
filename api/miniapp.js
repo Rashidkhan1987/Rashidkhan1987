@@ -3,23 +3,11 @@ import {boundedBody,parseJsonBody,RequestBodyError} from '../lib/request-body.mj
 import {communityAction,CommunityError} from '../lib/community.mjs';
 import {aiProgramAction} from '../lib/ai-program.mjs';
 import {planSolo,journalDashboard,journalAction,JournalError} from '../lib/journal.mjs';
-import {validateInitData,miniDashboard,miniAction} from '../lib/miniapp.mjs';
+import {validateInitData,miniDashboard,miniAction,limitedDashboard} from '../lib/miniapp.mjs';
 import {coachDashboard,coachAction,CoachError} from '../lib/coachapp.mjs';
 import {hyroxDashboard,hyroxAction,HyroxError} from '../lib/hyrox.mjs';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
-import {storage} from '../lib/memory.mjs';
-import {clubPath} from '../lib/club.mjs';
-import {financePath} from '../lib/finance.mjs';
-let probe,expires=0;
 export default {async fetch(request){
- if(request.method==='GET'&&process.env.VERCEL_ENV==='production'&&new URL(request.url).search==='?ready=1'){
-  if(!probe||Date.now()>=expires){
-   expires=Date.now()+60000;
-   const token=process.env.TELEGRAM_BOT_TOKEN;
-   probe=Promise.all([clubPath(token),financePath(token)].map(path=>storage.read(path).then(()=>true,()=>false))).then(checks=>checks.every(Boolean));
-  }
-  const ready=await probe;return json({ready},ready?200:503);
- }
  if(request.method!=='POST'||process.env.VERCEL_ENV!=='production')return json({error:'Unavailable'},405);
  const token=process.env.TELEGRAM_BOT_TOKEN;
  try{
@@ -37,7 +25,10 @@ export default {async fetch(request){
   if(body.action==='coach_dashboard')return json({coach:await coachDashboard(token,user.id)});
   if(body.action==='coach_action')return json(await coachAction(token,user.id,body));
   if(['community_dashboard','community_rank','community_coach','community_publish'].includes(body.action))return json(await communityAction(token,user.id,body.action,body));
-  if(body.action==='dashboard')return json({dashboard:await miniDashboard(token,user.id)});
+  if(body.action==='dashboard'){
+   try{return json({dashboard:await miniDashboard(token,user.id)})}
+   catch{console.error('Dashboard unavailable, using local mode');return json({dashboard:limitedDashboard(token,user.id)})}
+  }
   if(['solo_add','solo_remove','solo_done'].includes(body.action)){
    await planSolo(token,user.id,body);
    return json({dashboard:await miniDashboard(token,user.id),message:body.action==='solo_add'?'Занятие запланировано.':body.action==='solo_done'?'Занятие выполнено.':'Отметка удалена.'});
