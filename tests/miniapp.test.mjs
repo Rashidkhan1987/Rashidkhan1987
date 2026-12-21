@@ -58,3 +58,13 @@ test('client can move only own booking to an available time, preserving original
  assert.deepEqual(await move(1,'a','c'),['c']);
  assert.ok((await miniDashboard(token,2,db)).slots.some(x=>x.id==='a'&&!x.mine));
 });
+test('finance outage leaves club and workout navigation available with no invented balance',async()=>{
+ const id=12,now=Date.now(),code=createHmac('sha256',token).update('club-member/v1:'+id).digest('hex').slice(0,16);
+ const db={read:async path=>{
+  if(path===clubPath(token))return {profile:{members:{[code]:{id,until:now+10000}},slots:[]}};
+  if(path.startsWith('finance/'))throw Error('offline');
+  return null;
+ }};
+ const d=await miniDashboard(token,id,db,now);
+ assert.equal(d.member,true);assert.equal(d.account,null);assert.equal(d.financeUnavailable,true);
+});

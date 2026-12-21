@@ -7,7 +7,19 @@ import {validateInitData,miniDashboard,miniAction} from '../lib/miniapp.mjs';
 import {coachDashboard,coachAction,CoachError} from '../lib/coachapp.mjs';
 import {hyroxDashboard,hyroxAction,HyroxError} from '../lib/hyrox.mjs';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
+import {storage} from '../lib/memory.mjs';
+import {clubPath} from '../lib/club.mjs';
+import {financePath} from '../lib/finance.mjs';
+let probe,expires=0;
 export default {async fetch(request){
+ if(request.method==='GET'&&process.env.VERCEL_ENV==='production'&&new URL(request.url).search==='?ready=1'){
+  if(!probe||Date.now()>=expires){
+   expires=Date.now()+60000;
+   const token=process.env.TELEGRAM_BOT_TOKEN;
+   probe=Promise.all([clubPath(token),financePath(token)].map(path=>storage.read(path).then(()=>true,()=>false))).then(checks=>checks.every(Boolean));
+  }
+  const ready=await probe;return json({ready},ready?200:503);
+ }
  if(request.method!=='POST'||process.env.VERCEL_ENV!=='production')return json({error:'Unavailable'},405);
  const token=process.env.TELEGRAM_BOT_TOKEN;
  try{
@@ -33,7 +45,5 @@ export default {async fetch(request){
   if(!['join','move','book','cancel','remind_on','remind_off'].includes(body.action))return json({error:'Неизвестное действие'},400);
   if(body.action==='join'&&body.consent!==true)return json({error:'Необходимо согласие'},400);
   return json(await miniAction(token,user.id,body.action,body.slot));
- }catch(e){if(e instanceof RequestBodyError)return json({error:e.message},e.status);if(e instanceof MemoryError||e instanceof CommunityError||e instanceof CoachError||e instanceof HyroxError||e instanceof JournalError)return json({error:e.message},e.status);console.error('Mini app request failed');return json({error:'Не удалось выполнить запрос. Обнови экран и попробуй ещё раз.'},503)}
+ }catch(e){if(e instanceof RequestBodyError)return json({error:e.message},e.status);if(e instanceof MemoryError||e instanceof CommunityError||e instanceof CoachError||e instanceof HyroxError||e instanceof JournalError)return json({error:e.message},e.status);console.error('Mini app request failed',e instanceof TypeError?'type':e instanceof RangeError?'range':'request');return json({error:'Не удалось выполнить запрос. Обнови экран и попробуй ещё раз.'},503)}
 }};
-
-

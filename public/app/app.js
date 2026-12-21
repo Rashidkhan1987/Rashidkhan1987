@@ -131,8 +131,11 @@ function render(){
 }
 async function request(action,extra={}){
  if(busy)return;busy=true;status('Загружаем…');render();
- try{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});const out=await r.json();if(!r.ok)throw Error(out.error||'Ошибка соединения');data=out.dashboard;if(typeof syncRunner==='function')syncRunner();if(typeof updateClubRun==='function')updateClubRun();$('refresh').hidden=true;status(action==='dashboard'?'':out.message||'Сохранено');render();selectTab(tab)}
- catch(e){status(e.message||'Не удалось подключиться.');$('refresh').hidden=false}finally{busy=false;$('refresh').disabled=false;render()}
+ try{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});const out=await r.json();if(!r.ok)throw Error(action==='dashboard'&&r.status===503?'Кабинет временно недоступен. Попробуй открыть «Силовые» напрямую или нажми ↻.':out.error||'Ошибка соединения');data=out.dashboard;if(typeof syncRunner==='function')syncRunner();if(typeof updateClubRun==='function')updateClubRun();$('refresh').hidden=!data.financeUnavailable;status(data.financeUnavailable?'Абонемент временно недоступен. Остальные разделы открыты.':action==='dashboard'?'':out.message||'Сохранено');render();selectTab(tab)}
+ catch(e){
+  if(action==='dashboard'&&!data&&tg?.initData&&tab==='home')$('home').hidden=false;
+  status(e.message||'Не удалось подключиться.');$('refresh').hidden=false
+ }finally{busy=false;$('refresh').disabled=false;render()}
 }
 for(const b of document.querySelectorAll('[data-tab]'))b.addEventListener('click',()=>{if(b.dataset.tab==='schedule'){moving=null;pickedDay=null;week=0;if(data)buildSlots();if(tg?.initData)request('dashboard')}selectTab(b.dataset.tab)});
 $('prev').addEventListener('click',()=>{changeWeek(Math.max(-12,week-1))});$('next').addEventListener('click',()=>{changeWeek(Math.min(12,week+1))});
