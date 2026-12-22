@@ -18,3 +18,8 @@
 #gf-panel button:disabled{opacity:.55}
 #gf-panel code{display:block;user-select:all;-webkit-user-select:all;background:#111;padding:9px;white-space:normal;overflow-wrap:anywhere;font-size:14px}
 #gf-panel #gf-note:not(:empty){padding:0 15px 14px;color:#ffe89d}
+
+#gf-panel .gf-stores{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(114px,100%),1fr));gap:8px}
+#gf-panel .gf-stores a{display:grid;gap:3px;padding:11px 6px;text-align:center;text-decoration:none;color:#ffd500;background:#303030;border-radius:12px;font:700 15px/1.35 system-ui,sans-serif}
+#gf-panel .gf-stores a span{font-size:12px;color:#e6e6e6;font-weight:500}
+#gf-panel .gf-stores a:active{background:#454545}

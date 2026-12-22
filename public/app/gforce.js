@@ -97,7 +97,20 @@
   add(head,'strong','Амстердам · WireGuard');
   add(head,'p',v.online?'Данные сервера · '+time(v.at):'Сервер управления пока недоступен. Новые подключения приостановлены.');
   button(head,'Обновить',()=>send());
+  if(!v.admin&&v.mine?.granted)installLinks();
   if(v.admin)admin(v);else client(v);
+  if(v.admin||!v.mine?.granted)installLinks();
+ }
+ function installLinks(){
+  const box=card('Скачать WireGuard');
+  const row=add(box,'div','','gf-stores');
+  for(const [name,device,url] of [['App Store','iPhone и iPad','https://apps.apple.com/app/wireguard/id1441195209'],['Google Play','Android','https://play.google.com/store/apps/details?id=com.wireguard.android']]){
+   const a=add(row,'a',name);
+   a.href=url;a.target='_blank';a.rel='noopener noreferrer';
+   add(a,'span',device+' ↗');
+   a.onclick=e=>{if(typeof tg?.openLink==='function'){try{tg.openLink(url);e.preventDefault()}catch{}}};
+  }
+  if(tg?.platform==='ios'||/iPhone|iPad|iPod/i.test(navigator.userAgent))add(box,'p','На iPhone открой GForce.conf, нажми «Поделиться» → «Сохранить в Файлы». В WireGuard нажми «+» и выбери импорт из файла.');
  }
  async function send(op='view',extra={}){
   if(pending)return;

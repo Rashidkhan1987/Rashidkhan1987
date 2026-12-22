@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark">
 <title>GForce VPN · Gsport Fitness</title>
-<link rel="stylesheet" href="/app/wireguard.css">
+<link rel="stylesheet" href="/app/wireguard.css?v=2">
 <script defer src="/app/wireguard.js"></script>
 </head>
 <body>
@@ -18,15 +18,20 @@
 <p id="status" role="status">Ключ создаётся на этом устройстве.</p>
 <a hidden id="save" download="GForce.conf">Скачать GForce.conf ещё раз</a>
 </section>
+<h2>Скачать WireGuard</h2>
+<nav class="gf-stores" aria-label="Скачать WireGuard">
+<a href="https://apps.apple.com/app/wireguard/id1441195209" target="_blank" rel="noopener noreferrer">App Store <span>iPhone и iPad ↗</span></a>
+<a href="https://play.google.com/store/apps/details?id=com.wireguard.android" target="_blank" rel="noopener noreferrer">Google Play <span>Android ↗</span></a>
+</nav>
 <div id="steps" hidden>
 <h2>Как подключиться</h2>
 <ol>
-<li>Открой WireGuard и нажми <strong>＋</strong>.</li>
-<li>Выбери импорт из файла. Открой <strong>GForce.conf</strong> в загрузках.</li>
+<li>На iPhone нажми «Поделиться» → «Сохранить в Файлы». На Android найди файл в загрузках.</li>
+<li>В WireGuard нажми <strong>＋</strong>, выбери импорт из файла и открой <strong>GForce.conf</strong>.</li>
 <li>Включи GForce и разреши VPN. Подключение может занять до двух минут.</li>
 </ol>
 <p>Файл содержит личный ключ. Не пересылай его. После импорта удали файл из загрузок.</p>
-<a href="https://www.wireguard.com/install/" rel="noreferrer" target="_blank">Установить WireGuard ↗</a>
+<a href="https://www.wireguard.com/install/" rel="noreferrer" target="_blank">Другие платформы ↗</a>
 </div>
 </main>
 </body>
