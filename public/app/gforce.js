@@ -99,9 +99,42 @@
   if(r.configured===false)return 'Доступ одобрен до '+time(r.until);
   return r.stats?'Доступ до '+time(r.until):'Ждём подтверждения сервера';
  }
+ function fold(title,parent=body){
+  const el=add(parent,'details','','gf-fold');
+  add(el,'summary',title);
+  return add(el,'div','','gf-inner');
+ }
+ function launch(ticket){
+  const url=new URL('/app/wireguard.html',location.origin);
+  url.hash=ticket;
+  try{
+   tg.openLink(url.href);opened=true;
+   note.textContent='После импорта включи профиль в WireGuard.';
+   return true;
+  }catch{note.textContent='Открой Gsport заново в Telegram.';return false}
+ }
  function client(v){
   const r=v.mine;
   if(r&&!v.allowed&&!r.pending){add(card('Доступ приостановлен'),'p','Обратись к администратору для проверки старого профиля.');return}
+  const used=r?.devices?.filter(d=>d.configured)||[];
+  if((!r||r.pending)&&v.firstTicket){
+   installLinks(true);
+   const first=card('2 · Получи профиль');
+   const expires=Date.now()+v.firstExpires-v.now;
+   const go=button(first,'Подключить бесплатно на 3 дня',()=>{
+    if(Date.now()>=expires){send();return}
+    if(launch(v.firstTicket)){
+     go.disabled=true;
+     go.textContent='Открываем профиль…';
+     setTimeout(()=>{if(go.isConnected){go.disabled=false;go.textContent='Проверить профиль';go.onclick=()=>send()}},4000);
+    }
+   },'gf-primary');
+   add(first,'p','Файл с настройками скачается автоматически. Один пробный период, без списаний.');
+   add(first,'p','Нажимая кнопку, ты соглашаешься на хранение имени Telegram, кода профиля, публичного ключа и статистики. Их увидит администратор.','gf-fine');
+   guide();
+   if(r)button(first,'Отменить заявку',()=>send('cancel',{rev:r.rev}));
+   return;
+  }
   if(!r||r.pending){
    const box=card('2 · Пробный доступ на 72 часа');
    if(v.auto&&v.online){
@@ -115,7 +148,14 @@
    if(r){add(box,'p','Заявка у администратора · '+r.code.slice(0,8));button(box,'Отменить заявку',()=>send('cancel',{rev:r.rev}))}
    return;
   }
-  const box=card(r.lifetime&&r.granted?'Бессрочный доступ':r.granted?'Подписка до '+time(r.until):'Доступ завершён');
+  if(r.granted){
+   if(!used.length)installLinks(true);
+   for(const d of used)deviceCard(r,d,v);
+   const next=r.devices.find(d=>!d.configured);
+   if(next&&v.online)deviceCard(r,next,v);
+   if(!used.length||used.some(d=>!d.stats?.seen))guide();
+  }
+  const box=(r.granted?fold:card)(r.lifetime&&r.granted?'Бессрочный доступ':r.granted?'Подписка до '+time(r.until):'Доступ завершён');
   if(r.granted&&!r.lifetime)remaining(box,r,v);
   add(box,'p','Код · '+r.code.slice(0,8)+'  /  Устройств · '+r.devices.filter(d=>d.configured).length+' из 3');
   if(!r.lifetime){
@@ -133,64 +173,67 @@
     if(r.notify)add(box,'p','Напоминания включены. Разреши боту писать тебе в Telegram.');
    }
   }
-  if(!r.granted)return;
-  const used=r.devices.filter(d=>d.configured);
-  for(const d of used)deviceCard(r,d,v);
-  const next=r.devices.find(d=>!d.configured);
-  if(next&&v.online)deviceCard(r,next,v);
-  if(!used.length||used.some(d=>!d.stats?.seen)){
-   const guide=card('3 · Включи VPN');
-   add(guide,'p',ios?'Открой файл → «Поделиться» → «Сохранить в Файлы».':android?'Найди файл профиля в папке «Загрузки».':'Сохрани файл или открой QR-код на другом экране.');
-   add(guide,'p','WireGuard → «+» → импорт из файла. Включи профиль, разреши VPN и через две минуты нажми «Обновить».');
-  }
+  if(r.granted&&used.length)installLinks();
+ }
+ function guide(){
+  const box=card('3 · Включи WireGuard');
+  add(box,'p',ios?'В окне файла нажми «Поделиться» → «Сохранить в Файлы».':android?'Файл профиля появится в «Загрузках».':'Сохрани файл или отсканируй QR-код с другого экрана.');
+  add(box,'p','WireGuard → «+» → импорт из файла → включи GForce. Разреши VPN при первом запуске.');
  }
  function deviceCard(r,d,v){
   const n=d.slot+1;
-  const box=card(d.configured?'Устройство '+n:!r.devices.some(x=>x.configured)?'2 · Скачай профиль':'Добавить устройство');
+  const extra=!d.configured&&r.devices.some(x=>x.configured);
+  const box=(extra?fold:card)(d.configured?'Устройство '+n:!r.devices.some(x=>x.configured)?'2 · Скачай профиль':'Добавить устройство');
   if(d.configured){
    const recent=d.stats?.seen&&v.now-d.stats.seen<180000;
-   counts(box,d.stats);
+   if(recent)add(box,'span','● Недавнее соединение','gf-recent');
    const hint=!v.online?'Нет свежих данных сервера. Повтори проверку позже.':!d.stats?'Профиль создан. Если прошло больше двух минут, обнови данные.':!d.stats.seen?'Сервер готов, соединений ещё не было. Импортируй файл в WireGuard и включи профиль.':!recent?'Давно не было связи. Открой сайт с включённым VPN и обнови данные через минуту.':'Сервер недавно получил сигнал от устройства. Доступ к сайтам проверяется на самом устройстве.';
    add(box,'p',hint);
    button(box,'Проверить соединение',()=>send());
   }else add(box,'p','Открой этот раздел на нужном устройстве или отсканируй QR-код с другого экрана. Один профиль на одно устройство.');
+  const controls=d.configured?fold('Управление устройством',box):box;
+  if(d.configured)counts(controls,d.stats);
   if(d.ticket){
    const open=()=>{
     if(Date.now()>=Number(d.ticket.split('.')[3])){note.textContent='Обнови раздел для новой ссылки.';return}
     if(d.configured&&!window.confirm('Заменить профиль устройства '+n+'? Старый перестанет работать.'))return;
-    const url=new URL('/app/wireguard.html',location.origin);
-    url.hash=d.ticket;
-    try{tg.openLink(url.href);opened=true;note.textContent='После загрузки обнови раздел. Подключение может занять до двух минут.'}
-    catch{note.textContent='Обнови Telegram и открой приложение заново.'}
+    launch(d.ticket);
    };
-   button(box,d.configured?'Заменить профиль':r.devices.some(x=>x.configured)?'Добавить устройство '+n:'Скачать профиль',open,d.configured?'':'gf-primary');
+   button(controls,d.configured?'Заменить профиль':r.devices.some(x=>x.configured)?'Добавить устройство '+n:'Скачать профиль',open,d.configured?'':'gf-primary');
    if(!d.configured)add(box,'p','Ссылка действует 5 минут. Не пересылай её, файл или QR-код.');
   }
-  if(d.configured)button(box,'Отключить устройство '+n,()=>{
+  if(d.configured)button(controls,'Отключить устройство '+n,()=>{
    if(window.confirm('Удалить профиль устройства '+n+'? Для повторного подключения понадобится новый файл.'))send('remove_device',{slot:d.slot,rev:r.rev})
   },'gf-danger');
  }
  function render(v){
   clearInterval(timer);body.replaceChildren();
+  if(!v.admin&&v.online){
+   client(v);
+   button(body,'Обновить',()=>send());
+   return;
+  }
   const head=add(body,'div','','gf-box gf-head');
   add(head,'span',v.admin?'Кабинет администратора':'Личный доступ','gf-tag');
   add(head,'strong','Амстердам · WireGuard');
   add(head,'p',v.online?'Данные сервера · '+time(v.at):'Сервер управления пока недоступен. Новые подключения приостановлены.');
   button(head,'Обновить',()=>send());
-  if(!v.admin&&(!v.mine||v.mine.pending||v.mine.granted&&!v.mine.devices.some(d=>d.stats?.seen)))installLinks(true);
+
   if(v.admin)admin(v);else client(v);
-  if(v.admin||v.mine&&!v.mine.pending&&(!v.mine.granted||v.mine.devices.some(d=>d.stats?.seen)))installLinks();
+  if(v.admin)installLinks();
  }
  function installLinks(step=false){
-  const box=card(step?'1 · Установи WireGuard':'Скачать WireGuard');
+  const box=(step?card:fold)(step?'1 · Установи WireGuard':'Скачать WireGuard');
   const row=add(box,'div','','gf-stores');
   for(const [name,device,url] of [['App Store','iPhone и iPad','https://apps.apple.com/app/wireguard/id1441195209'],['Google Play','Android','https://play.google.com/store/apps/details?id=com.wireguard.android']]){
+   if(step&&((ios&&name!=='App Store')||(android&&name!=='Google Play')))continue;
    const a=add(row,'a',name);
    if((ios&&name==='App Store')||(android&&name==='Google Play'))a.className='gf-choice';
    a.href=url;a.target='_blank';a.rel='noopener noreferrer';
    add(a,'span',device+' ↗');
    a.onclick=e=>{if(typeof tg?.openLink==='function'){try{tg.openLink(url);e.preventDefault()}catch{}}};
   }
+  if(step)add(box,'p','Если WireGuard уже установлен, переходи дальше.');
  }
  async function send(op='view',extra={}){
   if(pending)return;

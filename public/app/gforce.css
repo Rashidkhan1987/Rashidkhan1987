@@ -32,3 +32,10 @@
 #gf-panel{scroll-margin-top:84px}
 #home #gf-home{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;text-align:left;width:100%;font-size:17px;background:var(--lime);border:0;border-radius:16px;color:#101010;min-height:58px;padding:14px 16px}
 #home #gf-home span{font-size:13px;color:#262000;font-weight:600}
+#gf-panel .gf-fold{min-width:0;background:#202020;border:1px solid #353535;border-radius:14px}
+#gf-panel .gf-fold summary{font-size:14px;font-weight:650;min-height:44px;overflow-wrap:anywhere}
+#gf-panel .gf-fold:not([open])>summary:after{content:'＋'}
+#gf-panel .gf-fold[open]>summary:after{content:'−'}
+#gf-panel .gf-inner{padding:0 12px 12px;display:grid;min-width:0;gap:10px;grid-template-columns:minmax(0,1fr)}
+#gf-panel .gf-fine{font-size:12px;color:#bbb}
+#gf-panel .gf-primary{min-height:50px;font-size:16px}

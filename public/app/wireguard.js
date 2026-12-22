@@ -14,7 +14,7 @@
   if(atob(priv).length!==32||atob(key).length!==32)throw Error();
  }catch{return fail('Для создания профиля нужен современный браузер. Обнови браузер и заново открой профиль из Gsport.')}
  try{
-  const response=await fetch('/api/miniapp',{method:'POST',redirect:'error',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'vpn_claim',ticket,key})});
+  const response=await fetch('/api/miniapp',{method:'POST',redirect:'error',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'vpn_claim',ticket,key,...(ticket.startsWith('first.')?{consent:true}:{})})});
   const data=await response.json();
   if(!response.ok)return fail(data.error||'Обнови GForce VPN в Gsport и попробуй снова.');
   if(!/^10\.78\.0\.\d{1,3}\/32$/.test(data.ip)||!/^([0-9]{1,3}\.){3}[0-9]{1,3}:51821$/.test(data.endpoint)||!/^[a-zA-Z0-9+/]{43}=$/.test(data.pub))throw Error();
@@ -27,14 +27,17 @@
   link.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'application/octet-stream'}));
   link.hidden=false;
   el('steps').hidden=false;
-  el('title').textContent='Профиль готов';
-  el('status').textContent='Если загрузка не началась, нажми кнопку ниже. Она сохранит тот же файл.';
+  el('title').textContent='Открой профиль в WireGuard';
+  el('status').textContent='Файл скачивается. В WireGuard нажми «+», выбери импорт из файла и включи профиль.';
   link.click();
   const toggle=el('qr-toggle');
   if(!toggle)return;
   const hint=el('platform-step');
   if(/iPhone|iPad|iPod/i.test(navigator.userAgent))hint.textContent='В окне файла нажми «Поделиться» → «Сохранить в Файлы».';
-  else if(/Android/i.test(navigator.userAgent))hint.textContent='Открой папку «Загрузки» и найди GForce.conf.';
+  else if(/Android/i.test(navigator.userAgent))hint.textContent='Открой папку «Загрузки» и найди '+link.download+'.';
+  if(/iPhone|iPad|iPod/i.test(navigator.userAgent)){
+   el('status').textContent='Нажми «Поделиться» → «Сохранить в Файлы». В WireGuard нажми «+» → импорт из файла и включи профиль.';
+  }
   if(!window.GForceQR)return;
   const area=el('qr-area'),canvas=el('qr');
   function hide(){
