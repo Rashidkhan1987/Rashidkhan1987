@@ -39,3 +39,13 @@
 #gf-panel .gf-inner{padding:0 12px 12px;display:grid;min-width:0;gap:10px;grid-template-columns:minmax(0,1fr)}
 #gf-panel .gf-fine{font-size:12px;color:#bbb}
 #gf-panel .gf-primary{min-height:50px;font-size:16px}
+#gf-panel .gf-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#gf-panel .gf-plans{display:grid;gap:8px}
+#gf-panel .gf-rate{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:center;background:#292929;border:1px solid #414141;border-radius:14px;padding:12px;text-align:left;font-weight:700}
+#gf-panel .gf-rate span:last-child{color:#ffd500;text-align:right;margin-left:auto}
+#gf-panel .gf-rate small{display:block;font-size:12px;color:#c8c8c8;font-weight:400;margin-top:4px}
+#gf-panel .gf-metric{background:#292929;border-radius:12px;padding:12px;font-size:13px;color:#ccc}
+#gf-panel .gf-metric strong{display:block;color:white;margin-top:4px}
+#gf-panel .gf-metric:last-child{grid-column:1/-1;background:#38321a}
+#gf-panel .gf-metric:last-child strong{color:#ffd500}
+#gf-panel select{width:100%;background:#292929;color:white;font-size:16px;padding:10px;border-radius:10px;border:1px solid #444}

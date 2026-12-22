@@ -44,7 +44,127 @@
  function action(box,title,op,r,cls=''){
   button(box,title,()=>{if(window.confirm(title+'?'))send(op,{code:r.code,rev:r.rev})},cls);
  }
+ const rub=n=>n.toLocaleString('ru-RU')+' ₽';
+ const months=[1,3,6,12],labels=['1 месяц','3 месяца','6 месяцев','12 месяцев'];
+ function planList(box,prices,choose){
+  const list=add(box,'div','','gf-plans');
+  prices.forEach((price,i)=>{
+   const row=choose?button(list,'',()=>choose(months[i],price),'gf-rate'):add(list,'div','','gf-rate');
+   const left=add(row,'span',labels[i]);
+   const saved=prices[0]*months[i]-price;
+   add(left,'small',saved>0?'Экономия '+rub(saved):'До 3 устройств');
+   const right=add(row,'span',rub(price));
+   if(i)add(right,'small','≈ '+rub(Math.round(price/months[i]))+'/мес.');
+  });
+  return list;
+ }
+ function shop(v){
+  if(!v.rates||v.admin||v.mine?.lifetime)return;
+  const r=v.mine,can=r?.until&&!r.renewal&&v.allowed;
+  const box=fold(can?'Тарифы и продление':'Тарифы GForce VPN');
+  if(r?.until&&!r.granted)box.parentElement.open=true;
+  add(box,'p','До трёх устройств. Продление по заявке, без автоматического списания.');
+  planList(box,v.rates.prices,can?(period,price)=>{
+   if(window.confirm('Отправить заявку на '+period+' мес. за '+rub(price)+'? Деньги не спишутся.'))send('renew',{rev:r.rev,months:period,rateRev:v.rates.rev});
+  }:null);
+  if(r?.renewal)add(box,'p',r.order?'Заявка отправлена · '+r.order.months+' мес. · '+rub(r.order.price):'Заявка уже отправлена.');
+  else if(can)add(box,'p','Нажми на тариф, чтобы запросить продление.');
+ }
+ function field(box,title,value){
+  const label=add(box,'label',title),i=add(label,'input');
+  i.type='number';i.min='0';i.step='1';i.max='1000000';i.inputMode='numeric';i.value=value;
+  return i;
+ }
+ let activeFold='';
+ function business(v){
+  const draft=v.draft;
+  const panel=fold('Тарифы · '+(v.rates?'опубликованы':'черновик'));
+  if(activeFold==='rates')panel.parentElement.open=true;
+  if(v.rates&&draft.rev!==v.rates.rev){
+   add(panel,'p','Сейчас у клиентов');
+   planList(panel,v.rates.prices);
+  }
+  add(panel,'strong','Предпросмотр');
+  add(panel,'p','Бесплатно 72 часа · до 3 устройств');
+  const preview=add(panel,'div');
+  const grid=add(panel,'div','','gf-grid');
+  const inputs=labels.map((label,i)=>field(grid,label+' · ₽',draft.prices[i]));
+  const rent=field(panel,'План аренды в месяц · ₽',draft.rent);
+  const estimate=add(panel,'p','','gf-rest');
+  const values=()=>inputs.map(i=>i.valueAsNumber);
+  function redraw(){
+   const prices=values();preview.replaceChildren();
+   if(!prices.every(n=>Number.isInteger(n)&&n>0&&n<=1000000)||!rent.validity.valid||!rent.value){
+    estimate.textContent='Укажи цены целыми рублями.';return;
+   }
+   planList(preview,prices);
+   estimate.textContent='Аренду покроют '+Math.ceil(rent.valueAsNumber/prices[0])+' подписок на месяц по '+rub(prices[0])+' без учёта других расходов.';
+  }
+  for(const i of [...inputs,rent])i.oninput=redraw;
+  redraw();
+  const save=op=>{
+   if(op==='publish_rates'&&!window.confirm('Показать эти цены всем клиентам GForce VPN?'))return;
+   activeFold='rates';send(op,{prices:values(),rent:rent.valueAsNumber,rev:draft.rev});
+  };
+  button(panel,'Сохранить черновик',()=>save('save_rates'));
+  button(panel,v.rates?'Обновить цены для клиентов':'Опубликовать тарифы',()=>save('publish_rates'),'gf-primary');
+  if(v.rates)button(panel,'Скрыть тарифы',()=>{if(window.confirm('Скрыть цены для всех клиентов?'))save('hide_rates')});
+  const finance=fold('Финансы VPN');
+  finance.parentElement.ontoggle=()=>{if(finance.parentElement.open&&!finance.childElementCount)loadBook(finance)};
+  activeFold='';
+ }
+ const monthKey=at=>new Intl.DateTimeFormat('sv-SE',{year:'numeric',month:'2-digit',timeZone:'Asia/Sakhalin'}).format(at).slice(0,7);
+ async function loadBook(box,op='ledger',extra={}){
+  if(box.dataset.busy)return;
+  box.dataset.busy='1';
+  for(const b of box.querySelectorAll('button'))b.disabled=true;
+  const status=add(box,'p','Проверяем журнал…');
+  try{
+   const res=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'vpn',op,...extra})});
+   const book=await res.json();
+   if(!res.ok)throw Error(book.error||'Проверь журнал.');
+   box.replaceChildren();
+   const now=monthKey(Date.now());
+   const select=add(box,'select');
+   select.setAttribute('aria-label','Месяц по Сахалину');
+   for(const key of new Set([now,...book.entries.map(e=>monthKey(e.at))]))add(select,'option',key).value=key;
+   const summary=add(box,'div','','gf-grid');
+   add(box,'p','Ручной учёт по времени Сахалина. Аренду вноси как расход. Записи хранятся 730 дней с последнего изменения журнала. Не указывай платёжные данные.');
+   const form=fold('Добавить запись',box);
+   const amount=field(form,'Сумма · ₽','');
+   const memo=input(form,'Комментарий или код клиента');memo.maxLength=64;
+   const buttons=add(form,'div','','gf-grid');
+   for(const [kind,title] of [['income','Приход'],['expense','Расход']]){
+    button(buttons,title,()=>{
+     const n=amount.valueAsNumber;
+     if(!Number.isInteger(n)||n<1||n>1000000){amount.focus();amount.min=1;amount.required=true;amount.reportValidity();return}
+     if(window.confirm(title+' · '+rub(n)+' за текущий месяц?'))loadBook(box,'record',{kind,amount:n,memo:memo.value,rev:book.rev});
+    });
+   }
+   const history=add(box,'div','','gf-inner');
+   function show(){
+    summary.replaceChildren();history.replaceChildren();
+    const entries=book.entries.filter(e=>monthKey(e.at)===select.value);
+    const total=k=>entries.reduce((n,e)=>n+(!e.voided&&e.kind===k?e.amount:0),0);
+    const incoming=total('income'),cost=total('expense');
+    for(const [title,n] of [['Приход',incoming],['Расход',cost],['Разница за месяц',incoming-cost]]){
+     const el=add(summary,'div',title,'gf-metric');add(el,'strong',rub(n));
+    }
+    if(!entries.length)add(history,'p','Пока нет записей.');
+    for(const e of entries){
+     const line=fold((e.voided?'Отменено · ':'')+(e.kind==='income'?'+ ':'− ')+rub(e.amount)+(e.memo?' · '+e.memo:''),history);
+     add(line,'p',new Date(e.at).toLocaleString('ru-RU',{timeZone:'Asia/Sakhalin'}));
+     if(!e.voided)button(line,'Отменить запись',()=>{if(window.confirm('Исключить запись из итогов?'))loadBook(box,'void',{entry:e.id,rev:book.rev})});
+    }
+   }
+   select.onchange=show;show();
+  }catch(e){
+   status.textContent=e.message;
+   button(box,'Обновить журнал',()=>loadBook(box));
+  }finally{delete box.dataset.busy;for(const b of box.querySelectorAll('button'))b.disabled=false}
+ }
  function admin(v){
+  business(v);
   if(!v.paired){
    const box=card('Связать сервер');
    add(box,'p','Запусти модуль GForce на сервере в Амстердаме. Введи его секретный код здесь один раз. Никому не пересылай этот код.');
@@ -76,6 +196,10 @@
    }
    if(!r.eligible)add(box,'p','Профиль клуба неактивен');
    if(r.renewal)add(box,'strong','Запрос на продление','gf-rest');
+   if(r.renewal&&r.order){
+    add(box,'p',r.order.months+' мес. · '+rub(r.order.price)+' · Оплату проверь отдельно.');
+    if(v.online&&r.eligible)action(box,'Продлить на '+r.order.months+' мес. без списания','grant_plan',r,'gf-primary');
+   }
    if(v.online&&r.eligible){
     if(r.pending)action(box,'Открыть на 72 часа','trial',r,'gf-primary');
     else if(!r.lifetime){
@@ -160,7 +284,7 @@
   add(box,'p','Код · '+r.code.slice(0,8)+'  /  Устройств · '+r.devices.filter(d=>d.configured).length+' из 3');
   if(!r.lifetime){
    if(r.renewal)add(box,'p','Запрос на продление у администратора.');
-   else button(box,'Запросить продление',()=>send('renew',{rev:r.rev}),r.granted?'':'gf-primary');
+   else if(!v.rates)button(box,'Запросить продление',()=>send('renew',{rev:r.rev}),r.granted?'':'gf-primary');
    if(r.granted||r.notify){
     const on=()=>send('notify',{enabled:!r.notify,rev:r.rev});
     button(box,r.notify?'Отключить напоминания':'Напомнить в Telegram',()=>{
@@ -209,7 +333,7 @@
  function render(v){
   clearInterval(timer);body.replaceChildren();
   if(!v.admin&&v.online){
-   client(v);
+   client(v);shop(v);
    button(body,'Обновить',()=>send());
    return;
   }
@@ -243,7 +367,7 @@
    const res=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'vpn',op,...extra})});
    const v=await res.json();if(!res.ok)throw Error(v.error||'Не удалось загрузить доступ');
    if(panel.open)render(v);
-   note.textContent=op==='view'||op==='start'||op==='auto'||op==='renew'||op==='notify'?'':op==='request'?'Заявка отправлена. После одобрения вернись сюда.':op==='pair'?'Код сохранён. Обнови через минуту.':'Сохранено. Обнови через минуту.';
+   note.textContent=op==='renew'?'Заявка отправлена. Деньги не списаны.':op.endsWith('_rates')?'Сохранено.':op==='view'||op==='start'||op==='auto'||op==='renew'||op==='notify'?'':op==='request'?'Заявка отправлена. После одобрения вернись сюда.':op==='pair'?'Код сохранён. Обнови через минуту.':'Сохранено. Обнови через минуту.';
   }catch(e){note.textContent=e.message;if(!body.childElementCount)button(body,'Повторить',()=>send())}
   finally{pending=false;for(const b of body.querySelectorAll('button'))b.disabled=false}
  }
