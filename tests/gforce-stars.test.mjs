@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {vpnAction,registry} from '../lib/gforce.mjs';
+import {starsAction,starsUpdate} from '../lib/gforce-stars.mjs';
+test('Stars: disabled by default, owner opt-in, checkout binding, renewal, cancellation, refund',async()=>{
+ const token='demo',data=new Map(),calls=[],day=86400000;
+ let now=Date.now();
+ const db={read:async p=>structuredClone(data.get(p)),write:async(p,profile,etag)=>{
+  assert.equal(data.get(p)?.etag,etag);data.set(p,{profile:structuredClone(profile),etag:(etag||0)+1});
+ }};
+ const api=async(t,method,args)=>{calls.push({method,...args});return method==='createInvoiceLink'?'https://t.me/$example':true};
+ const view=(id,op='view',extra={})=>vpnAction({token,id,owner:1,db,clubPath:'club',now,body:{action:'vpn',op,...extra}});
+ const action=body=>starsAction(token,db,api,2,body,now);
+ const update=u=>starsUpdate(token,db,api,u,now);
+ const base=registry(token);
+ const initial=await view(1,'pair',{pin:'a'.repeat(32)});
+ await db.write(base+'-live.json',{epoch:initial.rev,at:now,stats:{}});
+ const r=(await view(2,'start',{consent:true})).mine;
+ const buy={op:'stars_buy',rev:r.rev,consent:true,rate:'initial'};
+ await assert.rejects(action(buy));
+ await assert.rejects(view(2,'stars_price',{price:100,rev:'initial'}));
+ const config=await view(1,'stars_price',{price:100,rev:'initial'});
+ buy.rate=config.stars.rev;
+ await action(buy);
+ const invoice=calls.at(-1);
+ assert.equal(invoice.subscription_period,2592000);
+ const q={from:{id:2},id:'q',currency:'XTR',invoice_payload:invoice.payload,total_amount:100};
+ for(const override of [{from:{id:3}},{currency:'RUB'},{total_amount:1},{invoice_payload:'wrong'}]){
+  await update({pre_checkout_query:{...q,...override}});assert.equal(calls.at(-1).ok,false);
+ }
+ await update({pre_checkout_query:q});assert.equal(calls.at(-1).ok,true);
+ await update({pre_checkout_query:{...q,id:'other'}});assert.equal(calls.at(-1).ok,false);
+ assert.equal((await view(2)).mine.until,r.until);
+ const payment={...q,is_recurring:true,is_first_recurring:true,telegram_payment_charge_id:'first',subscription_expiration_date:Math.floor((now+30*day)/1000)};
+ const msg={chat:{type:'private',id:2},from:q.from};
+ const paid=p=>update({message:{...msg,successful_payment:p}});
+ await assert.rejects(paid({...payment,total_amount:1}));
+ await paid(payment);await paid(payment);
+ const first=(await view(2)).mine;
+ assert.ok(Math.abs(first.until-r.until-30*day)<1000);
+ assert.equal(first.subscription.price,100);
+ await assert.rejects(action({...buy,rev:first.rev}));
+ await view(1,'stars_price',{price:0,rev:config.stars.rev});
+ now+=30*day;
+ const next={...payment,is_first_recurring:undefined,telegram_payment_charge_id:'second',subscription_expiration_date:payment.subscription_expiration_date+2592000};
+ await paid(next);await paid(next);
+ const renewed=(await view(2)).mine;
+ assert.equal(renewed.until,first.until+30*day);
+ await action({op:'stars_cancel',rev:renewed.rev});
+ assert.equal(calls.at(-1).telegram_payment_charge_id,'first');
+ assert.equal((await view(2)).mine.until,renewed.until);
+ await update({message:{...msg,refunded_payment:next}});await paid(next);
+ assert.equal((await view(2)).mine.until,first.until);
+ await update({message:{...msg,text:'/paysupport'}});assert.equal(calls.at(-1).method,'sendMessage');
+});

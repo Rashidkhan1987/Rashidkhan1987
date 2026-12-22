@@ -46,9 +46,9 @@ if(process.env.VERCEL_ENV==='production' && token){
   const existing=await telegram(token,'getWebhookInfo');
   if(existing.url && existing.url!==webhookUrl){status.telegram='existing_webhook_preserved';}
   else {
-   await telegram(token,'setWebhook',{url:webhookUrl,secret_token:secretFor(token),allowed_updates:['message','callback_query'],max_connections:5,drop_pending_updates:false});
+   await telegram(token,'setWebhook',{url:webhookUrl,secret_token:secretFor(token),allowed_updates:['message','callback_query','pre_checkout_query'],max_connections:5,drop_pending_updates:false});
    const current=await telegram(token,'getWebhookInfo');
-   status.telegram=current.url===webhookUrl?'webhook_registered':'registration_unconfirmed';
+   status.starsWebhook=current.url===webhookUrl&&current.allowed_updates?.includes('pre_checkout_query')===true;status.telegram=current.url===webhookUrl?'webhook_registered':'registration_unconfirmed';
    status.bot_username=bot.username;
   }
  } catch(e){status.telegram='connection_failed';console.error('Telegram setup failed:',e.message?.startsWith('telegram_')?e.message:'network');}

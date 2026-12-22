@@ -1,3 +1,5 @@
+import {starsAction} from '../lib/gforce-stars.mjs';
+import {telegram} from '../lib/bot.mjs';
 import {vpnAction,VPNError} from '../lib/gforce.mjs';
 import {administratorId} from '../lib/privacy.mjs';
 import {storage} from '../lib/memory.mjs';
@@ -22,6 +24,7 @@ export default {async fetch(request){
   if(raw.length>12000&&!(body.action==='coach_action'&&['training_plan','hyrox_plan'].includes(body.op)&&Array.isArray(body.days)))return json({error:'Слишком большой запрос.'},400);
   if(body.action==='vpn'){
    // Only use the user object from the already validated Telegram payload.
+   if(['stars_buy','stars_cancel'].includes(body.op))return json(await starsAction(token,storage,telegram,user.id,body));
    const signed=JSON.parse(new URLSearchParams(body.initData).get('user'));
    const name=typeof signed.first_name==='string'?signed.first_name.replace(/[\p{Cc}\p{Cf}]/gu,'').trim().slice(0,48):'';
    return json(await vpnAction({token,id:user.id,name,owner:administratorId(),db:storage,clubPath:clubPath(token),body}));

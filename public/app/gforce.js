@@ -90,7 +90,27 @@
   });
   return list;
  }
+ function starPlan(v){
+  const r=v.mine,sub=r?.subscription,price=sub?.price||v.stars?.price;
+  if(!sub&&(!price||!r?.starsEligible||!v.allowed))return;
+  const box=card('GForce VPN · '+price+' ⭐ / 30 дней');
+  if(sub){
+   add(box,'p','Доступ до '+time(r.until)+'. '+(sub.canceled?'Автопродление отключено.':'Оплаченный период Telegram до '+time(sub.end)+'. Статус списаний можно проверить в подписках Telegram.'));
+   if(!sub.canceled)button(box,'Отключить автопродление',()=>{
+    if(window.confirm('Отключить будущие списания? Оплаченный доступ сохранится.'))send('stars_cancel',{rev:r.rev});
+   });
+  }else{
+   add(box,'p','До 3 устройств. Первое списание сразу, затем каждые 30 дней до отмены. Остаток доступа сохраняется. Отключить продление можно здесь или в Telegram.');
+   if(v.online)button(box,'Подписаться за '+price+' ⭐',()=>{
+    if(!tg?.openInvoice){note.textContent='Обнови Telegram для оплаты.';return}
+    if(window.confirm('Подтверждаю условия GForce VPN и списание '+price+' ⭐ сейчас и каждые 30 дней до отмены. Открыть счёт?'))send('stars_buy',{rate:v.stars.rev,rev:r.rev,consent:true});
+   },'gf-primary');
+  }
+  add(box,'p','Помощь с оплатой и возвраты · /paysupport в чате с ботом.');
+ }
  function shop(v){
+  starPlan(v);
+  if(v.mine?.subscription||(v.stars?.price&&v.mine?.starsEligible))return;
   if(!v.rates||v.admin||v.mine?.lifetime)return;
   const r=v.mine,can=r?.until&&!r.renewal&&v.allowed;
   const box=fold(can?'Тарифы и продление':'Тарифы GForce VPN');
@@ -110,6 +130,15 @@
  let activeFold='';
  function business(v,parent){
   const draft=v.draft;
+  const stars=fold('Telegram Stars · '+(v.stars?.price?v.stars.price+' ⭐':'выключено'),parent);
+  add(stars,'p','Автопродление каждые 30 дней для пользователей с личным доступом. Новая цена действует только на новые подписки. Выключение прекращает новые продажи. Действующие подписки сохраняются.');
+  const price=field(stars,'Цена за 30 дней · ⭐',v.stars?.price||'');price.min=1;price.max=10000;price.required=true;
+  button(stars,'Открыть продажи по этой цене',()=>{
+   const n=price.valueAsNumber;
+   if(!Number.isInteger(n)||n<1||n>10000){price.reportValidity();return}
+   if(window.confirm('Включить реальные продажи за '+n+' ⭐ каждые 30 дней?'))send('stars_price',{price:n,rev:v.stars.rev});
+  },'gf-primary');
+  if(v.stars?.price)button(stars,'Остановить новые продажи',()=>{if(window.confirm('Закрыть новые продажи?'))send('stars_price',{price:0,rev:v.stars.rev})});
   const panel=fold('Тарифы · '+(v.rates?'опубликованы':'черновик'),parent);
   if(activeFold==='rates')panel.parentElement.open=true;
   if(v.rates&&draft.rev!==v.rates.rev){
@@ -295,9 +324,10 @@
     const state=!devices.length?'Нет профиля':!v.online?'Нет данных':active?'Связь за 3 мин · '+active+'/'+devices.length:devices.some(d=>!d.stats)?'Ждём отчёт':'Нет связи за 3 мин';
     add(summary,'span',state,'gf-state'+(active?' live':''));
    }
+   if(r.subscription)add(box,'p','Telegram Stars · '+r.subscription.price+' ⭐ · оплачено до '+time(r.subscription.end)+(r.subscription.canceled?' · продление отключено':''));
    if(expires(r))add(summary,'span','До '+time(r.until),'gf-state need');
    item.open=!!urgent;
-   if(v.online&&expires(r)&&!r.renewal)button(box,'Продлить на 30 дней',()=>{
+   if(v.online&&expires(r)&&!r.renewal&&!r.subscription)button(box,'Продлить на 30 дней',()=>{
     if(window.confirm((r.label||r.code.slice(0,8))+' · продлить до '+time(r.until+30*86400000)+' без списания денег?'))send('extend',{days:30,code:r.code,rev:r.rev});
    },'gf-primary');
    add(box,'p',r.pending?'Заявка от '+time(r.created):describe(r,v));
@@ -305,6 +335,7 @@
     add(box,'p','Устройство '+(d.slot+1));counts(box,d.stats);
    }
    if(!r.eligible)add(box,'p','Профиль клуба неактивен');
+   if(r.subscription)continue;
    if(r.renewal)add(box,'strong','Запрос на продление','gf-rest');
    if(r.renewal&&r.order){
     add(box,'p',r.order.months+' мес. · '+rub(r.order.price)+' · Оплату проверь отдельно.');
@@ -395,7 +426,7 @@
   add(box,'p','Код · '+r.code.slice(0,8)+'  /  Устройств · '+r.devices.filter(d=>d.configured).length+' из 3');
   if(!r.lifetime){
    if(r.renewal)add(box,'p','Запрос на продление у администратора.');
-   else if(!v.rates)button(box,'Запросить продление',()=>send('renew',{rev:r.rev}),r.granted?'':'gf-primary');
+   else if(!v.rates&&!(v.stars?.price&&r.starsEligible)&&!r.subscription)button(box,'Запросить продление',()=>send('renew',{rev:r.rev}),r.granted?'':'gf-primary');
    if(r.granted||r.notify){
     const on=()=>send('notify',{enabled:!r.notify,rev:r.rev});
     button(box,r.notify?'Отключить напоминания':'Напомнить в Telegram',()=>{
@@ -478,7 +509,19 @@
   try{
    const res=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'vpn',op,...extra})});
    const v=await res.json();if(!res.ok)throw Error(v.error||'Не удалось загрузить доступ');
-   if(!panel.open)return;render(v);
+   if(!panel.open)return;
+   if(op==='stars_buy'){
+    note.textContent='Подтверди оплату в Telegram.';
+    tg.openInvoice(v.url,status=>{
+     if(!panel.open)return;
+     if(status==='paid'||status==='pending'){
+      note.textContent='Ждём подтверждения Telegram. Если статус не изменится, обнови экран.';
+      setTimeout(()=>{if(panel.open)send()},1800);
+     }else note.textContent=status==='cancelled'?'Оплата отменена.':'Проверь статус оплаты в Telegram.';
+    });return;
+   }
+   if(op==='stars_cancel'){pending=false;return await send()}
+   render(v);
    note.textContent=op==='renew'?'Заявка отправлена. Деньги не списаны.':op.endsWith('_rates')?'Сохранено.':op==='view'||op==='start'||op==='auto'||op==='renew'||op==='notify'?'':op==='request'?'Заявка отправлена. После одобрения вернись сюда.':op==='pair'?'Код сохранён. Обнови через минуту.':'Сохранено. Обнови через минуту.';
    if(op==='view'||!v.admin)schedule(v);
   }catch(e){note.textContent=e instanceof TypeError?'Не удалось получить статус. Если интернет пропал, выключи GForce в WireGuard и повтори проверку.':e.message;if(!body.childElementCount)button(body,'Повторить',()=>send())}

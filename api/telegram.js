@@ -1,3 +1,4 @@
+import {starsUpdate} from '../lib/gforce-stars.mjs';
 import {memoryAction,memoryNotice,strengthContext} from '../lib/sport-memory.mjs';
 import {appHereCommand,appStartCommand,pinGroupApp} from '../lib/group-app.mjs';
 import {miniButton} from '../lib/app-link.mjs';
@@ -19,6 +20,7 @@ export default { async fetch(request) {
  if(!verify(token, request.headers.get('x-telegram-bot-api-secret-token'))) return new Response('Unauthorized',{status:401});
  try {
   const update=await request.json();
+  if(await starsUpdate(token,storage,telegram,update))return new Response('OK');
   const message=update.message;
   if(channelRequest(message)){
    if(message.from?.id!==administratorId()||!personalChat(message))return new Response('OK');
@@ -173,6 +175,3 @@ export default { async fetch(request) {
   return new Response('OK');
  } catch(error) { console.error('Webhook processing failed:',error.message?.startsWith('telegram_')?error.message:'internal'); return new Response('Retry',{status:503}); }
 }};
-
-
-
