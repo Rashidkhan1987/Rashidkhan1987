@@ -4,7 +4,7 @@
  if(!panel)return;
  const body=document.getElementById('gf-body'),note=document.getElementById('gf-note');
  let pending=false,opened=false,timer;
- let page='clients',focusReturn;
+ let page='clients',focusReturn,filter='all',query='',readThrough=0;
  let followUp,watchClient=false,checks=0;
  const recentPeer=(d,v)=>!!(v.online&&d.stats?.seen&&Math.abs(v.now-d.stats.seen)<180000);
  function stopCheck(){
@@ -27,7 +27,7 @@
  const refresh=document.getElementById('gf-refresh');
  function showPanel(e){
   if(panel.open)return;
-  focusReturn=e.currentTarget;page='clients';activeFold='';
+  focusReturn=e.currentTarget;page='clients';filter='all';query='';activeFold='';
   panel.showModal();panel.scrollTop=0;
   document.documentElement.classList.add('gf-modal');
   send();
@@ -141,9 +141,10 @@
   button(panel,'Сохранить черновик',()=>save('save_rates'));
   button(panel,v.rates?'Обновить цены для клиентов':'Опубликовать тарифы',()=>save('publish_rates'),'gf-primary');
   if(v.rates)button(panel,'Скрыть тарифы',()=>{if(window.confirm('Скрыть цены для всех клиентов?'))save('hide_rates')});
-  const finance=fold('Финансы VPN',parent);
+  const finance=fold('Журнал доходов и расходов',parent);
+  parent.prepend(finance.parentElement);
   finance.parentElement.ontoggle=()=>{if(finance.parentElement.open&&!finance.childElementCount)loadBook(finance)};
-  activeFold='';
+  activeFold='';return finance;
  }
  const monthKey=at=>new Intl.DateTimeFormat('sv-SE',{year:'numeric',month:'2-digit',timeZone:'Asia/Sakhalin'}).format(at).slice(0,7);
  async function loadBook(box,op='ledger',extra={}){
@@ -196,16 +197,20 @@
   }finally{delete box.dataset.busy;for(const b of box.querySelectorAll('button'))b.disabled=false}
  }
  function admin(v){
+  const online=r=>r.devices.some(d=>recentPeer(d,v));
+  const expires=r=>r.granted&&!r.lifetime&&r.until-v.now<=3*86400000;
+  const check=r=>v.online&&r.granted&&r.devices.some(d=>d.configured&&(!d.stats||(!d.stats.seen&&!d.stats.rx&&!d.stats.tx)));
   const requests=v.clients.filter(r=>r.pending||r.renewal).length;
   const peers=v.clients.flatMap(r=>r.devices).filter(d=>d.stats);
   const metrics=add(body,'div','','gf-stats');
-  for(const [title,n] of [['Клиенты',v.clients.length],['С доступом',v.clients.filter(r=>r.granted).length],['Заявки',requests]]){
+  for(const [title,n] of [['Связь за 3 мин',v.online?v.clients.filter(online).length:'—'],['С доступом',v.clients.filter(r=>r.granted).length],['Заявки',requests]]){
    const tile=add(metrics,'div');add(tile,'strong',String(n));add(tile,'span',title);
   }
   const tabs=add(body,'div','','gf-tabs');
   const panes={};
   function choose(id){
    page=id;
+   if(id==='money'&&!journal.parentElement.open)journal.parentElement.open=true;
    for(const [key,part] of Object.entries(panes)){
     part.content.hidden=key!==id;
     part.tab.setAttribute('aria-pressed',String(key===id));
@@ -216,7 +221,7 @@
    panes[id]={tab,content:add(body,'div','','gf-pane')};
   }
   const server=panes.server.content,list=panes.clients.content;
-  business(v,panes.money.content);
+  const journal=business(v,panes.money.content);
   if(!v.paired){
    const box=card('Связать сервер',server);
    add(box,'p','Введи секретный код из консоли сервера в Амстердаме. Никому не пересылай его.');
@@ -238,19 +243,49 @@
   }
   installLinks(false,server);
   choose(v.paired?page:'server');
-  const items=[];
-  if(v.clients.length){
-   const search=add(list,'input','','gf-search');search.type='search';search.placeholder='Поиск по имени или коду';
-   search.setAttribute('aria-label',search.placeholder);
-   const zero=add(list,'p','Никого не нашли. Проверь имя или код.');zero.hidden=true;
-   search.oninput=()=>{
-    for(const el of items)el.hidden=!el.querySelector('summary').textContent.toLowerCase().includes(search.value.trim().toLowerCase());
-    zero.hidden=items.some(el=>!el.hidden);
-   };
-  }else add(list,'p','Здесь появятся пользователи VPN.');
+  const items=new Map();
+  const storageKey='gforce-read-v1';
+  try{readThrough=Math.max(readThrough,Number(localStorage.getItem(storageKey))||0)}catch{}
+  const events=v.clients.flatMap(r=>r.devices.filter(d=>d.connectedAt>readThrough&&v.now-d.connectedAt<86400000).map(d=>({r,d}))).sort((a,b)=>b.d.connectedAt-a.d.connectedAt);
+  if(events.length){
+   const alert=card('Новые подключения · '+events.length,list);
+   alert.setAttribute('role','status');
+   for(const {r,d} of events.slice(0,5))add(alert,'p',(r.label||r.code.slice(0,8))+' · Устройство '+(d.slot+1)+' · '+time(d.connectedAt));
+   if(events.length>5)add(alert,'p','Остальные подключения смотри в фильтре «За сутки».');
+   button(alert,'Прочитано',()=>{
+    readThrough=events[0].d.connectedAt;
+    try{localStorage.setItem(storageKey,String(readThrough))}catch{}
+    alert.hidden=true;
+   });
+  }
+  const choices=[
+   ['all','Все',()=>true],['requests','Заявки',r=>r.pending||r.renewal],
+   ['check','Проверить',check],['expires','До 3 дней',expires],
+   ['online','Связь за 3 мин',online],['new','За сутки',r=>r.devices.some(d=>d.connectedAt&&v.now-d.connectedAt<86400000)]
+  ];
+  const tools=add(list,'div','','gf-filters');
+  const hint=add(list,'p');
+  const search=add(list,'input','','gf-search');search.type='search';search.placeholder='Поиск по имени или коду';search.value=query;
+  search.setAttribute('aria-label',search.placeholder);
+  const zero=add(list,'p',v.clients.length?'Нет совпадений. Измени фильтр или поиск.':'Здесь появятся пользователи VPN.');
+  const filters=choices.map(([key,title,test])=>button(tools,title+' · '+v.clients.filter(test).length,()=>{filter=key;apply()}));
+  function apply(){
+   const test=choices.find(c=>c[0]===filter)[2];
+   filters.forEach((btn,i)=>btn.setAttribute('aria-pressed',String(choices[i][0]===filter)));
+   hint.textContent=({check:v.online?'Нет отчёта об устройстве или нет соединения и трафика. Возможно, профиль ещё не включали.':'Нет свежего отчёта сервера.',expires:'Доступ заканчивается в ближайшие 72 часа.',new:'Новые подключения устройств за последние 24 часа.',online:'Сервер видел устройство за последние 3 минуты.'})[filter]||'';
+   hint.hidden=!hint.textContent;
+   let count=0;
+   for(const [r,item] of items){
+    item.hidden=!test(r)||!((r.label||'Участник')+' '+r.code).toLowerCase().includes(query.trim().toLowerCase());
+    if(!item.hidden)count++;
+    if(filter==='expires'&&!item.hidden)item.open=true;
+   }
+   zero.hidden=count>0;
+  }
+  search.oninput=()=>{query=search.value;apply()};
   for(const r of v.clients){
    const box=fold((r.label||'Участник')+' · '+r.code.slice(0,8),list);
-   const item=box.parentElement;items.push(item);
+   const item=box.parentElement;items.set(r,item);
    const summary=item.querySelector('summary');
    const urgent=r.pending||r.renewal;
    if(urgent||!r.granted)add(summary,'span',r.renewal?'Продление':r.pending?'Заявка':!r.eligible?'Приостановлен':'Истёк','gf-state '+(urgent?'need':r.granted?'live':''));
@@ -260,7 +295,11 @@
     const state=!devices.length?'Нет профиля':!v.online?'Нет данных':active?'Связь за 3 мин · '+active+'/'+devices.length:devices.some(d=>!d.stats)?'Ждём отчёт':'Нет связи за 3 мин';
     add(summary,'span',state,'gf-state'+(active?' live':''));
    }
+   if(expires(r))add(summary,'span','До '+time(r.until),'gf-state need');
    item.open=!!urgent;
+   if(v.online&&expires(r)&&!r.renewal)button(box,'Продлить на 30 дней',()=>{
+    if(window.confirm((r.label||r.code.slice(0,8))+' · продлить до '+time(r.until+30*86400000)+' без списания денег?'))send('extend',{days:30,code:r.code,rev:r.rev});
+   },'gf-primary');
    add(box,'p',r.pending?'Заявка от '+time(r.created):describe(r,v));
    for(const d of r.devices.filter(d=>d.configured)){
     add(box,'p','Устройство '+(d.slot+1));counts(box,d.stats);
@@ -276,7 +315,7 @@
     else if(!r.lifetime){
      add(box,'p','Продлить доступ');
      const row=add(box,'div','','gf-days');
-     for(const days of [7,30,90])button(row,days+' дн.',()=>{
+     for(const days of (expires(r)&&!r.renewal?[7,90]:[7,30,90]))button(row,days+' дн.',()=>{
       if(window.confirm('Продлить доступ на '+days+' дн.?'))send('extend',{days,code:r.code,rev:r.rev})
      });
     }
@@ -285,6 +324,7 @@
    if(r.renewal)action(box,'Отклонить продление','decline',r);
    if(r.pending||r.granted)action(box,r.pending?'Отклонить заявку':'Отключить доступ',r.pending?'reject':'stop',r,'gf-danger');
   }
+  apply();
  }
  function describe(r,v){
   if(r.pending)return 'Заявка у администратора';

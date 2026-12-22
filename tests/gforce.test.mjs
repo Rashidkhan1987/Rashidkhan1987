@@ -27,6 +27,10 @@ test('GForce owner, member and node permissions, activation and revocation',asyn
  assert.equal((await report()).devices.length,1);
  const stats=[{key,ip:2,rx:1,tx:2,seen:now}];
  await report(stats);
+ assert.equal((await call(1)).clients[0].devices[0].connectedAt,now);
+ assert.equal((await call(2)).mine.devices[0].connectedAt,undefined);
+ await report([{...stats[0],seen:now+1000}]);
+ assert.equal((await call(1)).clients[0].devices[0].connectedAt,now);
  assert.equal((await call(2)).mine.endpoint,'192.0.2.1:51821');
  assert.equal((await call(3)).clients,undefined);
  assert.equal((await call(3)).mine,undefined);

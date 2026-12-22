@@ -91,3 +91,6 @@ html.gf-modal,html.gf-modal body{overflow:hidden}
 #gf-panel .gf-stores a.gf-choice{padding:13px;background:#28271d}
 #gf-panel button:active{filter:brightness(.86)}
 #gf-panel button:focus-visible{outline:2px solid #ffdb38;outline-offset:2px}
+#gf-panel .gf-filters{display:flex;gap:7px;flex-wrap:wrap}
+#gf-panel .gf-filters button{width:auto;min-height:40px;padding:9px 12px;font-size:13px;border-radius:22px;background:#25262a;color:#eee}
+#gf-panel .gf-filters button[aria-pressed=true]{background:#ffd500;color:#111}
