@@ -29,3 +29,8 @@
 #gf-panel .gf-rest{color:#ffd500;font-weight:700;font-variant-numeric:tabular-nums}
 #gf-panel .gf-recent{color:#74e5a5}
 #gf-panel .gf-quiet{color:#ccc}
+#gf-panel{scroll-margin-top:84px}
+#home #gf-home{display:flex;align-items:center;gap:10px;min-height:56px;background:#191919;color:#fafafa;border:1px solid #383838;border-radius:16px;width:100%;padding:11px 14px}
+#gf-home i{display:grid;place-items:center;background:var(--lime);color:#101010;width:32px;height:32px;border-radius:10px;font-weight:950;letter-spacing:-1px}
+#gf-home span{color:var(--lime);font-size:13px;margin-left:auto}
+#gf-home strong{font-size:16px}

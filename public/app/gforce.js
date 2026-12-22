@@ -4,6 +4,10 @@
  if(!panel)return;
  const body=document.getElementById('gf-body'),note=document.getElementById('gf-note');
  let pending=false,opened=false,timer;
+ document.getElementById('gf-home')?.addEventListener('click',()=>{
+  if(panel.open)send();else panel.open=true;
+  requestAnimationFrame(()=>panel.scrollIntoView({block:'start'}));
+ });
  const ios=tg?.platform==='ios'||/iPhone|iPad|iPod/i.test(navigator.userAgent);
  const android=!ios&&(tg?.platform?.startsWith('android')||/Android/i.test(navigator.userAgent));
  function remaining(box,r,v){
@@ -56,18 +60,25 @@
    add(list,'p',v.auto?'Пробные 72 часа выдаются автоматически.':'Автовыдача на паузе. Заявки поступают сюда.');
    button(list,v.auto?'Приостановить автовыдачу':'Включить автовыдачу',()=>send('auto',{enabled:!v.auto,rev:v.rev}));
   }
-  const active=v.clients.filter(r=>r.granted&&r.stats).length;
-  add(list,'p','Заявок · '+v.clients.filter(r=>r.pending||r.renewal).length+'  /  Подтверждено сервером · '+active);
+  const active=v.clients.filter(r=>r.granted).length;
+  const peers=v.clients.flatMap(r=>r.devices).filter(d=>d.stats);
+  const recent=peers.filter(d=>d.stats.seen&&v.now-d.stats.seen<180000).length;
+  add(list,'p','Клиентов · '+v.clients.length+'  /  С доступом · '+active);
+  if(v.online)add(list,'p','Устройств на сервере · '+peers.length+'  /  Недавно на связи · '+recent);
+  if(peers.length)add(list,'p','Трафик устройств · '+(peers.reduce((n,d)=>n+d.stats.tx+d.stats.rx,0)/1048576).toFixed(1)+' МиБ по текущим счётчикам');
+  add(list,'p','Заявок · '+v.clients.filter(r=>r.pending||r.renewal).length);
   if(!v.clients.length)add(list,'p','Здесь появятся пользователи VPN.');
   for(const r of v.clients){
    const box=card((r.label||'Участник')+' · '+r.code.slice(0,8));
    add(box,'p',r.pending?'Заявка от '+time(r.created):describe(r,v));
-   counts(box,r.stats);
+   for(const d of r.devices.filter(d=>d.configured)){
+    add(box,'p','Устройство '+(d.slot+1));counts(box,d.stats);
+   }
    if(!r.eligible)add(box,'p','Профиль клуба неактивен');
    if(r.renewal)add(box,'strong','Запрос на продление','gf-rest');
    if(v.online&&r.eligible){
     if(r.pending)action(box,'Открыть на 72 часа','trial',r,'gf-primary');
-    else{
+    else if(!r.lifetime){
      add(box,'p','Продлить доступ');
      const row=add(box,'div','','gf-days');
      for(const days of [7,30,90])button(row,days+' дн.',()=>{
@@ -75,6 +86,7 @@
      });
     }
    }
+   if(!r.pending&&!r.lifetime&&r.eligible&&v.online)action(box,'Дать бессрочный доступ','lifetime',r);
    if(r.renewal)action(box,'Отклонить продление','decline',r);
    if(r.pending||r.granted)action(box,r.pending?'Отклонить заявку':'Отключить доступ',r.pending?'reject':'stop',r,'gf-danger');
   }
@@ -83,6 +95,7 @@
   if(r.pending)return 'Заявка у администратора';
   if(!v.online)return 'Нет свежих данных сервера';
   if(!r.granted)return r.removing?'Отключаем на сервере':'Доступ завершён';
+  if(r.lifetime)return 'Бессрочный доступ';
   if(r.configured===false)return 'Доступ одобрен до '+time(r.until);
   return r.stats?'Доступ до '+time(r.until):'Ждём подтверждения сервера';
  }
@@ -102,36 +115,60 @@
    if(r){add(box,'p','Заявка у администратора · '+r.code.slice(0,8));button(box,'Отменить заявку',()=>send('cancel',{rev:r.rev}))}
    return;
   }
-  const box=card(v.online&&r.granted&&!r.configured?'2 · Скачай профиль':describe(r,v));
-  if(r.granted)remaining(box,r,v);
-  counts(box,r.stats);
-  if(r.ticket){
-   const expires=Number(r.ticket.split('.')[3]);
-   const open=()=>{
-    if(Date.now()>=expires){note.textContent='Обнови раздел, чтобы получить новую ссылку.';return}
-    if(r.configured&&!window.confirm('Заменить профиль? После создания нового файла старый перестанет работать.'))return;
-    const url=new URL('/app/wireguard.html',location.origin);
-    url.hash=r.ticket;
-    try{
-     tg.openLink(url.href);
-     opened=true;
-     note.textContent='После загрузки обнови раздел. Подключение может занять до двух минут.';
-    }catch{note.textContent='Обнови Telegram и открой приложение заново.'}
-   };
-   if(!r.configured)add(box,'p','Файл GForce.conf содержит готовые настройки для одного устройства.');
-   else add(box,'p','Если файл уже скачан, импортируй его в WireGuard. При замене старый профиль отключится.');
-   button(box,r.configured?'Заменить профиль':'Скачать профиль',open,r.configured?'':'gf-primary');
-   add(box,'p','Не пересылай ссылку или файл. Ссылка действует 5 минут.');
+  const box=card(r.lifetime&&r.granted?'Бессрочный доступ':r.granted?'Подписка до '+time(r.until):'Доступ завершён');
+  if(r.granted&&!r.lifetime)remaining(box,r,v);
+  add(box,'p','Код · '+r.code.slice(0,8)+'  /  Устройств · '+r.devices.filter(d=>d.configured).length+' из 3');
+  if(!r.lifetime){
+   if(r.renewal)add(box,'p','Запрос на продление у администратора.');
+   else button(box,'Запросить продление',()=>send('renew',{rev:r.rev}),r.granted?'':'gf-primary');
+   if(r.granted||r.notify){
+    const on=()=>send('notify',{enabled:!r.notify,rev:r.rev});
+    button(box,r.notify?'Отключить напоминания':'Напомнить в Telegram',()=>{
+     if(r.notify)return on();
+     if(!window.confirm('Сохранить Telegram ID для двух сообщений о сроке VPN — за сутки и после окончания?'))return;
+     if(typeof tg.requestWriteAccess==='function'&&tg.isVersionAtLeast?.('6.9')){
+      tg.requestWriteAccess(ok=>{if(ok)on();else note.textContent='Напоминания не включены.'});
+     }else on();
+    });
+    if(r.notify)add(box,'p','Напоминания включены. Разреши боту писать тебе в Telegram.');
+   }
   }
-  if(r.granted&&!r.stats?.seen){
+  if(!r.granted)return;
+  const used=r.devices.filter(d=>d.configured);
+  for(const d of used)deviceCard(r,d,v);
+  const next=r.devices.find(d=>!d.configured);
+  if(next&&v.online)deviceCard(r,next,v);
+  if(!used.length||used.some(d=>!d.stats?.seen)){
    const guide=card('3 · Включи VPN');
-   add(guide,'p',ios?'Открой GForce.conf → «Поделиться» → «Сохранить в Файлы».':android?'Найди GForce.conf в папке «Загрузки».':'Сохрани GForce.conf или открой QR-код на другом экране.');
-   add(guide,'p','WireGuard → «+» → импорт из файла → GForce.conf. Включи GForce, разреши VPN и через две минуты нажми «Обновить».');
+   add(guide,'p',ios?'Открой файл → «Поделиться» → «Сохранить в Файлы».':android?'Найди файл профиля в папке «Загрузки».':'Сохрани файл или открой QR-код на другом экране.');
+   add(guide,'p','WireGuard → «+» → импорт из файла. Включи профиль, разреши VPN и через две минуты нажми «Обновить».');
   }
-  const more=card('Продление · '+r.code.slice(0,8));
-  if(r.renewal)add(more,'p','Запрос на продление у администратора.');
-  else button(more,'Запросить продление',()=>send('renew',{rev:r.rev}));
-
+ }
+ function deviceCard(r,d,v){
+  const n=d.slot+1;
+  const box=card(d.configured?'Устройство '+n:!r.devices.some(x=>x.configured)?'2 · Скачай профиль':'Добавить устройство');
+  if(d.configured){
+   const recent=d.stats?.seen&&v.now-d.stats.seen<180000;
+   counts(box,d.stats);
+   const hint=!v.online?'Нет свежих данных сервера. Повтори проверку позже.':!d.stats?'Профиль создан. Если прошло больше двух минут, обнови данные.':!d.stats.seen?'Сервер готов, соединений ещё не было. Импортируй файл в WireGuard и включи профиль.':!recent?'Давно не было связи. Открой сайт с включённым VPN и обнови данные через минуту.':'Сервер недавно получил сигнал от устройства. Доступ к сайтам проверяется на самом устройстве.';
+   add(box,'p',hint);
+   button(box,'Проверить соединение',()=>send());
+  }else add(box,'p','Открой этот раздел на нужном устройстве или отсканируй QR-код с другого экрана. Один профиль на одно устройство.');
+  if(d.ticket){
+   const open=()=>{
+    if(Date.now()>=Number(d.ticket.split('.')[3])){note.textContent='Обнови раздел для новой ссылки.';return}
+    if(d.configured&&!window.confirm('Заменить профиль устройства '+n+'? Старый перестанет работать.'))return;
+    const url=new URL('/app/wireguard.html',location.origin);
+    url.hash=d.ticket;
+    try{tg.openLink(url.href);opened=true;note.textContent='После загрузки обнови раздел. Подключение может занять до двух минут.'}
+    catch{note.textContent='Обнови Telegram и открой приложение заново.'}
+   };
+   button(box,d.configured?'Заменить профиль':r.devices.some(x=>x.configured)?'Добавить устройство '+n:'Скачать профиль',open,d.configured?'':'gf-primary');
+   if(!d.configured)add(box,'p','Ссылка действует 5 минут. Не пересылай её, файл или QR-код.');
+  }
+  if(d.configured)button(box,'Отключить устройство '+n,()=>{
+   if(window.confirm('Удалить профиль устройства '+n+'? Для повторного подключения понадобится новый файл.'))send('remove_device',{slot:d.slot,rev:r.rev})
+  },'gf-danger');
  }
  function render(v){
   clearInterval(timer);body.replaceChildren();
@@ -140,9 +177,9 @@
   add(head,'strong','Амстердам · WireGuard');
   add(head,'p',v.online?'Данные сервера · '+time(v.at):'Сервер управления пока недоступен. Новые подключения приостановлены.');
   button(head,'Обновить',()=>send());
-  if(!v.admin&&(!v.mine||v.mine.pending||v.mine.granted&&!v.mine.stats?.seen))installLinks(true);
+  if(!v.admin&&(!v.mine||v.mine.pending||v.mine.granted&&!v.mine.devices.some(d=>d.stats?.seen)))installLinks(true);
   if(v.admin)admin(v);else client(v);
-  if(v.admin||v.mine&&!v.mine.pending&&(!v.mine.granted||v.mine.stats?.seen))installLinks();
+  if(v.admin||v.mine&&!v.mine.pending&&(!v.mine.granted||v.mine.devices.some(d=>d.stats?.seen)))installLinks();
  }
  function installLinks(step=false){
   const box=card(step?'1 · Установи WireGuard':'Скачать WireGuard');
@@ -163,7 +200,7 @@
    const res=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'vpn',op,...extra})});
    const v=await res.json();if(!res.ok)throw Error(v.error||'Не удалось загрузить доступ');
    if(panel.open)render(v);
-   note.textContent=op==='view'||op==='start'||op==='auto'||op==='renew'?'':op==='request'?'Заявка отправлена. После одобрения вернись сюда.':op==='pair'?'Код сохранён. Обнови через минуту.':'Сохранено. Обнови через минуту.';
+   note.textContent=op==='view'||op==='start'||op==='auto'||op==='renew'||op==='notify'?'':op==='request'?'Заявка отправлена. После одобрения вернись сюда.':op==='pair'?'Код сохранён. Обнови через минуту.':'Сохранено. Обнови через минуту.';
   }catch(e){note.textContent=e.message;if(!body.childElementCount)button(body,'Повторить',()=>send())}
   finally{pending=false;for(const b of body.querySelectorAll('button'))b.disabled=false}
  }

@@ -155,3 +155,41 @@ test('automatic trial, pause, renewal and no second trial after stop or expiry',
  const rows=Object.values([...records.values()][0].profile.rows).filter(r=>r.until>now);
  assert.equal(new Set(rows.map(r=>r.ip)).size,2);
 });
+test('three independent profiles, device removal, owner lifetime and opt-in reminders',async()=>{
+ const {vpnReminders}=await import('../lib/gforce.mjs');
+ const token='mock',records=new Map(),pin='7'.repeat(32),sent=[];
+ let now=Date.now();
+ const db={read:async p=>structuredClone(records.get(p)),write:async(p,profile,etag)=>{
+  assert.equal(records.get(p)?.etag,etag);records.set(p,{profile:structuredClone(profile),etag:(etag||0)+1});
+ }};
+ const call=(id,op,args={})=>vpnAction({token,id,owner:1,db,clubPath:'club',body:{action:'vpn',op,...args},now,secret:'Bearer '+pin});
+ const report=()=>call(undefined,null,{action:'vpn_node',ip:'192.0.2.1',pub:Buffer.alloc(32,7).toString('base64'),stats:[]});
+ const check=()=>vpnReminders(token,db,async(t,m,b)=>sent.push(b),now);
+ await call(1,'pair',{pin});await report();
+ const initial=(await call(2,'start',{consent:true})).mine;
+ await assert.rejects(call(2,'lifetime',initial),VPNError);
+ for(let slot=0;slot<3;slot++){
+  const {ticket}=(await call(2)).mine.devices[slot];
+  const data=await call(undefined,null,{action:'vpn_claim',ticket,key:Buffer.alloc(32,slot+1).toString('base64')});
+  assert.equal(data.slot,slot);
+ }
+ const all=(await report()).devices;
+ assert.equal(new Set(all.map(d=>d.ip)).size,3);
+ const mine=(await call(2)).mine;
+ await assert.rejects(call(3,'remove_device',{slot:1,rev:mine.rev}),VPNError);
+ const less=(await call(2,'remove_device',{slot:1,rev:mine.rev})).mine;
+ assert.deepEqual((await report()).devices,[all[0],all[2]]);
+ await call(2,'notify',{enabled:true,rev:less.rev,chat:999});
+ await call(3,'start',{consent:true});
+ await check();assert.equal(sent.length,0);
+ now+=48*3600000;await check();await check();
+ assert.deepEqual(sent.map(x=>x.chat_id),[2]);
+ now+=24*3600000;await check();await check();
+ assert.deepEqual(sent.map(x=>x.chat_id),[2,2]);
+ await report();await call(1,'lifetime',(await call(2)).mine);
+ assert.ok((await call(2)).mine.lifetime);
+ now+=366*86400000;assert.equal((await report()).devices.length,2);
+ await call(1,'stop',(await call(2)).mine);
+ assert.equal((await report()).devices.length,0);
+ await check();assert.equal(sent.length,2);
+});

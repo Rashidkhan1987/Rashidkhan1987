@@ -20,6 +20,10 @@
   if(!/^10\.78\.0\.\d{1,3}\/32$/.test(data.ip)||!/^([0-9]{1,3}\.){3}[0-9]{1,3}:51821$/.test(data.endpoint)||!/^[a-zA-Z0-9+/]{43}=$/.test(data.pub))throw Error();
   const lines=['[Interface]','PrivateKey = '+priv,'Address = '+data.ip,'DNS = 1.1.1.1, 8.8.8.8','MTU = 1280','','[Peer]','PublicKey = '+data.pub,'Endpoint = '+data.endpoint,'AllowedIPs = 0.0.0.0/0, ::/0','PersistentKeepalive = 25',''];
   const link=el('save');
+  if(data.slot===1||data.slot===2){
+   link.download='GForce'+(data.slot+1)+'.conf';
+   for(const node of document.querySelectorAll('#save,#steps strong'))node.textContent=node.textContent.replace('GForce.conf',link.download);
+  }
   link.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'application/octet-stream'}));
   link.hidden=false;
   el('steps').hidden=false;
@@ -29,7 +33,7 @@
   const toggle=el('qr-toggle');
   if(!toggle)return;
   const hint=el('platform-step');
-  if(/iPhone|iPad|iPod/i.test(navigator.userAgent))hint.textContent='В окне GForce.conf нажми «Поделиться» → «Сохранить в Файлы».';
+  if(/iPhone|iPad|iPod/i.test(navigator.userAgent))hint.textContent='В окне файла нажми «Поделиться» → «Сохранить в Файлы».';
   else if(/Android/i.test(navigator.userAgent))hint.textContent='Открой папку «Загрузки» и найди GForce.conf.';
   if(!window.GForceQR)return;
   const area=el('qr-area'),canvas=el('qr');
