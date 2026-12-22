@@ -25,6 +25,8 @@
 <script defer src="/app/runner.js?v=club7"></script>
 <script defer src="/app/balance.js?v=1"></script>
 <link rel="stylesheet" href="/app/club.css?v=ready9">
+<link rel="stylesheet" href="/app/gforce.css?v=1">
+<script defer src="/app/gforce.js?v=1"></script>
 </head>
 <body>
 <main class="shell">
@@ -122,6 +124,10 @@
   </div>
    <details class="profile-disclosure"><summary>Заметка тренера</summary><p id="program" class="program">—</p></details>
   <div class="links profile-links"><button id="coach-main">Связаться с тренером <b aria-hidden="true">→</b></button><button id="exercise-training">Библиотека упражнений <b>→</b></button></div>
+  <details class="profile-disclosure" id="gf-panel">
+   <summary><span class="gf-logo" aria-hidden="true">GF</span> GForce VPN</summary>
+   <div id="gf-body"></div><p id="gf-note" role="status" aria-live="polite"></p>
+  </details>
   <details class="profile-disclosure" id="sport-memory-panel"><summary>Память ИИ</summary><div id="sport-memory-content"></div><p id="sport-memory-status" role="status" class="muted"></p></details>
   <details class="profile-disclosure profile-settings"><summary>Настройки клуба</summary><div class="links profile-links"><button data-tab="garmin">Garmin · импорт и анализ →</button><button id="social-profile-link">Профиль сообщества →</button></div><div class="section-title"><strong>Мой код</strong><strong id="profile-code">—</strong></div><div class="reminders"><div><strong>Напоминания</strong><p>За сутки и примерно за 2 часа</p></div><button id="reminder" class="switch" role="switch" aria-checked="false" aria-label="Напоминания"></button></div></details>
  </section>

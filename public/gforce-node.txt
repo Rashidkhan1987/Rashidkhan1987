@@ -1,0 +1,94 @@
+"""Gsport Fitness WireGuard connector. Only wgclub is managed."""
+import os,sys,subprocess as sp,secrets,json,time,base64,urllib.request,urllib.error
+from pathlib import Path
+
+ROOT=Path('/var/lib/gforce-club')
+API='https://fitness-ai-bot-kappa.vercel.app/api/miniapp'
+def cmd(*args):
+    return sp.check_output(args,text=True,timeout=8).strip()
+def read(dev,field):
+    return {a[0]:a[1:] for a in (row.split() for row in cmd('wg','show',dev,field).splitlines())}
+def counters(dev):
+    seen=read(dev,'latest-handshakes')
+    return {k:dict(rx=int(rx),tx=int(tx),seen=int(seen[k][0])*1000) for k,(rx,tx) in read(dev,'transfer').items() if k in seen}
+class RedirectOff(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args):return None
+
+def sync():
+    peer=read('wgclub','allowed-ips')
+    stat=counters('wgclub')
+    phone=next((k for k,v in read('wgpilot','allowed-ips').items() if v==['10.77.0.2/32']),None)
+    devices=[dict(key=k,ip=int(v[0].split('.')[3].split('/')[0]),**stat[k]) for k,v in peer.items() if k in stat]
+    ip=json.loads(cmd('ip','-j','-4','route','get','1.1.1.1'))[0]['prefsrc']
+    msg=dict(ip=ip,action='vpn_node',pub=cmd('wg','show','wgclub','public-key'),personal=counters('wgpilot').get(phone),stats=devices)
+    token=(ROOT/'token').read_text().strip()
+    req=urllib.request.Request(API,json.dumps(msg).encode(),{'Content-Type':'application/json','Authorization':'Bearer '+token})
+    try:
+        with urllib.request.build_opener(RedirectOff).open(req,timeout=12) as res:
+            items=json.loads(res.read(100000))['devices']
+        wanted={}
+        if not isinstance(items,list) or len(items)>253:raise ValueError()
+        for row in items:
+            k,i,end=row['key'],row['ip'],row['until']
+            if type(i)!=int or not 2<=i<=254 or type(end)!=int or len(base64.b64decode(k,validate=True))!=32 or k in wanted:raise ValueError()
+            if end>time.time()*1000:wanted[k]=i
+        if len(set(wanted.values()))!=len(wanted):raise ValueError()
+    except Exception as e:
+        print('Control unavailable',type(e).__name__,getattr(e,'code',''),flush=True)
+        wanted={}
+    for k in peer:
+        if k not in wanted:cmd('wg','set','wgclub','peer',k,'remove')
+    for k,i in wanted.items():
+        addr=f'10.78.0.{i}/32'
+        if peer.get(k)!=[addr]:cmd('wg','set','wgclub','peer',k,'allowed-ips',addr)
+
+def install():
+    unit=Path('/etc/systemd/system/gforce-club.service')
+    config=Path('/etc/wireguard/wgclub.conf')
+    if 'wgclub' in cmd('wg','show','interfaces').split() or ROOT.exists() or unit.exists() or config.exists():sys.exit('Already installed. No changes.')
+    cmd('wg','show','wgpilot','public-key')
+    if 'eth0' not in cmd('ip','route','show','default').split() or cmd('sysctl','-n','net.ipv4.ip_forward')!='1':sys.exit('Check routing.')
+    if '10.78.0.' in cmd('ip','route') or ':51821 ' in cmd('ss','-lun'):sys.exit('Network occupied')
+    os.umask(0o077)
+    ROOT.mkdir()
+    (ROOT/'agent.py').write_bytes(Path(__file__).read_bytes())
+    token=secrets.token_hex(16)
+    (ROOT/'token').write_text(token)
+    rules=['-I INPUT -i %i -j DROP','-I FORWARD -i %i -j DROP','-I FORWARD -o %i -j DROP',
+    '-I FORWARD -i eth0 -o %i -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT',
+    '-I FORWARD -i %i -o eth0 -s 10.78.0.0/24 -j ACCEPT',
+    '-t nat -A POSTROUTING -s 10.78.0.0/24 -o eth0 -j MASQUERADE']
+    for net in ('0.0.0.0/8','10.0.0.0/8','100.64.0.0/10','127.0.0.0/8','169.254.0.0/16','172.16.0.0/12','192.168.0.0/16','198.18.0.0/15','224.0.0.0/3'):
+        rules.append('-I FORWARD -i %i -d '+net+' -j DROP')
+    lines=['[Interface]','Address = 10.78.0.1/24','ListenPort = 51821','PrivateKey = '+cmd('wg','genkey')]
+    lines+=['PostUp = iptables -w 5 '+s for s in rules]
+    lines+=['PostDown = iptables -w 5 '+s.replace('-I ','-D ').replace('-A ','-D ') for s in reversed(rules)]
+    config.write_text('\n'.join(lines)+'\n')
+    unit.write_text("""[Unit]
+Description=Gsport client VPN
+After=network-online.target wg-quick@wgpilot.service
+StartLimitIntervalSec=0
+[Service]
+Type=simple
+ExecStartPre=/usr/bin/wg-quick up wgclub
+ExecStart=/usr/bin/python3 -I -B /var/lib/gforce-club/agent.py serve
+ExecStopPost=-/usr/bin/wg-quick down wgclub
+Restart=always
+RestartSec=15
+NoNewPrivileges=true
+ProtectHome=true
+PrivateTmp=true
+[Install]
+WantedBy=multi-user.target
+""")
+    cmd('systemctl','daemon-reload')
+    cmd('systemctl','enable','--now','gforce-club.service')
+    print('Private code for Gsport profile. Do not share or screenshot.')
+    print(token)
+
+if __name__=='__main__':
+    if sys.argv[1:]==['install']:install()
+    elif sys.argv[1:]==['serve']:
+        while True:
+            sync()
+            time.sleep(60)

@@ -1,3 +1,7 @@
+import {vpnAction,VPNError} from '../lib/gforce.mjs';
+import {administratorId} from '../lib/privacy.mjs';
+import {storage} from '../lib/memory.mjs';
+import {clubPath} from '../lib/club.mjs';
 import {memoryAction,coachMemory,MemoryError} from '../lib/sport-memory.mjs';
 import {boundedBody,parseJsonBody,RequestBodyError} from '../lib/request-body.mjs';
 import {communityAction,CommunityError} from '../lib/community.mjs';
@@ -12,9 +16,11 @@ export default {async fetch(request){
  const token=process.env.TELEGRAM_BOT_TOKEN;
  try{
   const raw=await boundedBody(request,32768),body=parseJsonBody(raw),user=validateInitData(body.initData,token);
+  if(body.action==='vpn_node'&&token)return json(await vpnAction({token,db:storage,clubPath:clubPath(token),body,secret:request.headers.get('authorization')}));
   if(!user)return json({error:'Открой приложение заново из Telegram.'},401);
   // Only a signed coach program submission can use the larger bounded payload.
   if(raw.length>12000&&!(body.action==='coach_action'&&['training_plan','hyrox_plan'].includes(body.op)&&Array.isArray(body.days)))return json({error:'Слишком большой запрос.'},400);
+  if(body.action==='vpn')return json(await vpnAction({token,id:user.id,owner:administratorId(),db:storage,clubPath:clubPath(token),body}));
   if(['ai_program_generate','ai_program_delete'].includes(body.action))return json(await aiProgramAction(token,user.id,body.action,body));
   if(body.action==='journal_dashboard')return json({journal:await journalDashboard(token,user.id)});
   if(['journal_save','journal_delete'].includes(body.action))return json(await journalAction(token,user.id,body.action,body));
@@ -36,5 +42,5 @@ export default {async fetch(request){
   if(!['join','move','book','cancel','remind_on','remind_off'].includes(body.action))return json({error:'Неизвестное действие'},400);
   if(body.action==='join'&&body.consent!==true)return json({error:'Необходимо согласие'},400);
   return json(await miniAction(token,user.id,body.action,body.slot));
- }catch(e){if(e instanceof RequestBodyError)return json({error:e.message},e.status);if(e instanceof MemoryError||e instanceof CommunityError||e instanceof CoachError||e instanceof HyroxError||e instanceof JournalError)return json({error:e.message},e.status);console.error('Mini app request failed',e instanceof TypeError?'type':e instanceof RangeError?'range':'request');return json({error:'Не удалось выполнить запрос. Обнови экран и попробуй ещё раз.'},503)}
+ }catch(e){if(e instanceof VPNError||e instanceof RequestBodyError)return json({error:e.message},e.status);if(e instanceof MemoryError||e instanceof CommunityError||e instanceof CoachError||e instanceof HyroxError||e instanceof JournalError)return json({error:e.message},e.status);console.error('Mini app request failed',e instanceof TypeError?'type':e instanceof RangeError?'range':'request');return json({error:'Не удалось выполнить запрос. Обнови экран и попробуй ещё раз.'},503)}
 }};
