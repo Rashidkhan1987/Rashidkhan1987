@@ -25,8 +25,8 @@
 <script defer src="/app/runner.js?v=club7"></script>
 <script defer src="/app/balance.js?v=1"></script>
 <link rel="stylesheet" href="/app/club.css?v=ready9">
-<link rel="stylesheet" href="/app/gforce.css?v=6">
-<script defer src="/app/gforce.js?v=8"></script>
+<link rel="stylesheet" href="/app/gforce.css?v=7">
+<script defer src="/app/gforce.js?v=9"></script>
 </head>
 <body>
 <main class="shell">
@@ -45,7 +45,7 @@
   </div>
   <button data-tab="run" class="sport-card sport-run"><img src="/app/images/running.webp" alt=""><span class="sport-card-copy"><span class="sport-card-title">Бег</span><span id="run-summary">Сегодня</span></span></button>
   <button id="quick-ai"><strong>✦ ИИ-тренер</strong><span aria-hidden="true">→</span></button>
-  <button type="button" id="gf-home" data-tab="profile"><strong>✦ GForce VPN</strong><span aria-hidden="true">→</span></button>
+  <button type="button" id="gf-home" aria-haspopup="dialog"><strong>✦ GForce VPN</strong><span aria-hidden="true">→</span></button>
   <button id="direct-contact" hidden class="secondary">Открыть чат с тренером в Telegram</button>
  </section>
  <section id="run" class="screen" hidden>
@@ -125,10 +125,7 @@
   </div>
    <details class="profile-disclosure"><summary>Заметка тренера</summary><p id="program" class="program">—</p></details>
   <div class="links profile-links"><button id="coach-main">Связаться с тренером <b aria-hidden="true">→</b></button><button id="exercise-training">Библиотека упражнений <b>→</b></button></div>
-  <details class="profile-disclosure" id="gf-panel">
-   <summary><span class="gf-logo" aria-hidden="true">GF</span> GForce VPN</summary>
-   <div id="gf-body"></div><p id="gf-note" role="status" aria-live="polite"></p>
-  </details>
+  <button type="button" id="gf-profile" aria-haspopup="dialog"><i>GF</i> GForce VPN <span>→</span></button>
   <details class="profile-disclosure" id="sport-memory-panel"><summary>Память ИИ</summary><div id="sport-memory-content"></div><p id="sport-memory-status" role="status" class="muted"></p></details>
   <details class="profile-disclosure profile-settings"><summary>Настройки клуба</summary><div class="links profile-links"><button data-tab="garmin">Garmin · импорт и анализ →</button><button id="social-profile-link">Профиль сообщества →</button></div><div class="section-title"><strong>Мой код</strong><strong id="profile-code">—</strong></div><div class="reminders"><div><strong>Напоминания</strong><p>За сутки и примерно за 2 часа</p></div><button id="reminder" class="switch" role="switch" aria-checked="false" aria-label="Напоминания"></button></div></details>
  </section>
@@ -186,6 +183,17 @@
  </section>
  <section id="outside" class="screen" hidden><h1>Открой в Telegram</h1><p>Личный кабинет доступен только через кнопку Gsport Fitness в нашем боте.</p></section>
 </main>
+<dialog id="gf-panel" aria-labelledby="gf-title">
+ <div class="gf-shell">
+  <div class="gf-bar">
+   <button type="button" id="gf-back" autofocus aria-label="Назад"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+   <strong id="gf-title">GForce <em>VPN</em></strong>
+   <button type="button" id="gf-refresh" aria-label="Обновить"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10a8.2 8.2 0 1 0-.7 6M20 4v6h-6"/></svg></button>
+  </div>
+  <p id="gf-note" role="status" aria-live="polite"></p>
+  <div id="gf-body"></div>
+ </div>
+</dialog>
 
 </body>
 </html>

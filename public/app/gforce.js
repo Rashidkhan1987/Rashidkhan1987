@@ -4,9 +4,22 @@
  if(!panel)return;
  const body=document.getElementById('gf-body'),note=document.getElementById('gf-note');
  let pending=false,opened=false,timer;
- document.getElementById('gf-home')?.addEventListener('click',()=>{
-  if(panel.open)send();else panel.open=true;
-  requestAnimationFrame(()=>panel.scrollIntoView({block:'start'}));
+ let page='clients',focusReturn;
+ const refresh=document.getElementById('gf-refresh');
+ function showPanel(e){
+  if(panel.open)return;
+  focusReturn=e.currentTarget;page='clients';activeFold='';
+  panel.showModal();panel.scrollTop=0;
+  document.documentElement.classList.add('gf-modal');
+  send();
+ }
+ for(const id of ['gf-home','gf-profile'])document.getElementById(id).addEventListener('click',showPanel);
+ document.getElementById('gf-back').onclick=()=>panel.close();
+ refresh.onclick=()=>send();
+ panel.addEventListener('close',()=>{
+  document.documentElement.classList.remove('gf-modal');
+  clearInterval(timer);opened=false;body.replaceChildren();note.textContent='';
+  focusReturn?.focus({preventScroll:true});
  });
  const ios=tg?.platform==='ios'||/iPhone|iPad|iPod/i.test(navigator.userAgent);
  const android=!ios&&(tg?.platform?.startsWith('android')||/Android/i.test(navigator.userAgent));
@@ -33,7 +46,7 @@
   if(!s)return;
   const recent=s.seen&&Math.abs(Date.now()-s.seen)<180000;
   add(box,'span',recent?'● Недавнее соединение':'○ Нет недавнего соединения',recent?'gf-recent':'gf-quiet');
-  add(box,'p',s.seen?'Последнее соединение · '+time(s.seen):'Подключений пока нет');
+  add(box,'p',s.seen?'Последнее соединение · '+time(s.seen):'В текущем отчёте нет соединения');
   add(box,'p','Получено '+(s.tx/1048576).toFixed(1)+' МиБ · отправлено '+(s.rx/1048576).toFixed(1)+' МиБ с запуска подключения');
  }
  function input(box,title,secret=false){
@@ -76,9 +89,9 @@
   return i;
  }
  let activeFold='';
- function business(v){
+ function business(v,parent){
   const draft=v.draft;
-  const panel=fold('Тарифы · '+(v.rates?'опубликованы':'черновик'));
+  const panel=fold('Тарифы · '+(v.rates?'опубликованы':'черновик'),parent);
   if(activeFold==='rates')panel.parentElement.open=true;
   if(v.rates&&draft.rev!==v.rates.rev){
    add(panel,'p','Сейчас у клиентов');
@@ -109,7 +122,7 @@
   button(panel,'Сохранить черновик',()=>save('save_rates'));
   button(panel,v.rates?'Обновить цены для клиентов':'Опубликовать тарифы',()=>save('publish_rates'),'gf-primary');
   if(v.rates)button(panel,'Скрыть тарифы',()=>{if(window.confirm('Скрыть цены для всех клиентов?'))save('hide_rates')});
-  const finance=fold('Финансы VPN');
+  const finance=fold('Финансы VPN',parent);
   finance.parentElement.ontoggle=()=>{if(finance.parentElement.open&&!finance.childElementCount)loadBook(finance)};
   activeFold='';
  }
@@ -164,32 +177,65 @@
   }finally{delete box.dataset.busy;for(const b of box.querySelectorAll('button'))b.disabled=false}
  }
  function admin(v){
-  business(v);
+  const requests=v.clients.filter(r=>r.pending||r.renewal).length;
+  const peers=v.clients.flatMap(r=>r.devices).filter(d=>d.stats);
+  const metrics=add(body,'div','','gf-stats');
+  for(const [title,n] of [['Клиенты',v.clients.length],['С доступом',v.clients.filter(r=>r.granted).length],['Заявки',requests]]){
+   const tile=add(metrics,'div');add(tile,'strong',String(n));add(tile,'span',title);
+  }
+  const tabs=add(body,'div','','gf-tabs');
+  const panes={};
+  function choose(id){
+   page=id;
+   for(const [key,part] of Object.entries(panes)){
+    part.content.hidden=key!==id;
+    part.tab.setAttribute('aria-pressed',String(key===id));
+   }
+  }
+  for(const [id,label] of [['clients','Клиенты'],['money','Финансы'],['server','Сервер']]){
+   const tab=button(tabs,label,()=>choose(id));
+   panes[id]={tab,content:add(body,'div','','gf-pane')};
+  }
+  const server=panes.server.content,list=panes.clients.content;
+  business(v,panes.money.content);
   if(!v.paired){
-   const box=card('Связать сервер');
-   add(box,'p','Запусти модуль GForce на сервере в Амстердаме. Введи его секретный код здесь один раз. Никому не пересылай этот код.');
+   const box=card('Связать сервер',server);
+   add(box,'p','Введи секретный код из консоли сервера в Амстердаме. Никому не пересылай его.');
    const i=input(box,'Код сервера',true);
    button(box,'Связать',()=>send('pair',{pin:i.value.trim()}),'gf-primary');
   }else{
-   const box=card('Мой телефон');counts(box,v.personal);
-   if(!v.personal)add(box,'p','Нет свежих данных. Личный профиль WireGuard работает независимо.');
+   const box=card('Мой телефон',server);counts(box,v.personal);
+   if(!v.personal)add(box,'p','Нет свежих данных. Личный профиль работает независимо.');
    if(!v.online)action(box,'Сбросить привязку клиентского сервера','reset',v,'gf-danger');
+   const auto=card('Пробный доступ',server);
+   add(auto,'p',v.auto?'72 часа выдаются автоматически.':'Выдача по заявке.');
+   button(auto,v.auto?'Приостановить автовыдачу':'Включить автовыдачу',()=>send('auto',{enabled:!v.auto,rev:v.rev}));
   }
-  const list=card('Управление доступом');
-  if(v.paired){
-   add(list,'p',v.auto?'Пробные 72 часа выдаются автоматически.':'Автовыдача на паузе. Заявки поступают сюда.');
-   button(list,v.auto?'Приостановить автовыдачу':'Включить автовыдачу',()=>send('auto',{enabled:!v.auto,rev:v.rev}));
+  if(v.online){
+   const info=card('WireGuard · Амстердам',server);
+   add(info,'p','Последний отчёт · '+time(v.at));
+   add(info,'p','Устройств · '+peers.length+' / За 3 минуты на связи · '+peers.filter(d=>d.stats.seen&&v.now-d.stats.seen<180000).length);
+   add(info,'p','Трафик · '+(peers.reduce((n,d)=>n+d.stats.tx+d.stats.rx,0)/1048576).toFixed(1)+' МиБ по текущим счётчикам');
   }
-  const active=v.clients.filter(r=>r.granted).length;
-  const peers=v.clients.flatMap(r=>r.devices).filter(d=>d.stats);
-  const recent=peers.filter(d=>d.stats.seen&&v.now-d.stats.seen<180000).length;
-  add(list,'p','Клиентов · '+v.clients.length+'  /  С доступом · '+active);
-  if(v.online)add(list,'p','Устройств на сервере · '+peers.length+'  /  Недавно на связи · '+recent);
-  if(peers.length)add(list,'p','Трафик устройств · '+(peers.reduce((n,d)=>n+d.stats.tx+d.stats.rx,0)/1048576).toFixed(1)+' МиБ по текущим счётчикам');
-  add(list,'p','Заявок · '+v.clients.filter(r=>r.pending||r.renewal).length);
-  if(!v.clients.length)add(list,'p','Здесь появятся пользователи VPN.');
+  installLinks(false,server);
+  choose(v.paired?page:'server');
+  const items=[];
+  if(v.clients.length){
+   const search=add(list,'input','','gf-search');search.type='search';search.placeholder='Поиск по имени или коду';
+   search.setAttribute('aria-label',search.placeholder);
+   const zero=add(list,'p','Никого не нашли. Проверь имя или код.');zero.hidden=true;
+   search.oninput=()=>{
+    for(const el of items)el.hidden=!el.querySelector('summary').textContent.toLowerCase().includes(search.value.trim().toLowerCase());
+    zero.hidden=items.some(el=>!el.hidden);
+   };
+  }else add(list,'p','Здесь появятся пользователи VPN.');
   for(const r of v.clients){
-   const box=card((r.label||'Участник')+' · '+r.code.slice(0,8));
+   const box=fold((r.label||'Участник')+' · '+r.code.slice(0,8),list);
+   const item=box.parentElement;items.push(item);
+   const summary=item.querySelector('summary');
+   const urgent=r.pending||r.renewal;
+   add(summary,'span',r.renewal?'Продление':r.pending?'Заявка':!r.granted?'Истёк':r.lifetime?'Бессрочно':'Доступ выдан','gf-state '+(urgent?'need':r.granted?'live':''));
+   item.open=!!urgent;
    add(box,'p',r.pending?'Заявка от '+time(r.created):describe(r,v));
    for(const d of r.devices.filter(d=>d.configured)){
     add(box,'p','Устройство '+(d.slot+1));counts(box,d.stats);
@@ -260,7 +306,7 @@
    return;
   }
   if(!r||r.pending){
-   const box=card('2 · Пробный доступ на 72 часа');
+   const box=card('Пробный доступ на 72 часа');
    if(v.auto&&v.online){
     add(box,'p','Три дня с момента нажатия. Один раз на аккаунт Telegram, без автосписаний.');
     button(box,'Подключить бесплатно',()=>send('start',{consent:true}),'gf-primary');
@@ -311,9 +357,13 @@
   if(d.configured){
    const recent=d.stats?.seen&&v.now-d.stats.seen<180000;
    if(recent)add(box,'span','● Недавнее соединение','gf-recent');
-   const hint=!v.online?'Нет свежих данных сервера. Повтори проверку позже.':!d.stats?'Профиль создан. Если прошло больше двух минут, обнови данные.':!d.stats.seen?'Сервер готов, соединений ещё не было. Импортируй файл в WireGuard и включи профиль.':!recent?'Давно не было связи. Открой сайт с включённым VPN и обнови данные через минуту.':'Сервер недавно получил сигнал от устройства. Доступ к сайтам проверяется на самом устройстве.';
+   const hint=!v.online?'Нет свежих данных сервера. Повтори проверку позже.':!d.stats?'Профиль создан. Если прошло больше двух минут, обнови данные.':!d.stats.seen?'Включи GForce в WireGuard. Если профиль уже включён, попробуй другую сеть.':!recent?'Давно не было связи. Открой сайт с включённым VPN и обнови данные через минуту.':'Сервер недавно получил сигнал от устройства. Доступ к сайтам проверяется на самом устройстве.';
    add(box,'p',hint);
-   button(box,'Проверить соединение',()=>send());
+   button(box,'Обновить статус',()=>send());
+   const help=fold('VPN включён, но интернет не работает',box);
+   add(help,'p','1. Выключи GForce в WireGuard и открой сайт. Если сайт не загружается, проверь саму сеть.');
+   add(help,'p','2. Снова включи GForce. Проверь сайт сначала по Wi-Fi, затем через мобильную сеть.');
+   add(help,'p','3. Через минуту обнови статус. Если связи нет, сообщи тренеру время проверки и тип сети. Файл профиля и ключи оставь у себя.');
   }else add(box,'p','Открой этот раздел на нужном устройстве или отсканируй QR-код с другого экрана. Один профиль на одно устройство.');
   const controls=d.configured?fold('Управление устройством',box):box;
   if(d.configured)counts(controls,d.stats);
@@ -332,22 +382,18 @@
  }
  function render(v){
   clearInterval(timer);body.replaceChildren();
-  if(!v.admin&&v.online){
-   client(v);shop(v);
-   button(body,'Обновить',()=>send());
-   return;
-  }
-  const head=add(body,'div','','gf-box gf-head');
-  add(head,'span',v.admin?'Кабинет администратора':'Личный доступ','gf-tag');
-  add(head,'strong','Амстердам · WireGuard');
-  add(head,'p',v.online?'Данные сервера · '+time(v.at):'Сервер управления пока недоступен. Новые подключения приостановлены.');
-  button(head,'Обновить',()=>send());
-
-  if(v.admin)admin(v);else client(v);
-  if(v.admin)installLinks();
+  const r=v.mine;
+  const recent=r?.devices?.some(d=>d.stats?.seen&&v.now-d.stats.seen<180000);
+  const hero=add(body,'div','','gf-city');
+  add(hero,'span',v.admin?'Администратор':'Нидерланды · WireGuard','gf-eyebrow');
+  add(hero,'strong','Амстердам');
+  const status=!v.online?'Сервер недоступен':v.admin?'Сервер на связи':recent?'Недавнее соединение':r?.granted&&r.devices.some(d=>d.configured)?'Нет недавней связи':r?.granted?'Доступ выдан':r?.pending?'Заявка отправлена':r?'Срок истёк':v.auto?'3 дня бесплатно':'По заявке';
+  add(hero,'span',status,'gf-badge'+(v.online&&(v.admin||recent)?' live':''));
+  if(!v.online)add(body,'p','Нет свежих данных. Новые подключения временно приостановлены.');
+  if(v.admin)admin(v);else{client(v);shop(v)}
  }
- function installLinks(step=false){
-  const box=(step?card:fold)(step?'1 · Установи WireGuard':'Скачать WireGuard');
+ function installLinks(step=false,parent=body){
+  const box=(step?card:fold)(step?'1 · Установи WireGuard':'Скачать WireGuard',parent);
   const row=add(box,'div','','gf-stores');
   for(const [name,device,url] of [['App Store','iPhone и iPad','https://apps.apple.com/app/wireguard/id1441195209'],['Google Play','Android','https://play.google.com/store/apps/details?id=com.wireguard.android']]){
    if(step&&((ios&&name!=='App Store')||(android&&name!=='Google Play')))continue;
@@ -357,22 +403,22 @@
    add(a,'span',device+' ↗');
    a.onclick=e=>{if(typeof tg?.openLink==='function'){try{tg.openLink(url);e.preventDefault()}catch{}}};
   }
-  if(step)add(box,'p','Если WireGuard уже установлен, переходи дальше.');
+  
  }
  async function send(op='view',extra={}){
   if(pending)return;
-  pending=true;note.textContent='Проверяем доступ…';
+  pending=true;refresh.disabled=true;note.textContent='Проверяем доступ…';
   for(const b of body.querySelectorAll('button'))b.disabled=true;
   try{
    const res=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'vpn',op,...extra})});
    const v=await res.json();if(!res.ok)throw Error(v.error||'Не удалось загрузить доступ');
-   if(panel.open)render(v);
+   if(!panel.open)return;render(v);
    note.textContent=op==='renew'?'Заявка отправлена. Деньги не списаны.':op.endsWith('_rates')?'Сохранено.':op==='view'||op==='start'||op==='auto'||op==='renew'||op==='notify'?'':op==='request'?'Заявка отправлена. После одобрения вернись сюда.':op==='pair'?'Код сохранён. Обнови через минуту.':'Сохранено. Обнови через минуту.';
-  }catch(e){note.textContent=e.message;if(!body.childElementCount)button(body,'Повторить',()=>send())}
-  finally{pending=false;for(const b of body.querySelectorAll('button'))b.disabled=false}
+  }catch(e){note.textContent=e instanceof TypeError?'Не удалось получить статус. Если интернет пропал, выключи GForce в WireGuard и повтори проверку.':e.message;if(!body.childElementCount)button(body,'Повторить',()=>send())}
+  finally{pending=false;refresh.disabled=false;for(const b of body.querySelectorAll('button'))b.disabled=false}
  }
  document.addEventListener('visibilitychange',()=>{
   if(opened&&!document.hidden&&panel.open&&!pending){opened=false;send()}
  });
- panel.addEventListener('toggle',()=>{clearInterval(timer);body.replaceChildren();note.textContent='';if(panel.open)send()});
+
 })();
