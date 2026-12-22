@@ -276,3 +276,29 @@ test('VPN rates remain private until published; renewal quote locked; private le
  assert.ok(updated.entries[0].voided);
  assert.equal((await call(2)).mine.until,Date.UTC(2027,1,28));
 });
+
+test('Sber manual confirmation: owner only, one receipt and one extension, corrections never revoke access',async()=>{
+ const token='mock',records=new Map(),pin='1'.repeat(32),now=Date.UTC(2027,0,28);
+ const db={read:async p=>structuredClone(records.get(p)),write:async(p,profile,etag)=>{
+  assert.equal(records.get(p)?.etag,etag);records.set(p,{profile:structuredClone(profile),etag:(etag||0)+1});
+ }};
+ const call=(id,op,args={})=>vpnAction({token,id,owner:1,db,clubPath:'club',body:{action:'vpn',op,...args},now,secret:'Bearer '+pin});
+ await call(1,'pair',{pin});
+ await call(undefined,null,{action:'vpn_node',ip:'192.0.2.1',pub:Buffer.alloc(32,7).toString('base64'),stats:[]});
+ const {mine}=await call(2,'start',{consent:true});
+ const plan=await call(1,'publish_rates',{prices:[199,499,899,1499],rent:1380,rev:'initial'});
+ const ask=await call(2,'renew',{rev:mine.rev,months:1,rateRev:plan.rates.rev});
+ const pay={code:mine.code,rev:ask.mine.rev,verified:true,months:1,amount:199};
+ await assert.rejects(call(2,'sber_confirm',pay),VPNError);
+ for(const patch of [{verified:false},{amount:1},{months:3},{months:-1}])await assert.rejects(call(1,'sber_confirm',{...pay,...patch}),VPNError);
+ const result=await call(1,'sber_confirm',pay);
+ assert.equal(result.clients[0].until,Date.UTC(2027,1,28));
+ await assert.rejects(call(1,'sber_confirm',pay),VPNError);
+ const book=await call(1,'ledger');assert.equal(book.entries.length,1);assert.equal(book.entries[0].amount,199);
+ const other=await call(1,'record',{rev:book.rev,kind:'expense',amount:20,memo:'Test'});
+ assert.equal(other.entries.length,2);
+ const corrected=await call(1,'void',{rev:other.rev,entry:book.entries[0].id});
+ assert.ok(corrected.entries.find(e=>e.transfer).voided);
+ const client=(await call(2)).mine;
+ assert.equal(client.lastTransfer,undefined);assert.equal(client.until,Date.UTC(2027,1,28));
+});

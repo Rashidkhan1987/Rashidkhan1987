@@ -216,7 +216,7 @@
     for(const e of entries){
      const line=fold((e.voided?'Отменено · ':'')+(e.kind==='income'?'+ ':'− ')+rub(e.amount)+(e.memo?' · '+e.memo:''),history);
      add(line,'p',new Date(e.at).toLocaleString('ru-RU',{timeZone:'Asia/Sakhalin'}));
-     if(!e.voided)button(line,'Отменить запись',()=>{if(window.confirm('Исключить запись из итогов?'))loadBook(box,'void',{entry:e.id,rev:book.rev})});
+     if(!e.voided)button(line,'Отменить запись',()=>{if(window.confirm(e.transfer?'Исключить доход из итогов? Срок доступа останется прежним.':'Исключить запись из итогов?'))loadBook(box,'void',{entry:e.id,rev:book.rev})});
     }
    }
    select.onchange=show;show();
@@ -224,6 +224,22 @@
    status.textContent=e.message;
    button(box,'Обновить журнал',()=>loadBook(box));
   }finally{delete box.dataset.busy;for(const b of box.querySelectorAll('button'))b.disabled=false}
+ }
+ function transferForm(box,r){
+  const form=fold('Сбербанк · подтвердить оплату',box);
+  form.parentElement.open=!!r.renewal;
+  add(form,'p','Сначала проверь зачисление в СберБанк Онлайн. Приложение не видит твой счёт.');
+  const term=add(form,'select');term.setAttribute('aria-label','Срок доступа');
+  for(const [i,n] of months.entries())add(term,'option',labels[i]).value=String(n);
+  term.value=String(r.order?.months||1);term.disabled=!!r.order;
+  const sum=field(form,'Зачислено, ₽',r.order?.price||'');
+  sum.required=true;sum.min=1;sum.readOnly=!!r.order;
+  button(form,'Подтвердить оплату',()=>{
+   const amount=sum.valueAsNumber,period=Number(term.value);
+   if(!Number.isSafeInteger(amount)||amount<1||amount>1000000){sum.reportValidity();return}
+   const name=(r.label||'Участник')+' · '+r.code.slice(0,8);
+   if(window.confirm(name+'\nВ Сбербанк поступило '+rub(amount)+'? Записать доход и добавить '+period+' мес. доступа?'))send('sber_confirm',{code:r.code,rev:r.rev,months:period,amount,verified:true});
+  },'gf-primary');
  }
  function admin(v){
   const online=r=>r.devices.some(d=>recentPeer(d,v));
@@ -335,7 +351,9 @@
     add(box,'p','Устройство '+(d.slot+1));counts(box,d.stats);
    }
    if(!r.eligible)add(box,'p','Профиль клуба неактивен');
+   if(r.lastTransfer)add(box,'p','Последнее подтверждение · '+time(r.lastTransfer.at)+' · '+rub(r.lastTransfer.amount)+' · '+r.lastTransfer.months+' мес.');
    if(r.subscription)continue;
+   if(v.online&&r.eligible&&!r.lifetime&&!r.stopped)transferForm(box,r);
    if(r.renewal)add(box,'strong','Запрос на продление','gf-rest');
    if(r.renewal&&r.order){
     add(box,'p',r.order.months+' мес. · '+rub(r.order.price)+' · Оплату проверь отдельно.');
@@ -522,9 +540,9 @@
    }
    if(op==='stars_cancel'){pending=false;return await send()}
    render(v);
-   note.textContent=op==='renew'?'Заявка отправлена. Деньги не списаны.':op.endsWith('_rates')?'Сохранено.':op==='view'||op==='start'||op==='auto'||op==='renew'||op==='notify'?'':op==='request'?'Заявка отправлена. После одобрения вернись сюда.':op==='pair'?'Код сохранён. Обнови через минуту.':'Сохранено. Обнови через минуту.';
+   note.textContent=op==='sber_confirm'?'Доход записан. Доступ до '+time(v.clients.find(r=>r.code===extra.code).until)+'.':op==='renew'?'Заявка отправлена. Деньги не списаны.':op.endsWith('_rates')?'Сохранено.':op==='view'||op==='start'||op==='auto'||op==='renew'||op==='notify'?'':op==='request'?'Заявка отправлена. После одобрения вернись сюда.':op==='pair'?'Код сохранён. Обнови через минуту.':'Сохранено. Обнови через минуту.';
    if(op==='view'||!v.admin)schedule(v);
-  }catch(e){note.textContent=e instanceof TypeError?'Не удалось получить статус. Если интернет пропал, выключи GForce в WireGuard и повтори проверку.':e.message;if(!body.childElementCount)button(body,'Повторить',()=>send())}
+  }catch(e){note.textContent=op==='sber_confirm'?'Не удалось подтвердить результат. Обнови список и проверь журнал перед повтором. '+(e instanceof TypeError?'':e.message):e instanceof TypeError?'Не удалось получить статус. Если интернет пропал, выключи GForce в WireGuard и повтори проверку.':e.message;if(!body.childElementCount)button(body,'Повторить',()=>send())}
   finally{pending=false;refresh.disabled=false;for(const b of body.querySelectorAll('button'))b.disabled=false}
  }
  document.addEventListener('visibilitychange',()=>{
