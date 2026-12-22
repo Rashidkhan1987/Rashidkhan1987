@@ -41,7 +41,7 @@
   const list=card('Управление доступом');
   const active=v.clients.filter(r=>r.granted&&r.stats).length;
   add(list,'p','Заявок · '+v.clients.filter(r=>r.pending).length+'  /  Подтверждено сервером · '+active);
-  if(!v.clients.length)add(list,'p','Здесь появятся заявки из профилей участников клуба.');
+  if(!v.clients.length)add(list,'p','Здесь появятся заявки на VPN. Сверь код с клиентом перед одобрением.');
   for(const r of v.clients){
    const box=card((r.label||'Участник')+' · '+r.code.slice(0,8));
    add(box,'p',r.pending?'Заявка от '+time(r.created):describe(r,v));
@@ -60,16 +60,15 @@
  }
  function client(v){
   const r=v.mine;
-  if(!v.allowed&&!r?.pending){add(card('Доступ для участников'),'p','Для подключения нужен активный профиль клуба.');return}
+  if(r&&!v.allowed&&!r.pending){add(card('Доступ приостановлен'),'p','Обратись к администратору для проверки старого профиля.');return}
   if(!r){
-   if(!v.online)return;
    const box=card('Пробный доступ · 72 часа');
    add(box,'p','После одобрения скачай готовый файл и открой его в WireGuard. Срок начнётся с одобрения. Без автосписаний.');
    button(box,'Получить VPN',()=>send('request',{consent:true}),'gf-primary');
    add(box,'p','Нажимая кнопку, ты соглашаешься на хранение кода профиля, публичного ключа и статистики подключения. Заявку увидит администратор.');return;
   }
   const box=card(describe(r,v));
-  if(r.pending){button(box,'Отменить заявку',()=>send('cancel',{rev:r.rev}));return}
+  if(r.pending){add(box,'p','Код заявки · '+r.code.slice(0,8));button(box,'Отменить заявку',()=>send('cancel',{rev:r.rev}));return}
   counts(box,r.stats);
   if(r.ticket){
    const expires=Number(r.ticket.split('.')[3]);

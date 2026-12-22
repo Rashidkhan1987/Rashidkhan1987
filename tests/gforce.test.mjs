@@ -42,24 +42,31 @@ test('GForce owner, member and node permissions, activation and revocation',asyn
  await call(1,'stop',extended.clients[0]);
  assert.deepEqual((await report(stats)).devices,[]);
 });
-test('one-click request and browser export bind only the public key, once',async()=>{
+test('one-click without club registration: request and browser export bind only the public key, once',async()=>{
  const {readFileSync}=await import('node:fs');
  const {runInNewContext}=await import('node:vm');
  const {createPublicKey,createPrivateKey,webcrypto}=await import('node:crypto');
  const token='fixture',pin='1'.repeat(32),pub=Buffer.alloc(32,7).toString('base64');
- const code=createHmac('sha256',token).update('club-member/v1:2').digest('hex').slice(0,16);
+
  let now=Date.now();
- const members={[code]:{id:2,until:now+86400000}};
- const records={club:{profile:{members}}};
+ const records={};
  const db={read:async p=>structuredClone(records[p]),write:async(p,profile,etag)=>{
   assert.equal(records[p]?.etag,etag);records[p]={profile:structuredClone(profile),etag:(etag||0)+1};
  }};
  const call=(id,op,args={})=>vpnAction({token,id,owner:1,db,clubPath:'club',body:{action:'vpn',op,...args},now,secret:'Bearer '+pin});
  const report=()=>call(undefined,null,{action:'vpn_node',ip:'192.0.2.1',pub,stats:[]});
  await call(1,'pair',{pin});await report();
+ assert.equal((await call(2)).allowed,true);
+ await assert.rejects(call(undefined,'request',{consent:true}),VPNError);
  await assert.rejects(call(2,'request'),VPNError);
  const {mine}=await call(2,'request',{consent:true});
  assert.ok(mine.pending&&!mine.ticket);
+ assert.equal(records.club,undefined);
+ assert.equal((await call(3)).mine,undefined);
+ await assert.rejects(call(2,'request',{consent:true}),VPNError);
+ await assert.rejects(call(2,'trial',mine),VPNError);
+ assert.deepEqual((await report()).devices,[]);
+ assert.equal((await call(1)).clients[0].code,mine.code);
  const owner=await call(1,'trial',mine);
  assert.equal(owner.clients[0].ticket,undefined);
  assert.deepEqual((await report()).devices,[]);
