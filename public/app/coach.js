@@ -126,6 +126,16 @@ function renderClientOverview(c,root){
  if(!upcoming.length)bookings.append(el('p','Записей пока нет.'));for(const s of upcoming)bookings.append(el('p',cdate(s.at)));root.append(bookings);
  const pending=pendingAttendance().filter(s=>s.client===c.code);if(pending.length){root.append(el('h3','Ожидают отметки'));for(const s of pending)root.append(attendanceCard(s))}
  if(c.progress){const p=card();p.append(el('h3','Активность · с согласия'),el('p','Неделя с '+c.progress.week+' · силовые: '+c.progress.strength+' дн. · HYROX: '+c.progress.hyrox+' дн.'),el('p','Обновлено: '+cdate(c.progress.at)));root.append(p)}
+ const remove=btn('Удалить клиента',()=>removeCoachClient(c));
+ remove.style.color='#ff9696';root.append(remove);
+}
+function removeCoachClient(c){
+ const question='Удалить клиента «'+c.name+'» ('+c.code.slice(0,8)+')? Карточка, планы и записи в клубе будут удалены без отмены. Финансовый учёт сохранится.';
+ confirmCoach(question,async()=>{
+  if(coachClient!==c.code||!await coachRequest('coach_action',{op:'remove_client',code:c.code,expectedName:c.name,confirm:true}))return;
+  coachClient=null;coachClientTab='overview';coachEditor=null;coachQuery='';coachFilter='all';
+  renderCoach();window.scrollTo(0,0);
+ });
 }
 function renderClientPlan(c,root,kind){
  const strength=kind==='strength',prop=strength?'trainingPlan':'hyroxPlan',op=strength?'training_plan':'hyrox_plan',plan=c[prop],title=strength?'Силовые тренировки':'HYROX';
