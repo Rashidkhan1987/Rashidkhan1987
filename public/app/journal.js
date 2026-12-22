@@ -336,11 +336,11 @@ function renderJournal(){
   let selected=days[coachDays.length?journalPlanDay:journalAIDay]||days[0];
   const caption=jbutton('',()=>startJournal(selected));
   const chooseWorkout=()=>{
-   quick.replaceChildren(el('h3','Как составить тренировку?'),
+   quick.replaceChildren(jbutton('Назад',()=>renderJournal(),'gs-back'),el('h3','Как составить тренировку?'),
     jbutton('Составить самому',()=>startJournal()),
     jbutton('Составить с ИИ',()=>{
      root.replaceChildren();renderAIProgramForm(root,true);window.scrollTo(0,0);
-    },'primary'),jbutton('Назад',()=>renderJournal(),'text-button'));
+    },'primary'));
   };
   const launch=jbutton('Начать тренировку',()=>selected?startJournal(selected):chooseWorkout(),'primary gs-start');
   if(typeof balancedDay==='function'&&data?.activity){

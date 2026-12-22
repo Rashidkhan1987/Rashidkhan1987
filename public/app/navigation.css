@@ -1,0 +1,22 @@
+/* One glyph for screen navigation. Keep the original accessible names and click handlers. */
+:is(.shell,#gf-panel) button:is(.garmin-heading>.icon,.hy-back,.coach-back,.gs-back,#garmin-back,#social-back,#gf-back){
+ --back-size:44px;
+ box-sizing:border-box;flex:0 0 var(--back-size);width:var(--back-size);height:var(--back-size);
+ min-width:var(--back-size);min-height:var(--back-size);padding:0;
+ appearance:none;border:0;border-radius:50%;color:#111;
+ background:var(--lime,#ffd500) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 24 24' fill='none' stroke='%23111111' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12H4m7-7-7 7 7 7'/%3E%3C/svg%3E") center/26px 26px no-repeat;
+ box-shadow:inset 0 0 0 1.5px #1113;font-size:0;line-height:0;letter-spacing:0;
+ vertical-align:middle;touch-action:manipulation;cursor:pointer
+}
+#gf-panel #gf-back svg{display:none}
+.shell .hy-hero button.hy-back{top:8px;left:10px;box-shadow:inset 0 0 0 1.5px #1119}
+.shell .hy-hero .eyebrow{padding-left:42px;min-height:18px}
+.shell .coach-detail-head{display:flex;align-items:center;gap:12px}
+.shell .coach-detail-head h2{margin:0;min-width:0;overflow-wrap:anywhere}
+.shell #garmin-back{margin:0 0 12px}
+.shell #journal .workout-launch:has(.gs-back){grid-template-columns:44px minmax(0,1fr);align-items:center}
+.shell #journal .workout-launch:has(.gs-back) button:not(.gs-back){grid-column:1/-1}
+:is(.shell,#gf-panel) button:is(.garmin-heading>.icon,.hy-back,.coach-back,.gs-back,#garmin-back,#social-back,#gf-back):focus-visible{
+ outline:3px solid white;outline-offset:2px;box-shadow:inset 0 0 0 2px #111
+}
+:is(.shell,#gf-panel) button:is(.garmin-heading>.icon,.hy-back,.coach-back,.gs-back,#garmin-back,#social-back,#gf-back):active{filter:brightness(.88)}
