@@ -42,3 +42,62 @@ test('GForce owner, member and node permissions, activation and revocation',asyn
  await call(1,'stop',extended.clients[0]);
  assert.deepEqual((await report(stats)).devices,[]);
 });
+test('one-click request and browser export bind only the public key, once',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {runInNewContext}=await import('node:vm');
+ const {createPublicKey,createPrivateKey,webcrypto}=await import('node:crypto');
+ const token='fixture',pin='1'.repeat(32),pub=Buffer.alloc(32,7).toString('base64');
+ const code=createHmac('sha256',token).update('club-member/v1:2').digest('hex').slice(0,16);
+ let now=Date.now();
+ const members={[code]:{id:2,until:now+86400000}};
+ const records={club:{profile:{members}}};
+ const db={read:async p=>structuredClone(records[p]),write:async(p,profile,etag)=>{
+  assert.equal(records[p]?.etag,etag);records[p]={profile:structuredClone(profile),etag:(etag||0)+1};
+ }};
+ const call=(id,op,args={})=>vpnAction({token,id,owner:1,db,clubPath:'club',body:{action:'vpn',op,...args},now,secret:'Bearer '+pin});
+ const report=()=>call(undefined,null,{action:'vpn_node',ip:'192.0.2.1',pub,stats:[]});
+ await call(1,'pair',{pin});await report();
+ await assert.rejects(call(2,'request'),VPNError);
+ const {mine}=await call(2,'request',{consent:true});
+ assert.ok(mine.pending&&!mine.ticket);
+ const owner=await call(1,'trial',mine);
+ assert.equal(owner.clients[0].ticket,undefined);
+ assert.deepEqual((await report()).devices,[]);
+ const ticket=(await call(2)).mine.ticket;
+ const claim=(t,key)=>call(undefined,null,{action:'vpn_claim',ticket:t,key});
+ const other=Buffer.alloc(32,9).toString('base64');
+ await assert.rejects(claim(ticket.slice(0,-1)+(ticket.endsWith('a')?'b':'a'),other),VPNError);
+ now+=300001;await report();
+ await assert.rejects(claim(ticket,other),VPNError);
+ const fresh=(await call(2)).mine.ticket;
+ const elements={save:{click(){this.clicked=true}},title:{},steps:{},status:{}};
+ let blob,request;
+ const w={};
+ await runInNewContext(readFileSync(new URL('../public/app/wireguard.js',import.meta.url),'utf8'),{
+  document:{getElementById:k=>elements[k]},window:{top:w,self:w},location:{hash:'#'+fresh},history:{replaceState(){}},
+  crypto:webcrypto,Blob,URL:{createObjectURL:b=>{blob=b;return 'blob:local'}},atob,btoa,
+  fetch:async(url,opts)=>{
+   request=JSON.parse(opts.body);
+   assert.deepEqual(Object.keys(request).sort(),['action','key','ticket']);
+   const config=await call(undefined,null,request);
+   return {ok:true,json:async()=>config};
+  }
+ });
+ assert.ok(elements.save.clicked);
+ const file=await blob.text();
+ assert.ok(file.includes('Endpoint = 192.0.2.1:51821'));
+ const secret=file.match(/PrivateKey = (.+)/)[1];
+ const privateKey=createPrivateKey({key:Buffer.concat([Buffer.from('302e020100300506032b656e04220420','hex'),Buffer.from(secret,'base64')]),format:'der',type:'pkcs8'});
+ assert.equal(createPublicKey(privateKey).export({format:'jwk'}).x,Buffer.from(request.key,'base64').toString('base64url'));
+ assert.ok(!JSON.stringify(records).includes(secret));
+ assert.equal((await report()).devices[0].key,request.key);
+ await assert.rejects(claim(fresh,other),VPNError);
+ const replace=(await call(2)).mine;
+ assert.equal(replace.configured,true);
+ await claim(replace.ticket,other);
+ assert.equal((await report()).devices[0].key,other);
+ const last=(await call(2)).mine;
+ await call(1,'stop',last);
+ await assert.rejects(claim(last.ticket,request.key),VPNError);
+ assert.deepEqual((await report()).devices,[]);
+});

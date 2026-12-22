@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<title>GForce VPN · Gsport Fitness</title>
+<link rel="stylesheet" href="/app/wireguard.css">
+<script defer src="/app/wireguard.js"></script>
+</head>
+<body>
+<main>
+<header><b>GF</b> GForce VPN</header>
+<section>
+<small>АМСТЕРДАМ · WIREGUARD</small>
+<h1 id="title">Готовим профиль…</h1>
+<p id="status" role="status">Ключ создаётся на этом устройстве.</p>
+<a hidden id="save" download="GForce.conf">Скачать GForce.conf ещё раз</a>
+</section>
+<div id="steps" hidden>
+<h2>Как подключиться</h2>
+<ol>
+<li>Открой WireGuard и нажми <strong>＋</strong>.</li>
+<li>Выбери импорт из файла. Открой <strong>GForce.conf</strong> в загрузках.</li>
+<li>Включи GForce и разреши VPN. Подключение может занять до двух минут.</li>
+</ol>
+<p>Файл содержит личный ключ. Не пересылай его. После импорта удали файл из загрузок.</p>
+<a href="https://www.wireguard.com/install/" rel="noreferrer" target="_blank">Установить WireGuard ↗</a>
+</div>
+</main>
+</body>
+</html>

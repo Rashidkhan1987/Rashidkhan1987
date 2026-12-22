@@ -16,7 +16,7 @@ export default {async fetch(request){
  const token=process.env.TELEGRAM_BOT_TOKEN;
  try{
   const raw=await boundedBody(request,32768),body=parseJsonBody(raw),user=validateInitData(body.initData,token);
-  if(body.action==='vpn_node'&&token)return json(await vpnAction({token,db:storage,clubPath:clubPath(token),body,secret:request.headers.get('authorization')}));
+  if(['vpn_node','vpn_claim'].includes(body.action)&&token&&raw.length<=32768)return json(await vpnAction({token,db:storage,clubPath:clubPath(token),body,secret:request.headers.get('authorization')}));
   if(!user)return json({error:'Открой приложение заново из Telegram.'},401);
   // Only a signed coach program submission can use the larger bounded payload.
   if(raw.length>12000&&!(body.action==='coach_action'&&['training_plan','hyrox_plan'].includes(body.op)&&Array.isArray(body.days)))return json({error:'Слишком большой запрос.'},400);

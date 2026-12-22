@@ -3,7 +3,7 @@
  const panel=document.getElementById('gf-panel');
  if(!panel)return;
  const body=document.getElementById('gf-body'),note=document.getElementById('gf-note');
- let pending=false;
+ let pending=false,opened=false;
  function add(box,tag,text='',cls=''){
   const el=document.createElement(tag);el.className=cls;el.textContent=text;box.append(el);return el;
  }
@@ -55,6 +55,7 @@
   if(r.pending)return 'Заявка у администратора';
   if(!v.online)return 'Нет свежих данных сервера';
   if(!r.granted)return r.removing?'Отключаем на сервере':'Доступ завершён';
+  if(r.configured===false)return 'Доступ одобрен до '+time(r.until);
   return r.stats?'Доступ до '+time(r.until):'Ждём подтверждения сервера';
  }
  function client(v){
@@ -63,21 +64,30 @@
   if(!r){
    if(!v.online)return;
    const box=card('Пробный доступ · 72 часа');
-   add(box,'p','В WireGuard нажми «+» → «Создать с нуля». Создай пару ключей для нового профиля. Скопируй только публичный ключ телефона. Приватный ключ остаётся на телефоне.');
-   const i=input(box,'Публичный ключ телефона');
-   add(box,'p','Отправляя заявку, ты соглашаешься на хранение публичного ключа, кода профиля и статистики подключения. Администратор увидит заявку. Пробный срок начнётся после одобрения. Без автосписаний.');
-   button(box,'Отправить заявку',()=>send('apply',{key:i.value.trim(),consent:true}),'gf-primary');return;
+   add(box,'p','После одобрения скачай готовый файл и открой его в WireGuard. Срок начнётся с одобрения. Без автосписаний.');
+   button(box,'Получить VPN',()=>send('request',{consent:true}),'gf-primary');
+   add(box,'p','Нажимая кнопку, ты соглашаешься на хранение кода профиля, публичного ключа и статистики подключения. Заявку увидит администратор.');return;
   }
   const box=card(describe(r,v));
   if(r.pending){button(box,'Отменить заявку',()=>send('cancel',{rev:r.rev}));return}
   counts(box,r.stats);
-  if(r.pub){
-   const help=card('Настройки WireGuard');
-   add(help,'p','На том же телефоне укажи поля интерфейса и добавь пир. Нажми на значение для выделения.');
-   for(const [name,value] of [['Адреса',r.ip],['DNS','1.1.1.1, 8.8.8.8'],['MTU','1280'],['Пир · публичный ключ сервера',r.pub],['Конечная точка',r.endpoint],['Разрешённые IP','0.0.0.0/0, ::/0'],['Постоянное соединение, сек','25']]){
-    add(help,'p',name);add(help,'code',value);
-   }
-   add(help,'p','Сохрани профиль и включи его в WireGuard. Сервер поддерживает выход по IPv4.');
+  if(r.ticket){
+   const expires=Number(r.ticket.split('.')[3]);
+   const open=()=>{
+    if(Date.now()>=expires){note.textContent='Обнови раздел, чтобы получить новую ссылку.';return}
+    if(r.configured&&!window.confirm('Заменить профиль? После создания нового файла старый перестанет работать.'))return;
+    const url=new URL('/app/wireguard.html',location.origin);
+    url.hash=r.ticket;
+    try{
+     tg.openLink(url.href);
+     opened=true;
+     note.textContent='После загрузки обнови раздел. Подключение может занять до двух минут.';
+    }catch{note.textContent='Обнови Telegram и открой приложение заново.'}
+   };
+   if(!r.configured)add(box,'p','Скачай файл на этом телефоне. В WireGuard нажми «+» → «Импорт из файла» и выбери GForce.conf.');
+   else add(box,'p','Если файл уже скачан, импортируй его в WireGuard. При замене старый профиль отключится.');
+   button(box,r.configured?'Заменить профиль':'Скачать профиль',open,r.configured?'':'gf-primary');
+   add(box,'p','Не пересылай ссылку или файл. Ссылка действует 5 минут.');
   }
   if(!r.granted&&v.online)add(box,'p','Для продления свяжись с администратором клуба.');
  }
@@ -98,9 +108,12 @@
    const res=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'vpn',op,...extra})});
    const v=await res.json();if(!res.ok)throw Error(v.error||'Не удалось загрузить доступ');
    if(panel.open)render(v);
-   note.textContent=op==='view'?'':op==='pair'?'Код сохранён. Обнови через минуту.':'Сохранено. Обнови через минуту.';
+   note.textContent=op==='view'?'':op==='request'?'Заявка отправлена. После одобрения вернись сюда.':op==='pair'?'Код сохранён. Обнови через минуту.':'Сохранено. Обнови через минуту.';
   }catch(e){note.textContent=e.message;if(!body.childElementCount)button(body,'Повторить',()=>send())}
   finally{pending=false;for(const b of body.querySelectorAll('button'))b.disabled=false}
  }
+ document.addEventListener('visibilitychange',()=>{
+  if(opened&&!document.hidden&&panel.open&&!pending){opened=false;send()}
+ });
  panel.addEventListener('toggle',()=>{body.replaceChildren();note.textContent='';if(panel.open)send()});
 })();
