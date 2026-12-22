@@ -1,0 +1,115 @@
+/* Gsport club screens */
+:is(#profile,#journal,#schedule){
+ --panel:#191a1c;--line:#303134;--muted:#b8b9bf;
+ --inset:clamp(14px,4vw,20px);font-variant-numeric:tabular-nums;
+}
+.shell:has(:is(#profile,#journal,#schedule):not([hidden])) header :is(#coach-nav,#avatar){
+ background:#1b1b1c;border-color:#383838;color:var(--lime)
+}
+:is(#profile,#journal,#schedule)>.garmin-heading{gap:13px;margin:4px 0 19px}
+:is(#profile,#journal,#schedule)>.garmin-heading .icon{
+ background:var(--lime);color:#101010;border-radius:50%;border:0;
+ display:grid;place-items:center;padding:0 1px 4px 0;font:700 32px/1 Arial;flex:none
+}
+:is(#profile,#journal,#schedule)>.garmin-heading h1{
+ font-size:clamp(24px,6.8vw,32px);line-height:1.08;letter-spacing:-.04em;font-weight:800
+}
+:is(#profile,#journal,#schedule)>.garmin-heading p{font-size:13px;margin-top:5px}
+:is(#profile,#journal,#schedule) h2{font-size:20px;line-height:1.2;letter-spacing:-.025em}
+:is(#profile,#journal,#schedule) .panel{padding:var(--inset);border-radius:20px;background:var(--panel);border-color:var(--line);min-width:0}
+:is(#profile,#journal,#schedule) :is(input:not([type=checkbox],[type=radio]),select,textarea){
+ max-width:100%;min-width:0;font-size:16px;border-color:#393a3e;border-radius:12px
+}
+:is(#profile,#journal,#schedule) button.primary{border-radius:15px;min-height:52px;font-weight:750}
+:is(#profile,#journal,#schedule) .secondary{border-radius:14px;background:#25262a;color:#fafafa;border:1px solid #393a3e}
+:is(#profile,#journal,#schedule) :is(button,summary):focus-visible{outline:2px solid var(--lime);outline-offset:-3px}
+
+/* Strength */
+#journal-content>.workout-launch:not(.panel){
+ margin:0 0 14px;padding:var(--inset);gap:9px;border-radius:21px;
+ background:linear-gradient(0deg,#111214 0%,#111214ed 40%,#11121438 100%),url('/app/images/strength.webp') center 32%/cover;
+ border:1px solid #ffffff20
+}
+#journal .workout-launch:has(.gs-start)::before{
+ content:"";display:block;height:clamp(56px,10vh,94px)
+}
+#journal .workout-launch>.gs-start{display:flex;align-items:center;justify-content:space-between;padding:14px 17px;gap:8px;font-size:17px;text-align:left}
+#journal .gs-start::after{content:"";border:7px solid transparent;border-left:11px solid currentColor;border-right:0}
+#journal .workout-launch small{color:#eee;font-weight:600}
+#journal .workout-launch h3{color:#fff;text-shadow:0 1px 5px #000;background:#111214d9;padding:10px;border-radius:10px;margin:0}
+#journal .workout-launch>.text-button{color:var(--lime)}
+#journal .program-day-choices{gap:6px}
+#journal .program-day-button{border-radius:12px}
+#journal .journal-history summary{font-weight:700;cursor:pointer;overflow-wrap:anywhere}
+#journal #exercise-journal{min-height:52px;color:var(--lime);text-align:left;padding-inline:16px}
+
+/* Progress */
+#journal .gs-progress{background:linear-gradient(155deg,#232426,#161719 65%)}
+#journal .gs-record{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:6px 0 12px;border-bottom:1px solid #ffffff1c}
+#journal .gs-record small{color:#c8c8cc;grid-column:1/-1}
+#journal .gs-record strong{font-size:clamp(25px,7vw,35px);letter-spacing:-.045em;line-height:1.15;overflow-wrap:anywhere;color:#fff}
+#journal .gs-delta{font-size:13px;color:var(--lime);background:#39341b;border-radius:24px;padding:6px 9px;font-weight:700}
+#journal .gs-compare{font-size:12px}
+#journal .journal-bar-row{grid-template-columns:42px minmax(0,1fr) auto;font-size:13px;gap:10px;color:#c4c5cb}
+#journal .journal-bar-row b{min-width:64px;color:#eee}
+#journal .journal-bar-row progress{appearance:none;height:8px;min-width:0;border-radius:9px;border:0;background:#333439;overflow:hidden}
+#journal .journal-bar-row progress::-webkit-progress-bar{background:#333439}
+#journal .journal-bar-row progress::-webkit-progress-value{border-radius:9px;background:linear-gradient(90deg,#e8ac05,#ffdb28)}
+#journal .journal-bar-row progress::-moz-progress-bar{border-radius:9px;background:var(--lime)}
+#journal .gs-analytics .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#journal .gs-analytics .stats article{border:0;background:#242529;border-radius:12px;min-width:0;padding:12px 7px}
+#journal .gs-analytics .stats span{font-size:11px;overflow-wrap:anywhere}
+#journal .gs-analytics .stats strong{margin-top:7px;font-size:clamp(17px,4.7vw,25px);letter-spacing:-.03em}
+#journal .activity-grid span{border-radius:10px;font-weight:650}
+
+/* Calendar */
+#schedule .week{margin:18px 0 10px;gap:6px;text-align:center}
+#schedule .week button{flex:0 0 44px;border-radius:50%;background:#242528;color:#fff}
+#schedule #cal-days{gap:clamp(3px,1vw,7px);margin:8px 0 14px}
+#schedule #cal-days button{min-height:66px;border:1px solid transparent;font-size:clamp(12px,3.25vw,15px);line-height:1.6;background:#1e1f22;font-weight:650;position:relative;padding:5px 0;border-radius:14px}
+#schedule #cal-days button.today{border-color:var(--lime);color:var(--lime)}
+#schedule #cal-days button.finished{background:#32301d;color:#ffe465}
+#schedule #cal-days button.picked{background:var(--lime);color:#111;font-weight:800}
+#schedule .cal-entry,#schedule .quick-book,#schedule .slot{background:var(--panel);border:1px solid var(--line);border-radius:16px}
+#schedule .cal-entry{padding:14px;margin:8px 0}
+#schedule .cal-entry button{min-height:44px}
+#schedule .slot{padding:10px 11px 10px 15px}
+#schedule .slot.mine{border-color:#77672a}
+#schedule .slot strong{font-size:21px;letter-spacing:-.035em}
+#schedule .slot button{min-height:44px;border-radius:12px}
+#schedule .day-title{text-transform:capitalize;font-weight:700;color:#eee;margin:18px 0 10px}
+#schedule .empty{border:1px dashed #44454a;border-radius:17px;color:var(--muted);padding:20px 15px;text-align:center}
+
+/* Profile */
+#profile .profile-action{background:var(--lime);border:0;color:#101010;border-radius:20px;padding:var(--inset);gap:12px}
+#profile .profile-action :is(small,b,.profile-arrow){color:#211d0b}
+#profile .profile-action strong{font-size:19px;line-height:1.2;letter-spacing:-.025em}
+#profile .profile-icon{display:grid;place-items:center;width:42px;height:42px;flex:none;background:#141416;border-radius:14px;color:var(--lime)}
+#profile .profile-membership{
+ margin:12px 0 0;padding:var(--inset);background:repeating-linear-gradient(116deg,transparent 0 12px,#ffffff08 12px 14px,transparent 14px 22px) right top/36% 100% no-repeat,linear-gradient(115deg,#232428,#17181b);border:1px solid #37383c;border-radius:20px
+}
+#profile .profile-stats>span+span{border-color:#ffffff21}
+#profile .profile-stats strong{line-height:1.1;letter-spacing:-.035em}
+#profile .home-progress{margin-top:22px}
+#profile .home-progress .section-title{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+#profile .home-period{font-size:13px;color:var(--muted);margin:3px 0 12px}
+#profile .home-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#profile .home-stats article{background:var(--panel);border:1px solid var(--line);border-radius:17px}
+#profile .home-stats strong{font-size:31px;color:white}
+#profile .profile-links,#profile .profile-disclosure{border-color:var(--line);border-radius:17px;background:var(--panel)}
+#profile .profile-links>button{align-items:center;gap:10px;min-height:56px;font-size:15px;font-weight:650;padding:14px 16px;background:var(--panel)}
+#profile .profile-links>button:not(:first-child){border-top:1px solid var(--line)}
+#profile .profile-links>button b{margin-left:auto;font-size:19px}
+#profile .profile-disclosure>summary{line-height:1.4;padding:4px 0;font-size:15px}
+#profile .profile-disclosure>summary::marker{color:var(--lime)}
+@media(max-width:360px){
+ #journal .gs-analytics .stats{grid-template-columns:1fr}
+ #journal .gs-analytics .stats article{display:flex;align-items:center;justify-content:space-between;padding:8px 12px}
+ #journal .gs-analytics .stats strong{margin:0}
+ #profile .profile-action{gap:8px}
+ #profile .profile-icon{width:35px;height:35px}
+}
+@media(prefers-reduced-motion:no-preference){
+ :is(#profile,#journal,#schedule) button{transition:transform .14s ease,background-color .14s ease}
+ :is(#profile,#journal,#schedule) button:active:not(:disabled){transform:scale(.98)}
+}

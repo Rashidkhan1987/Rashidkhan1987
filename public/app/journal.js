@@ -342,7 +342,7 @@ function renderJournal(){
      root.replaceChildren();renderAIProgramForm(root,true);window.scrollTo(0,0);
     },'primary'),jbutton('Назад',()=>renderJournal(),'text-button'));
   };
-  const launch=jbutton('Начать тренировку',()=>selected?startJournal(selected):chooseWorkout());
+  const launch=jbutton('Начать тренировку',()=>selected?startJournal(selected):chooseWorkout(),'primary gs-start');
   if(typeof balancedDay==='function'&&data?.activity){
    const slot=balancedDay(dayKey(Date.now()));
    if(!['free','manual'].includes(slot.kind))quick.append(el('small','Сегодня · '+slot.label,'muted'));
@@ -366,13 +366,36 @@ function renderJournal(){
   root.append(p);
  }
  renderAIProgram(root,member,aiPlan,onPick);
- const progress=el('div',undefined,'panel');progress.append(el('h2','Прогресс'));
+ const progress=el('div',undefined,'panel gs-progress');progress.append(el('h2','Прогресс'));
  if(!rows.length)progress.append(el('p','Здесь появятся лучшие веса и история по упражнениям.'));
  else{
   const groups=new Map();for(const r of rows){const k=r.name.trim().toLocaleLowerCase('ru');if(!groups.has(k))groups.set(k,r.name)}
   const select=el('select');for(const [k,n] of groups){const o=el('option',n);o.value=k;select.append(o)}const field=el('label',undefined,'hy-label');field.append(el('span','Упражнение'),select);progress.append(field);
   const chart=el('div',undefined,'journal-progress');progress.append(chart);
-  const update=()=>{chart.replaceChildren();const points=sessions.map(s=>({date:s.date,sets:s.exercises.filter(e=>e.name.toLocaleLowerCase('ru')===select.value).flatMap(e=>e.sets)})).filter(p=>p.sets.length);const max=Math.max(...points.flatMap(p=>p.sets.map(r=>r.weight)));chart.append(el('strong','Лучший вес: '+max+' кг'));for(const p of points.slice(0,8)){const best=Math.max(...p.sets.map(r=>r.weight)),row=el('div',undefined,'journal-bar-row'),bar=el('progress');bar.max=max||1;bar.value=best;row.append(el('span',p.date.slice(5)),bar,el('b',best+' кг'));chart.append(row)}};
+  const update=()=>{
+   chart.replaceChildren();
+   const points=sessions.map(s=>({date:s.date,sets:s.exercises.filter(e=>e.name.trim().toLocaleLowerCase('ru')===select.value).flatMap(e=>e.sets)}))
+    .filter(p=>p.sets.length).map(p=>({date:p.date,best:Math.max(...p.sets.map(z=>z.weight))}))
+    .sort((a,b)=>b.date.localeCompare(a.date));
+   if(!points.length)return;
+   const max=Math.max(...points.map(p=>p.best));
+   const fmt=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:3});
+   const best=el('div',undefined,'gs-record');
+   best.append(el('small','Лучший вес'),el('strong',fmt(max)+' кг'));
+   if(points.length>1){
+    const diff=Number((points[0].best-points[1].best).toFixed(3));
+    best.append(el('span',diff===0?'Без изменений':(diff>0?'+':'')+fmt(diff)+' кг','gs-delta'));
+    best.append(el('small','Изменение с прошлой тренировки','gs-compare'));
+   }
+   chart.append(best);
+   for(const p of points.slice(0,8)){
+    const row=el('div',undefined,'journal-bar-row'),bar=el('progress');
+    bar.max=max||1;bar.value=p.best;
+    const date=p.date.slice(5).split('-').reverse().join('.');
+    bar.setAttribute('aria-label',p.date+' · '+fmt(p.best)+' кг');
+    row.append(el('span',date),bar,el('b',fmt(p.best)+' кг'));chart.append(row);
+   }
+  };
   select.addEventListener('change',update);update();
  }root.append(progress);
  if(journalLibrary){journalLibrary.hidden=false;root.append(journalLibrary)}
@@ -434,7 +457,7 @@ function periodTotals(sessions,days,now=Date.now()){
  return {sessions:list.length,sets:sets.length,volume:sets.reduce((sum,s)=>sum+s.weight*s.reps,0),active:new Set(list.map(s=>s.date))};
 }
 function trainingAnalytics(sessions){
- const p=el('div',undefined,'panel'),title=el('h2','Статистика тренировок'),tabs=el('div',undefined,'program-day-choices'),content=el('div');p.append(title,tabs,content);
+ const p=el('div',undefined,'panel gs-analytics'),title=el('h2','Статистика тренировок'),tabs=el('div',undefined,'program-day-choices'),content=el('div');p.append(title,tabs,content);
  const show=days=>{content.replaceChildren();const t=periodTotals(sessions,days),stats=el('div',undefined,'stats');for(const [label,value] of [['Тренировок',t.sessions],['Подходов',t.sets],['Объём, кг',Math.round(t.volume)]]){const a=el('article');a.append(el('span',label),el('strong',String(value)));stats.append(a)}content.append(stats,el('p','По сохранённым записям (до 60 тренировок).','muted'),el('h3','Активность · последние 28 дней'));const heat=el('div',undefined,'activity-grid');const active=periodTotals(sessions,28).active;for(let i=27;i>=0;i--){const day=dayKey(Date.now()-i*dayms),cell=el('span',day.slice(-2),active.has(day)?'active':'');cell.setAttribute('aria-label',day+(active.has(day)?' · тренировался':' · нет записи'));heat.append(cell)}content.append(heat);for(const b of tabs.children)b.classList.toggle('active',Number(b.dataset.days)===days)};
  for(const [n,label] of [[7,'Неделя'],[30,'Месяц'],[365,'Год']]){const b=jbutton(label,()=>show(n),'program-day-button');b.dataset.days=n;tabs.append(b)}show(30);return p;
 }
