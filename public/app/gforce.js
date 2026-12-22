@@ -5,6 +5,25 @@
  const body=document.getElementById('gf-body'),note=document.getElementById('gf-note');
  let pending=false,opened=false,timer;
  let page='clients',focusReturn;
+ let followUp,watchClient=false,checks=0;
+ const recentPeer=(d,v)=>!!(v.online&&d.stats?.seen&&Math.abs(v.now-d.stats.seen)<180000);
+ function stopCheck(){
+  clearTimeout(followUp);checks=0;
+  if(note.dataset.check){note.textContent='';delete note.dataset.check}
+ }
+ function schedule(v){
+  const devices=v.mine?.devices.filter(d=>d.configured)||[];
+  watchClient=!v.admin&&v.allowed&&v.mine?.granted&&devices.length>0;
+  if(!watchClient||!checks||document.hidden||!v.online||devices.every(d=>recentPeer(d,v)))return;
+  const delay=Math.min(70000,Math.max(15000,70000-(v.now-v.at||0)));
+  note.dataset.check='1';
+  note.textContent='Ждём отчёт сервера. Проверим связь автоматически.';
+  followUp=setTimeout(()=>{
+   if(panel.open&&!document.hidden&&!pending&&checks)return send('view',{},checks-1);
+  },delay);
+ }
+ body.addEventListener('pointerdown',stopCheck);
+ body.addEventListener('keydown',stopCheck);
  const refresh=document.getElementById('gf-refresh');
  function showPanel(e){
   if(panel.open)return;
@@ -18,7 +37,7 @@
  refresh.onclick=()=>send();
  panel.addEventListener('close',()=>{
   document.documentElement.classList.remove('gf-modal');
-  clearInterval(timer);opened=false;body.replaceChildren();note.textContent='';
+  stopCheck();watchClient=false;clearInterval(timer);opened=false;body.replaceChildren();note.textContent='';
   focusReturn?.focus({preventScroll:true});
  });
  const ios=tg?.platform==='ios'||/iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -234,7 +253,13 @@
    const item=box.parentElement;items.push(item);
    const summary=item.querySelector('summary');
    const urgent=r.pending||r.renewal;
-   add(summary,'span',r.renewal?'Продление':r.pending?'Заявка':!r.granted?'Истёк':r.lifetime?'Бессрочно':'Доступ выдан','gf-state '+(urgent?'need':r.granted?'live':''));
+   if(urgent||!r.granted)add(summary,'span',r.renewal?'Продление':r.pending?'Заявка':!r.eligible?'Приостановлен':'Истёк','gf-state '+(urgent?'need':r.granted?'live':''));
+   if(r.granted&&!urgent){
+    const devices=r.devices.filter(d=>d.configured);
+    const active=devices.filter(d=>recentPeer(d,v)).length;
+    const state=!devices.length?'Нет профиля':!v.online?'Нет данных':active?'Связь за 3 мин · '+active+'/'+devices.length:devices.some(d=>!d.stats)?'Ждём отчёт':'Нет связи за 3 мин';
+    add(summary,'span',state,'gf-state'+(active?' live':''));
+   }
    item.open=!!urgent;
    add(box,'p',r.pending?'Заявка от '+time(r.created):describe(r,v));
    for(const d of r.devices.filter(d=>d.configured)){
@@ -383,7 +408,7 @@
  function render(v){
   clearInterval(timer);body.replaceChildren();
   const r=v.mine;
-  const recent=r?.devices?.some(d=>d.stats?.seen&&v.now-d.stats.seen<180000);
+  const recent=r?.devices?.some(d=>recentPeer(d,v));
   const hero=add(body,'div','','gf-city');
   add(hero,'span',v.admin?'Администратор':'Нидерланды · WireGuard','gf-eyebrow');
   add(hero,'strong','Амстердам');
@@ -405,8 +430,9 @@
   }
   
  }
- async function send(op='view',extra={}){
+ async function send(op='view',extra={},retries=op==='view'?2:0){
   if(pending)return;
+  stopCheck();checks=retries;
   pending=true;refresh.disabled=true;note.textContent='Проверяем доступ…';
   for(const b of body.querySelectorAll('button'))b.disabled=true;
   try{
@@ -414,11 +440,13 @@
    const v=await res.json();if(!res.ok)throw Error(v.error||'Не удалось загрузить доступ');
    if(!panel.open)return;render(v);
    note.textContent=op==='renew'?'Заявка отправлена. Деньги не списаны.':op.endsWith('_rates')?'Сохранено.':op==='view'||op==='start'||op==='auto'||op==='renew'||op==='notify'?'':op==='request'?'Заявка отправлена. После одобрения вернись сюда.':op==='pair'?'Код сохранён. Обнови через минуту.':'Сохранено. Обнови через минуту.';
+   if(op==='view'||!v.admin)schedule(v);
   }catch(e){note.textContent=e instanceof TypeError?'Не удалось получить статус. Если интернет пропал, выключи GForce в WireGuard и повтори проверку.':e.message;if(!body.childElementCount)button(body,'Повторить',()=>send())}
   finally{pending=false;refresh.disabled=false;for(const b of body.querySelectorAll('button'))b.disabled=false}
  }
  document.addEventListener('visibilitychange',()=>{
-  if(opened&&!document.hidden&&panel.open&&!pending){opened=false;send()}
+  if(document.hidden){stopCheck();return}
+  if((opened||watchClient)&&panel.open&&!pending){opened=false;send()}
  });
 
 })();
