@@ -6,8 +6,9 @@
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark">
 <title>GForce VPN · Gsport Fitness</title>
-<link rel="stylesheet" href="/app/wireguard.css?v=2">
-<script defer src="/app/wireguard.js"></script>
+<link rel="stylesheet" href="/app/wireguard.css?v=3">
+<script defer src="/app/gforce-qr.js"></script>
+<script defer src="/app/wireguard.js?v=3"></script>
 </head>
 <body>
 <main>
@@ -17,6 +18,11 @@
 <h1 id="title">Готовим профиль…</h1>
 <p id="status" role="status">Ключ создаётся на этом устройстве.</p>
 <a hidden id="save" download="GForce.conf">Скачать GForce.conf ещё раз</a>
+<button id="qr-toggle" hidden>Показать QR-код</button>
+<div id="qr-area" hidden>
+<canvas id="qr" aria-label="Личный профиль WireGuard"></canvas>
+<p>На другом устройстве открой WireGuard → «+» → сканирование QR-кода. Код содержит личный ключ. Не пересылай его и не используй один профиль на двух устройствах.</p>
+</div>
 </section>
 <h2>Скачать WireGuard</h2>
 <nav class="gf-stores" aria-label="Скачать WireGuard">
@@ -25,8 +31,14 @@
 </nav>
 <div id="steps" hidden>
 <h2>Как подключиться</h2>
+<div class="example" aria-label="Пример импорта профиля">
+<div><strong>WireGuard</strong><b>＋</b></div>
+<div>Импорт из файла <span>→</span></div>
+<div>GForce.conf <span>✓</span></div>
+<div>GForce <i></i></div>
+</div>
 <ol>
-<li>На iPhone нажми «Поделиться» → «Сохранить в Файлы». На Android найди файл в загрузках.</li>
+<li id="platform-step">На iPhone нажми «Поделиться» → «Сохранить в Файлы». На Android найди файл в загрузках.</li>
 <li>В WireGuard нажми <strong>＋</strong>, выбери импорт из файла и открой <strong>GForce.conf</strong>.</li>
 <li>Включи GForce и разреши VPN. Подключение может занять до двух минут.</li>
 </ol>

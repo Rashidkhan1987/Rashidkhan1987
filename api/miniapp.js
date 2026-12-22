@@ -20,7 +20,12 @@ export default {async fetch(request){
   if(!user)return json({error:'Открой приложение заново из Telegram.'},401);
   // Only a signed coach program submission can use the larger bounded payload.
   if(raw.length>12000&&!(body.action==='coach_action'&&['training_plan','hyrox_plan'].includes(body.op)&&Array.isArray(body.days)))return json({error:'Слишком большой запрос.'},400);
-  if(body.action==='vpn')return json(await vpnAction({token,id:user.id,owner:administratorId(),db:storage,clubPath:clubPath(token),body}));
+  if(body.action==='vpn'){
+   // Only use the user object from the already validated Telegram payload.
+   const signed=JSON.parse(new URLSearchParams(body.initData).get('user'));
+   const name=typeof signed.first_name==='string'?signed.first_name.replace(/[\p{Cc}\p{Cf}]/gu,'').trim().slice(0,48):'';
+   return json(await vpnAction({token,id:user.id,name,owner:administratorId(),db:storage,clubPath:clubPath(token),body}));
+  }
   if(['ai_program_generate','ai_program_delete'].includes(body.action))return json(await aiProgramAction(token,user.id,body.action,body));
   if(body.action==='journal_dashboard')return json({journal:await journalDashboard(token,user.id)});
   if(['journal_save','journal_delete'].includes(body.action))return json(await journalAction(token,user.id,body.action,body));

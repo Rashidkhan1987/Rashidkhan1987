@@ -26,5 +26,28 @@
   el('title').textContent='Профиль готов';
   el('status').textContent='Если загрузка не началась, нажми кнопку ниже. Она сохранит тот же файл.';
   link.click();
+  const toggle=el('qr-toggle');
+  if(!toggle)return;
+  const hint=el('platform-step');
+  if(/iPhone|iPad|iPod/i.test(navigator.userAgent))hint.textContent='В окне GForce.conf нажми «Поделиться» → «Сохранить в Файлы».';
+  else if(/Android/i.test(navigator.userAgent))hint.textContent='Открой папку «Загрузки» и найди GForce.conf.';
+  if(!window.GForceQR)return;
+  const area=el('qr-area'),canvas=el('qr');
+  function hide(){
+   area.hidden=true;canvas.width=0;toggle.textContent='Показать QR-код';
+  }
+  toggle.hidden=false;
+  toggle.onclick=()=>{
+   if(!area.hidden)return hide();
+   const qr=new window.GForceQR(0,0);
+   qr.addData(lines.join('\n'));qr.make();
+   const n=qr.getModuleCount(),size=(n+8)*6;
+   canvas.width=canvas.height=size;
+   const ctx=canvas.getContext('2d');
+   ctx.fillStyle='white';ctx.fillRect(0,0,size,size);ctx.fillStyle='black';
+   for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))ctx.fillRect((x+4)*6,(y+4)*6,6,6);
+   area.hidden=false;toggle.textContent='Скрыть QR-код';
+  };
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)hide()});
  }catch{fail('Не удалось получить настройки. Вернись в Gsport и обнови раздел GForce VPN.')}
 })();

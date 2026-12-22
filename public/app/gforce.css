@@ -23,3 +23,9 @@
 #gf-panel .gf-stores a{display:grid;gap:3px;padding:11px 6px;text-align:center;text-decoration:none;color:#ffd500;background:#303030;border-radius:12px;font:700 15px/1.35 system-ui,sans-serif}
 #gf-panel .gf-stores a span{font-size:12px;color:#e6e6e6;font-weight:500}
 #gf-panel .gf-stores a:active{background:#454545}
+#gf-panel .gf-days{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#gf-panel .gf-days button{padding:8px 2px;color:#ffd500}
+#gf-panel .gf-stores .gf-choice{outline:1px solid #ffd500;order:-1}
+#gf-panel .gf-rest{color:#ffd500;font-weight:700;font-variant-numeric:tabular-nums}
+#gf-panel .gf-recent{color:#74e5a5}
+#gf-panel .gf-quiet{color:#ccc}
