@@ -17,8 +17,10 @@
 #hy-live .panel h2,#race-analysis h2{font-size:21px}
 #race-today .race-focus{background:linear-gradient(120deg,#2d2915,#1a1915);border-color:#665820}
 #race-today .race-focus small{color:#ffda32}
-.shell header .brand img.mark{display:block;flex:0 0 48px;width:48px;height:48px;object-fit:contain;border-radius:0;background:transparent;box-shadow:none}
-@media(max-width:359px){.shell header .brand img.mark{width:38px;height:38px;flex-basis:38px}}
+/* Crop only the square icon's transparent padding in the header. */
+.shell>header{flex-wrap:wrap}
+.shell header .brand img.mark{display:block;flex:none;width:96px;height:50px;object-fit:cover;object-position:center 46%;margin-inline:-8px;border-radius:0;background:transparent;box-shadow:none}
+@media(max-width:380px){.shell header .brand img.mark{width:80px;height:44px;margin-inline:-7px}}
 .shell:has(#home:not([hidden])) header #refresh:not([hidden]){display:grid;flex-shrink:0}
 #quick-ai[hidden]{display:none!important}
 
