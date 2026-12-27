@@ -8,12 +8,12 @@
 .pv-count{font-size:17px}
 .pv-list{display:grid;gap:11px;grid-template-columns:minmax(0,1fr)}
 #journal .pv-plan button,.pv-sheet button{box-sizing:border-box;cursor:pointer;min-height:44px;width:100%;margin:0;padding:0;color:inherit;background:transparent;border:0;box-shadow:none;font:inherit;letter-spacing:normal;text-transform:none}
-#journal .pv-plan button.pv-card{display:grid;grid-template-columns:clamp(44px,14vw,64px) 1fr 10px;gap:10px;align-items:center;text-align:left;white-space:normal;background:white;border-radius:16px;box-shadow:0 4px 12px #1013191a,0 1px 2px #10131913;padding:12px 10px;min-height:86px}
+#journal .pv-plan button.pv-card{display:grid;grid-template-columns:clamp(54px,17vw,80px) minmax(0,1fr);gap:10px;align-items:center;text-align:left;white-space:normal;background:white;border-radius:16px;box-shadow:0 4px 12px #1013191a,0 1px 2px #10131913;padding:12px 10px;min-height:86px}
 .pv-copy{min-width:0;display:grid;gap:4px}
 .pv-amount{color:#575960;font-size:14px}
-.pv-arrow,.pv-num{font-size:22px;color:#818387;text-align:center}
+.pv-num{font-size:22px;color:#818387;text-align:center}
 .pv-figure,.pv-map{display:flex;align-items:center;justify-content:center;position:relative}
-.pv-figure svg,.pv-map svg{width:100%;min-width:0;height:auto}
+.pv-figure>svg,.pv-map svg{width:100%;min-width:0;height:auto}
 #journal .pv-plan button.pv-start,.pv-sheet button.pv-done{display:block;background:#181818;color:#fff;border-radius:40px;width:88%;margin:5px auto 0;min-height:50px;font-weight:750;font-size:17px}
 html:has(dialog.pv-sheet[open]){overflow:hidden}
 dialog.pv-sheet{position:fixed;inset:auto 0 0;width:min(100%,540px);max-width:100%;max-height:92dvh;margin:auto auto 0;border:none;border-radius:24px 24px 0 0;padding:22px 18px max(14px,env(safe-area-inset-bottom));background:white}
@@ -26,12 +26,23 @@ dialog.pv-sheet[open]{display:flex;flex-direction:column;gap:12px}
 .pv-toggle{background:#eee;border-radius:24px;margin:12px 0}
 .pv-toggle .pv-tab[aria-pressed=true]{background:#181818;color:white;border-radius:24px}
 .pv-target{margin-bottom:10px;color:#54565b}
-.pv-content .pv-figure{border:1px solid #babbbd;border-radius:14px;padding:8px 8px 18px}
-.pv-content .pv-figure svg{max-height:clamp(106px,19dvh,170px);max-width:48%}
-.pv-content .pv-map svg{max-width:44%;max-height:24dvh}
-.pv-content button.pv-video{position:absolute;bottom:4px;right:5px;width:auto;background:#181818;color:white;font-size:13px;border-radius:20px;padding:6px 11px;min-height:32px}
+.pv-content .pv-figure{border:1px solid #babbbd;border-radius:14px;padding:8px 6px 24px}
+.pv-content .pv-figure>svg{max-height:26dvh;max-width:100%;overflow:hidden}
+.pv-content .pv-map svg{max-width:90%;max-height:28dvh}
+.pv-content button.pv-video{position:absolute;bottom:3px;right:5px;width:34px;background:white;color:#181818;border:2px solid currentColor;font-size:14px;border-radius:50%;padding:0 0 0 2px;min-height:34px}
 .pv-tags{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0}
 .pv-tag{background:#f0f0f1;border-radius:22px;font-size:13px;padding:7px 11px}
 .pv-tag:before{content:'●';margin-right:6px;color:#ef4942}
 .pv-sheet .pv-note{margin:7px 0 16px;color:#333;line-height:1.55}
 #journal .pv-plan button:active,.pv-sheet button:active{opacity:.75}
+#journal .pv-plan .pv-card .pv-figure>svg{height:70px;overflow:hidden}
+#journal .pv-plan .pv-card{padding:12px;min-height:98px}
+#journal .pv-plan .pv-name{font-size:16px;line-height:1.25}
+.pv-content .pv-figure{background:white}
+.pv-content .pv-focus{font-size:17px}
+.pv-content .pv-tag{background:#eee;color:#222}
+.pv-sheet .pv-video:after{content:"";position:absolute;inset:-6px}
+@media(prefers-reduced-motion:no-preference){
+ dialog.pv-sheet[open]{animation:pv-rise .2s ease-out}
+ @keyframes pv-rise{from{transform:translateY(12%);opacity:0}to{transform:none;opacity:1}}
+}
