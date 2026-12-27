@@ -189,7 +189,7 @@ dialog.pv-sheet[open]{display:flex;flex-direction:column;gap:12px}
 #journal form .rest-picker strong{font-size:18px;line-height:1.1;color:white;letter-spacing:-.5px}
 #journal form .rest-dial.long-time strong{font-size:15px}
 #journal form .rest-picker b{font-size:11px;font-weight:600;line-height:1.1;color:#d0d1d3}
-#journal form .rest-picker select{
+#journal form .rest-picker button.rest-edit{
  position:absolute;inset:0;width:100%;height:100%;min-height:0;opacity:0;
  cursor:pointer;touch-action:manipulation;font-size:16px;padding:0
 }
@@ -281,3 +281,17 @@ dialog.pv-sheet[open]{display:flex;flex-direction:column;gap:12px}
 #journal .exercise-swipe>.journal-exercise:not(:has(.ex-groups:not([hidden]))){touch-action:pan-y pinch-zoom}
 #journal .exercise-swipe .pv-name,#journal .exercise-swipe .section-title{touch-action:pan-y pinch-zoom;user-select:none}
 @media(prefers-reduced-motion:reduce){#journal .exercise-swipe>.journal-exercise,#journal .exercise-swipe>.swipe-delete{transition:none}}
+
+dialog.rest-editor{width:min(320px,90vw);padding:20px;box-sizing:border-box;border:1px solid #393939;border-radius:22px;background:#191a1c;color:white;color-scheme:dark;margin:auto}
+dialog.rest-editor::backdrop{background:#000a}
+.rest-editor form{display:grid;gap:12px;text-align:center}
+.rest-editor strong{font-size:20px}
+.rest-editor form>div{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.rest-editor label{display:grid;gap:5px;font-size:14px;color:#ccc;min-width:0}
+.rest-editor input{box-sizing:border-box;width:100%;min-width:0;background:#101010;color:white;border:1px solid #555;border-radius:12px;font:bold 28px system-ui;text-align:center;padding:10px 0}
+.rest-editor input:focus{outline:2px solid #ffda24}
+.rest-editor small:empty{display:none}
+.rest-editor small{color:#ffda24}
+.rest-editor button{border:0;background:#303134;color:white;min-height:44px;border-radius:14px;font-size:16px;font-weight:650}
+.rest-editor button[type=submit]{background:#ffda24;color:#111}
+.rest-editor button.text-button{background:none;color:#ccc}

@@ -710,24 +710,55 @@ function personalRecords(sessions,exercises){
  return exercises.filter(e=>past.has(e.name.trim().toLocaleLowerCase('ru'))&&Math.max(...e.sets.map(x=>x.weight))>past.get(e.name.trim().toLocaleLowerCase('ru'))).map(e=>e.name+' '+Math.max(...e.sets.map(x=>x.weight))+' кг');
 }
 // Carry the chosen interval between workouts in this WebView. Each new dial starts on its cover.
-let restChoice='90';
+let restChoice=90,lastRest=90;
+function editRestTime(apply){
+ const dialog=el('dialog',undefined,'rest-editor'),editor=el('form');
+ dialog.setAttribute('aria-label','Время отдыха');
+ const fields=el('div'),error=el('small','');
+ error.setAttribute('role','alert');
+ const field=(label,value,length)=>{
+  const wrap=el('label',label),input=el('input');
+  input.type='text';input.inputMode='numeric';input.maxLength=length;
+  input.value=String(value).padStart(2,'0');input.placeholder='00';
+  input.addEventListener('focus',()=>input.select());
+  wrap.append(input);fields.append(wrap);return input;
+ };
+ const minutes=field('Минуты',Math.floor(lastRest/60),2);
+ const seconds=field('Секунды',lastRest%60,4);
+ const save=el('button','Установить');save.type='submit';
+ const choose=value=>{dialog.close();apply(value)};
+ editor.addEventListener('submit',event=>{
+  event.preventDefault();
+  const m=minutes.value.trim(),s=seconds.value.trim(),total=Number(m)*60+Number(s);
+  if(!/^\d{0,2}$/.test(m)||!/^\d{0,4}$/.test(s)||total<1||total>5999){
+   error.textContent='Укажи время от 1 секунды до 99 минут 59 секунд.';return;
+  }
+  choose(total);
+ });
+ editor.append(el('strong','Время отдыха'),fields,error,save,
+  jbutton('↑ Секундомер',()=>choose('up')),jbutton('Отмена',()=>dialog.close(),'text-button'));
+ dialog.append(editor);dialog.addEventListener('close',()=>dialog.remove());
+ document.body.append(dialog);dialog.showModal();minutes.focus();minutes.select();
+}
 function restTracker(form,draft){
  const panel=el('div',undefined,'rest-tracker'),count=el('b'),clock=el('strong','01:30'),note=el('small','');
- const seconds=el('select');seconds.setAttribute('aria-label','Таймер отдыха или секундомер');
- const up=el('option','↑ Секундомер');up.value='up';seconds.append(up);
+ let interval=restChoice;
  const format=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
- for(let n=15;n<=600;n+=5){
-  const option=el('option','↓ Отдых '+format(n));option.value=n;seconds.append(option);
- }
- seconds.value=restChoice;clock.setAttribute('role','timer');note.setAttribute('role','status');
+ clock.setAttribute('role','timer');note.setAttribute('role','status');
  const dial=el('div',undefined,'rest-dial'),toggle=el('button',undefined,'rest-toggle'),icon=el('span',undefined,'rest-symbol');
  toggle.type='button';icon.setAttribute('aria-hidden','true');
  toggle.append(icon);
  const picker=el('div',undefined,'rest-picker');
- picker.append(clock,count,seconds);
+ const edit=jbutton('',()=>editRestTime(value=>{
+  interval=restChoice=value;
+  if(value!=='up')lastRest=value;
+  if(started!==null)start(current);else stop();
+ }),'rest-edit');
+ edit.setAttribute('aria-label','Изменить время отдыха или включить секундомер');
+ picker.append(clock,count,edit);
  dial.append(toggle,picker);
  let started=null,handle=null,current=null,duration=0;
- const upwards=()=>seconds.value==='up';
+ const upwards=()=>interval==='up';
  function paint(ms){
   const n=Math.max(0,upwards()?Math.floor(ms/1000):Math.ceil(ms/1000));
   clock.textContent=format(n);
@@ -737,12 +768,12 @@ function restTracker(form,draft){
  }
  function mode(running){
   dial.classList.toggle('running',running);
-  toggle.setAttribute('aria-label',upwards()?(running?'Остановить секундомер':'Запустить секундомер с нуля'):(running?'Остановить таймер отдыха':'Запустить таймер отдыха на '+seconds.value+' с'));
+  toggle.setAttribute('aria-label',upwards()?(running?'Остановить секундомер':'Запустить секундомер с нуля'):(running?'Остановить таймер отдыха':'Запустить таймер отдыха на '+interval+' с'));
   toggle.setAttribute('aria-pressed',String(running));
  }
  function stop(){
   clearInterval(handle);handle=null;current=null;started=null;note.textContent='';
-  mode(false);paint(upwards()?0:Number(seconds.value)*1000);
+  mode(false);paint(upwards()?0:interval*1000);
  }
  function update(){
   if(!form.isConnected){stop();return}
@@ -761,7 +792,7 @@ function restTracker(form,draft){
   count.setAttribute('aria-label','Выполнено подходов: '+done+' из '+total);
  }
  function start(mark){
-  stop();current=mark;duration=upwards()?0:Number(seconds.value)*1000;started=Date.now();
+  stop();current=mark;duration=upwards()?0:interval*1000;started=Date.now();
   mode(true);handle=setInterval(update,250);update();
  }
  toggle.addEventListener('click',()=>{
@@ -769,13 +800,8 @@ function restTracker(form,draft){
   const elapsed=Date.now()-started;
   stop();if(upwards())paint(elapsed);
  });
- seconds.addEventListener('change',()=>{
-  restChoice=seconds.value;
-  const running=started!==null;
-  if(running)start(current);else stop();
- });
  stop();panel.append(dial,note);form.append(panel);
- return {dial,seconds,stop,refresh,complete(mark){this.refresh();start(mark)},undo(mark){if(mark===current){stop();paint(0)}this.refresh()},
+ return {dial,stop,refresh,complete(mark){this.refresh();start(mark)},undo(mark){if(mark===current){stop();paint(0)}this.refresh()},
   notice:t=>{note.textContent=t},previous:name=>previousStrengthSets(journalData?.sessions||[],name)};
 }
 function periodTotals(sessions,days,now=Date.now()){

@@ -299,3 +299,23 @@ test('plus below the AI plan opens an inline row on the selected day without sta
  assert.equal(run('journalDraft'),null);
  assert.ok(find(root,'Отдельная тренировка вручную'));
 });
+test('rest dial accepts an exact interval, rejects zero, preserves cancellation and switches to stopwatch',()=>{
+ const {ctx,run}=setup(),body=new Node('body'),form=new Node('form');
+ let now=0,tick;
+ ctx.Date={now:()=>now};ctx.setInterval=f=>{tick=f;return 1};ctx.clearInterval=()=>{};
+ ctx.form=form;form.isConnected=true;ctx.document={body};
+ ctx.el=(tag,t)=>Object.assign(new Node(tag,t),{focus(){},select(){},showModal(){},close(){this.listeners.close()}});
+ run('restTracker(form,{})');
+ assert.equal(all(form,n=>n.tag==='select').length,0);
+ const edit=all(form,n=>n.tag==='button')[1];
+ edit.click();
+ const [m,s]=all(body,n=>n.tag==='input');
+ const submit=()=>all(body,n=>n.tag==='form')[0].listeners.submit({preventDefault(){}});
+ m.value=s.value='0';submit();assert.equal(body.children.length,1);
+ m.value='2';s.value='07';submit();assert.ok(find(form,'02:07'));
+ all(form,n=>n.tag==='button')[0].click();now=1000;tick();assert.ok(find(form,'02:06'));
+ edit.click();find(body,'Отмена').click();assert.ok(find(form,'02:06'));
+ edit.click();find(body,'↑ Секундомер').click();now=4000;tick();assert.ok(find(form,'00:03'));
+ edit.click();assert.deepEqual(all(body,n=>n.tag==='input').map(n=>n.value),['02','07']);
+ submit();now+=127000;tick();assert.ok(find(form,'Отдых завершён'));
+});
