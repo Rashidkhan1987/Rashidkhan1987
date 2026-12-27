@@ -587,7 +587,7 @@ function restTracker(form,draft){
   try{tg?.HapticFeedback?.notificationOccurred('success')}catch{}
  }
  function refresh(){
-  if(current&&!form.contains(current))stop();
+  if(current&&!form.contains(current)){stop();paint(0)}
   const total=form.querySelectorAll('.set-mark').length,done=form.querySelectorAll('.set-mark[aria-pressed="true"]').length;
   count.textContent=done+' / '+total;
   count.setAttribute('aria-label','Выполнено подходов: '+done+' из '+total);
@@ -599,7 +599,7 @@ function restTracker(form,draft){
  moveRestDial(dial,()=>end?stop():start(null));
  seconds.addEventListener('change',()=>{if(!end)stop()});
  stop();panel.append(dial,note);form.append(panel);
- return {seconds,stop,refresh,complete(mark){this.refresh();start(mark)},undo(mark){if(mark===current)stop();this.refresh()},
+ return {seconds,stop,refresh,complete(mark){this.refresh();start(mark)},undo(mark){if(mark===current){stop();paint(0)}this.refresh()},
   notice:t=>{note.textContent=t},previous:name=>previousStrengthSets(journalData?.sessions||[],name)};
 }
 function periodTotals(sessions,days,now=Date.now()){
