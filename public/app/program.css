@@ -164,3 +164,29 @@ dialog.pv-sheet[open]{display:flex;flex-direction:column;gap:12px}
  #journal .pv-inline .journal-set button.set-mark{width:38px;min-height:38px}
  #journal .pv-inline .pv-tools summary{right:42px}
 }
+
+/* Floating rest clock, scoped to the current strength form. */
+#journal form .rest-tracker{display:contents}
+#journal form .rest-tracker>small:empty{display:none}
+#journal .pv-inline .rest-tracker>small:not(:empty){color:#414449}
+#journal form .rest-dial{
+ position:fixed;z-index:30;top:calc(100dvh - 184px);left:calc(100% - 92px);
+ width:82px;height:82px;min-height:82px;border-radius:50%;box-sizing:border-box;
+ padding:8px 0;margin:0;border:1px solid #292a2b;
+ display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;
+ background:radial-gradient(circle closest-side,#171819 87%,transparent 90%),
+ conic-gradient(#ffda24 var(--remaining,100%),#48494c 0);
+ color:white;box-shadow:0 3px 12px #0005,0 0 0 2px #1119;
+ font-family:system-ui,sans-serif;font-variant-numeric:tabular-nums;
+ cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
+ -webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
+ transition:none;transform:none
+}
+#journal form .rest-dial:active,#journal form .rest-dial.dragging{transform:none;cursor:grabbing}
+#journal form .rest-dial>*{pointer-events:none}
+#journal form .rest-dial strong{font-size:18px;line-height:1.1;color:white;letter-spacing:-.5px}
+#journal form .rest-dial b{font-size:11px;font-weight:600;line-height:1.1;color:#d0d1d3}
+#journal form .rest-symbol{display:block;width:13px;height:13px;background:#ffda24;clip-path:polygon(12% 0,100% 50%,12% 100%)}
+#journal form .running .rest-symbol{clip-path:none;border-radius:3px}
+#journal .pv-inline>:is(details, .rest-tracker) select{max-width:100%}
+#journal .pv-inline:not(.pv-staged) .pv-hero{display:flex;justify-content:flex-end;align-items:flex-start}
