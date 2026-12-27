@@ -201,3 +201,40 @@ dialog.pv-sheet[open]{display:flex;flex-direction:column;gap:12px}
 #journal .pv-inline:not(.pv-staged) .pv-hero .pv-heading{font-size:17px;line-height:1.15}
 #journal .pv-inline:not(.pv-staged) .pv-equipment{font-size:11px;line-height:1.2;margin:0}
 #journal form .pv-hero .rest-dial{position:absolute;right:10px;top:50%;margin:-41px 0 0;z-index:2}
+
+#journal .pv-picture[role=button]{
+ cursor:zoom-in;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;
+ -webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;border-radius:9px
+}
+#journal .pv-picture[role=button] *{pointer-events:none;-webkit-touch-callout:none}
+#journal .pv-picture[role=button]:focus-visible{outline:2px solid #e9be13}
+.pv-motion{
+ position:fixed;inset:0;z-index:10000;display:flex;justify-content:center;align-items:center;
+ background:#090a0db3;pointer-events:none;user-select:none;
+ padding:calc(12px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom));box-sizing:border-box
+}
+.pv-motion.above{align-items:flex-start;padding-top:max(5vh,env(safe-area-inset-top))}
+.pv-motion.below{align-items:flex-end;padding-bottom:max(5vh,env(safe-area-inset-bottom))}
+.pv-motion-card{
+ width:min(100%,430px);max-height:88vh;max-height:88dvh;display:grid;
+ grid-template-rows:auto minmax(0,1fr) auto;gap:10px;overflow:hidden;padding:18px;
+ color:#17181a;background:white;border-radius:23px;box-shadow:0 12px 50px #0005;
+ font:15px/1.38 system-ui,sans-serif;box-sizing:border-box;overflow-wrap:anywhere
+}
+.pv-motion-title{font-size:18px;line-height:1.2}
+.pv-motion-tip{font-size:14px;color:#424448}
+.pv-motion-stage{position:relative;height:min(78vw,43vh,350px);min-height:0;max-height:100%}
+.pv-motion-stage.still{height:min(44vw,38vh,240px)}
+.pv-motion-stage .pv-figure{position:absolute;inset:0;background:white}
+.pv-motion-stage .pv-figure>svg{width:100%;height:100%;overflow:hidden}
+.pv-motion-stage .pv-figure+.pv-figure{animation:pv-repetition 1.8s steps(1,end) infinite}
+@keyframes pv-repetition{0%,100%{visibility:hidden}50%{visibility:visible}}
+@media(prefers-reduced-motion:no-preference){
+ .pv-motion-card{animation:pv-enlarge .16s ease-out}
+ @keyframes pv-enlarge{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
+}
+@media(max-height:495px){
+ .pv-motion-card{grid-template-columns:45% 1fr;grid-template-rows:auto 1fr;padding:12px;width:min(100%,620px)}
+ .pv-motion-stage{grid-area:1/1/3/2;height:min(62vh,240px)}
+ .pv-motion-tip{font-size:12px}
+}

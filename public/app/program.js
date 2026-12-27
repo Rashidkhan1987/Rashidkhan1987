@@ -40,13 +40,77 @@ const programView=(()=>{
   pushup:[5,40,450,0],pullup:[5,485,1025,1],triceps:[5,1026,1536,1],
   lunge:[6,0,519,1],wallball:[6,520,1075,0],plank:[6,1110,1490,0]
  };
- function figure(e,steps=false){
+ function figure(e,steps=false,column=null){
   if(!plates[e.id])return anatomy(e);
   const box=node('div','figure'),[plate,top,end,col]=plates[e.id];
   const frame=(x,w)=>'<svg aria-hidden="true" overflow="hidden" viewBox="0 0 '+w+' '+(end-top)+'"><svg width="'+w+'" height="'+(end-top)+'" overflow="hidden"><image x="'+(-x)+'" y="'+(-top)+'" href="/app/images/motion-'+plate+'.webp" width="1024" height="1536"/></svg></svg>';
-  box.innerHTML=steps?frame(0,1024):frame(512*col,512);
+  box.innerHTML=steps?frame(0,1024):frame(512*(column??col),512);
   return box;
  }
+ // A short tap stays in the journal. A hold previews the two illustrated phases.
+ let held=null;
+ function releasePreview(){
+  if(!held)return;
+  const h=held;held=null;
+  clearTimeout(h.timer);
+  h.overlay?.remove();
+  h.anchor.setAttribute('aria-expanded','false');
+  if(h.anchor.hasPointerCapture?.(h.pointer))h.anchor.releasePointerCapture(h.pointer);
+ }
+ function beginPreview(anchor,e,pointer,x,y){
+  if(held||!e||!plates[e.id])return;
+  const h={anchor,pointer,x,y};
+  held=h;
+  h.timer=setTimeout(()=>{
+   if(held!==h)return;
+   if(!anchor.isConnected||!anchor.getClientRects().length){releasePreview();return}
+   const overlay=node('div','motion'),card=node('div','motion-card'),stage=node('div','motion-stage');
+   h.overlay=overlay;
+   overlay.setAttribute('aria-hidden','true');
+   const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+   if(e.id==='plank'||reduced){
+    stage.append(figure(e,true));stage.classList.add('still');
+   }else{
+    stage.append(figure(e,false,0),figure(e,false,1));
+   }
+   card.append(node('strong','motion-title',e.name),stage,node('span','motion-tip',e.tip));
+   overlay.append(card);
+   overlay.classList.add(y>window.innerHeight/2?'above':'below');
+   anchor.setAttribute('aria-expanded','true');
+   document.body.append(overlay);
+  },380);
+ }
+ function bindPreview(picture){
+  picture.addEventListener('contextmenu',ev=>{if(picture.exercise)ev.preventDefault()});
+  picture.addEventListener('pointerdown',ev=>{
+   if(held||ev.button!==0||ev.isPrimary===false||!picture.exercise)return;
+   picture.setPointerCapture?.(ev.pointerId);
+   beginPreview(picture,picture.exercise,ev.pointerId,ev.clientX,ev.clientY);
+  });
+  picture.addEventListener('pointermove',ev=>{
+   if(held?.anchor!==picture||held.pointer!==ev.pointerId||held.overlay)return;
+   if(Math.hypot(ev.clientX-held.x,ev.clientY-held.y)>10)releasePreview();
+  });
+  for(const type of ['pointerup','pointercancel','lostpointercapture']){
+   picture.addEventListener(type,ev=>{
+    if(held?.anchor===picture&&held.pointer===ev.pointerId)releasePreview();
+   });
+  }
+  picture.addEventListener('keydown',ev=>{
+   if(ev.key!==' '&&ev.key!=='Enter')return;
+   ev.preventDefault();
+   if(!ev.repeat)beginPreview(picture,picture.exercise,-1,0,picture.getBoundingClientRect().top);
+  });
+  picture.addEventListener('keyup',ev=>{
+   if(held?.anchor===picture&&(ev.key===' '||ev.key==='Enter'))releasePreview();
+  });
+  picture.addEventListener('blur',()=>{if(held?.anchor===picture&&held.pointer===-1)releasePreview()});
+ }
+ globalThis.window?.addEventListener?.('blur',releasePreview);
+ globalThis.window?.addEventListener?.('pagehide',releasePreview);
+ globalThis.window?.addEventListener?.('scroll',releasePreview,{passive:true});
+ globalThis.document?.addEventListener?.('visibilitychange',releasePreview);
+ globalThis.document?.addEventListener?.('keydown',ev=>{if(ev.key==='Escape')releasePreview()});
  function target(x){return x.sets+' × '+x.reps+' повт.'+(x.weight!=null?' · '+x.weight+' кг':'')}
  function open(x,e){
   const sheet=node('dialog','sheet'),content=node('div','content'),tabs=node('div','tabs');
@@ -162,6 +226,7 @@ const programView=(()=>{
    extra.open=!name.value;
    extra.addEventListener('invalid',()=>extra.open=true,true);
    const title=node('strong','name'),picture=node('div','picture');
+   bindPreview(picture);
    const count=el('input');count.type='number';count.inputMode='numeric';count.min=1;count.max=10;count.step=1;
    count.value=sets.length;count.required=true;count.className='pv-quantity';
    const undo=button('↶',()=>{
@@ -192,6 +257,11 @@ const programView=(()=>{
     if(lastName!==name.value){
      lastName=name.value;
      const e=lookup(lastName);
+     if(held?.anchor===picture)releasePreview();
+     picture.exercise=e&&plates[e.id]?e:null;
+     picture.tabIndex=picture.exercise?0:-1;
+     picture.setAttribute('role',picture.exercise?'button':'presentation');
+     picture.setAttribute('aria-label',picture.exercise?'Удерживайте для показа техники: '+e.name:'');
      picture.replaceChildren(e?figure(e):node('span','num',String(i+1).padStart(2,'0')));
      title.textContent=lastName||'Новое упражнение';
     }
