@@ -90,102 +90,132 @@ const programView=(()=>{
   sheet.append(node('h2','title',x.name),tabs,content,button('Готово',close,'done'));
   document.body.append(sheet);sheet.showModal();
  }
- function draw(detail,day,start,label){
-  const hero=node('div','hero'),items=day.exercises.map(x=>[x,lookup(x.name)]);
-  const equipment=[...new Set(items.flatMap(([,e])=>e?e.equipment.split(', '):[]))];
-  hero.append(node('h3','heading',day.title),node('span','equipment',equipment.join(' · ')||'Силовая тренировка'));
-  const list=node('div','list');
-  items.forEach(([x,e],i)=>{
-   const b=button('',()=>b.liveOpen?b.liveOpen():open(x,e),'card'),copy=node('span','copy');
-   copy.append(node('strong','name',x.name),node('span','amount',x.baseReps?progressLabel(x):target(x)));
-   b.append(e?figure(e):node('span','num',String(i+1).padStart(2,'0')),copy);
-   list.append(b);
-  });
-  const wrap=node('div','plan');
-  const launch=button('▶ Старт',()=>start(wrap),'start');
-  launch.setAttribute('aria-label',label+' · '+day.title);
-  hero.append(launch);
-  const count=node('strong','count','Упражнения · '+items.length);
-  const sets=items.reduce((sum,[x])=>sum+Number(x.sets),0);
-  if(sets)count.append(node('span','sets','Подходы · '+sets));
-  wrap.append(hero,count,list);
-  detail.replaceChildren(wrap);
+ function draw(detail,day,label){
+  // Stage a local form. Only Start or a valid check-in makes it the active draft.
+  detail.replaceChildren();
+  renderJournalForm(detail,{day,label},buildJournalDraft(day));
  }
  draw.bodyweight=name=>/вес тела/i.test(lookup(name)?.equipment||'');
  draw.live=(form,preview,draft,exercises,tracker)=>{
-  const prior=preview?[...preview.querySelectorAll('.pv-card')]:[];
-  const hero=preview?.querySelector('.pv-hero')||node('div','hero');
-  hero.querySelector('.pv-start')?.remove();
-  if(!hero.children.length)hero.append(node('h3','heading',draft.title));
+  const hero=node('div','hero'),total=node('strong','count');
+  const equipment=[...new Set(draft.exercises.flatMap(x=>lookup(x.name)?.equipment.split(', ')||[]))];
+  hero.append(node('h3','heading',draft.title),node('span','equipment',equipment.join(' · ')||'Силовая тренировка'));
   const meta=form.querySelector('details'),rest=form.querySelector('.rest-tracker');
-  const total=node('strong','count'),helper=node('p','help','Отмечай выполненные подходы галочкой. Без отягощения укажи 0 кг.');
-  form.classList.add('pv-session');
-  form.replaceChildren(hero,total,rest,exercises,helper,meta);
+  form.classList.add('pv-session','pv-inline');
+  form.replaceChildren(hero,total,exercises,rest,meta);
+  const activate=()=>{
+   if(journalDraft===draft)return true;
+   if(journalBusy||journalDraft||!form.isConnected)return false;
+   journalDraft=draft;draft.date=dayKey(Date.now());
+   const date=meta.querySelector('input[type=date]');
+   date.max=draft.date;date.value=draft.date;
+   form.classList.remove('pv-staged');
+   launch.remove();
+   const board=form.closest('.pv-board');
+   const root=journalRoot();
+   // Keep the current calendar and rows fixed while preventing another start.
+   if(board){
+    for(const b of board.querySelectorAll('button'))if(!form.contains(b))b.disabled=true;
+    for(const child of root.children)if(child!==board)child.hidden=true;
+   }else{
+    for(const child of root.children)if(!child.contains(form))child.hidden=true;
+   }
+   return true;
+  };
+  const launch=button('▶ Старт',activate,'start');
+  if(preview){
+   launch.setAttribute('aria-label',preview.label+' · '+draft.title);
+   form.classList.add('pv-staged');hero.append(launch);
+  }
   const baseRefresh=tracker.refresh;
   tracker.refresh=()=>{
    baseRefresh();
    const boxes=exercises.querySelectorAll('.journal-exercise');
-   let completed=0;
-   boxes.forEach((box,i)=>{if(box.updateProgress?.(i))completed++});
-   total.textContent='Упражнения · '+completed+' из '+boxes.length;
+   let completed=0,planned=0;
+   boxes.forEach((box,i)=>{
+    if(box.updateProgress?.(i))completed++;
+    planned+=box.querySelectorAll('.set-mark').length;
+   });
+   total.replaceChildren(node('span','summary','Упражнения · '+(completed?completed+'/':'')+boxes.length),node('span','sets','Подходы · '+planned));
   };
   tracker.decorateSet=(line,set,mark)=>{
-   const {reps,weight}=set;
-   const step=(label,delta)=>{
-    const control=button(label,()=>{
-     const value=Math.max(1,Math.min(100,(parseInt(reps.value,10)||0)+delta));
-     if(String(value)===reps.value)return;
-     reps.value=String(value);
-     reps.dispatchEvent(new Event('input',{bubbles:true}));
-    },'step');
-    control.setAttribute('aria-label',delta>0?'Добавить повторение':'Убрать повторение');
-    return control;
-   };
-   const remove=line.querySelector('.journal-remove');
-   const adjust=node('div','adjust'),num=node('span','number');
-   reps.inputMode='numeric';weight.inputMode='decimal';weight.placeholder='кг';
-   adjust.append(step('−',-1),reps,step('+',1));
-   line.replaceChildren(num,adjust,weight,mark,remove);
-   line.numberRow=(i,name)=>{
-    const desc=name+', подход '+(i+1);
-    num.textContent=i+1;
-    reps.setAttribute('aria-label','Повторы, '+desc);
-    weight.setAttribute('aria-label','Вес в кг, '+desc);
-    mark.setAttribute('aria-label',(set.done?'Снять отметку, ':'Выполнено, ')+desc);
-    remove.setAttribute('aria-label','Удалить, '+desc);
-   };
+   set.reps.inputMode='numeric';set.weight.inputMode='decimal';set.weight.placeholder='кг';
+   const score=node('small','score');
+   line.replaceChildren(set.reps,node('span','unit','повт.'),set.weight,node('span','unit','кг'),mark,score);
+   mark.addEventListener('click',ev=>{
+    if(!set.done&&(!set.reps.value||!set.reps.checkValidity()||set.weight.value===''||!set.weight.checkValidity())){
+     ev.stopImmediatePropagation();
+     const input=!set.reps.value||!set.reps.checkValidity()?set.reps:set.weight;
+     input.focus();input.setCustomValidity(input===set.weight?'Укажи вес от 0 до 1000 кг. Без отягощения — 0.':'Укажи от 1 до 100 повторений.');
+     input.reportValidity();input.setCustomValidity('');return;
+    }
+    if(!activate())ev.stopImmediatePropagation();
+   },true);
   };
-  tracker.decorateExercise=({box,name,sets,source},rows,index)=>{
-   const extra=el('details',undefined,'pv-edit');
-   extra.append(el('summary','Изменить'));
+  tracker.decorateExercise=({box,name,sets,source},rows,index,addSet)=>{
+   const extra=el('details',undefined,'pv-tools');
+   const toggle=el('summary','•••');
+   toggle.setAttribute('aria-label','Настройки упражнения');
+   extra.append(toggle);
    while(box.firstChild!==rows)extra.append(box.firstChild);
    extra.open=!name.value;
    extra.addEventListener('invalid',()=>extra.open=true,true);
-   const header=prior.shift()||button('',()=>header.liveOpen(),'card');
-   header.originalImage=header.querySelector('.pv-figure');
-   const badge=node('span','badge'),caption=node('span','amount'),copy=node('span','copy'),title=node('strong','name');
-   copy.append(title,caption);
-   const describe=()=>({name:name.value,sets:sets.length,reps:source.target??sets[0]?.reps.value,weight:source.fixed?source.sets?.[0]?.weight:null});
-   header.liveOpen=()=>open(describe(),lookup(name.value));
+   const title=node('strong','name'),picture=node('div','picture');
+   const count=el('input');count.type='number';count.inputMode='numeric';count.min=1;count.max=10;count.step=1;
+   count.value=sets.length;count.required=true;count.className='pv-quantity';
+   const undo=button('↶',()=>{
+    const last=sets.filter(s=>s.done).at(-1);if(last)last.mark.click();
+   },'undo');
+   const technique=button('Техника и результаты',()=>open({name:name.value,sets:sets.length,reps:source.target??sets[0]?.reps.value,weight:null},lookup(name.value)),'tech');
+   extra.append(technique);
+   box.replaceChildren(picture,title,count,node('span','times','×'),rows,undo,extra);
+   const resize=()=>{
+    const n=Number(count.value),min=Math.max(1,sets.filter(s=>s.done).length);
+    if(!Number.isInteger(n)||n<min||n>10)return;
+    while(sets.length<n){
+     const prev=sets.at(-1);
+     addSet({reps:prev?.reps.value??'',weight:prev?.weight.value??''});
+    }
+    while(sets.length>n){
+     let pos=sets.length-1;while(pos>=0&&sets[pos].done)pos--;
+     if(pos<0)break;
+     sets[pos].line.remove();sets.splice(pos,1);
+    }
+    tracker.refresh();
+   };
+   count.addEventListener('input',resize);
+   count.addEventListener('change',()=>{resize();count.value=sets.length});
+   count.addEventListener('blur',()=>{count.value=sets.length});
    let lastName;
-   const labels=node('div','labels');
-   labels.append(el('span','№'),el('span','Повторы'),el('span','Вес, кг'),el('span','Готово'));
-   box.prepend(header,labels);
-   box.append(extra);
    box.updateProgress=i=>{
     if(lastName!==name.value){
      lastName=name.value;
      const e=lookup(lastName);
-     const image=index===i&&lastName===source.name&&header.originalImage;
-     header.replaceChildren(e?(image||figure(e)):node('span','num',String(i+1).padStart(2,'0')),copy,badge);
+     picture.replaceChildren(e?figure(e):node('span','num',String(i+1).padStart(2,'0')));
      title.textContent=lastName||'Новое упражнение';
     }
     const done=sets.filter(s=>s.done).length,all=done>0&&done===sets.length;
-    caption.textContent='Подходы '+done+' / '+sets.length+(source.target?' · '+source.target+' повт.':'');
-    badge.textContent=all?'✓':'';
-    badge.setAttribute('aria-label',all?'Упражнение выполнено':'');
+    const current=sets.find(s=>!s.done)||sets.at(-1);
+    if(current&&current!==box.lastSet&&!current.done&&box.lastSet?.done&&current.weight.value===''){
+     current.weight.value=box.lastSet.weight.value;
+    }
+    box.lastSet=current;
+    count.min=Math.max(1,done);
+    if(document.activeElement!==count)count.value=sets.length;
+    count.setAttribute('aria-label','Количество подходов · '+lastName);
+    undo.hidden=!done||all;
+    undo.setAttribute('aria-label','Отменить последний подход · '+lastName);
     box.classList.toggle('pv-finished',all);
-    [...rows.children].forEach((row,n)=>row.numberRow(n,lastName));
+    for(const [n,set] of sets.entries()){
+     set.line.hidden=set!==current;
+     if(set!==current)continue;
+     const desc=lastName+', подход '+(n+1);
+     set.reps.readOnly=set.weight.readOnly=all;
+     set.reps.setAttribute('aria-label','Повторения · '+desc);
+     set.weight.setAttribute('aria-label','Вес в кг · '+desc);
+     set.mark.setAttribute('aria-label',(all?'Отменить последний подход · ':'Завершить · ')+desc);
+     set.line.querySelector('.pv-score').textContent=done+'/'+sets.length;
+    }
     return all;
    };
    name.addEventListener('change',tracker.refresh);
@@ -269,7 +299,7 @@ const programView=(()=>{
    if(!available)return;
    if(p.id==='ai')journalAIDay=i;else if(p.id==='coach')journalPlanDay=i;
    const preview=p.id==='ai'?adjustedAIDay(day):day;
-   draw(detail,preview,view=>startJournal(day,true,view),'Начать тренировку');
+   draw(detail,preview,'Начать тренировку');
    if(preview!==day)detail.append(button('Начать без прибавки',()=>startJournal(day,false),'return'));
   }
   board.append(cal,info,tabs,choices,detail);
