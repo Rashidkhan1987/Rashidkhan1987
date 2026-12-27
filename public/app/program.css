@@ -247,3 +247,9 @@ dialog.pv-sheet[open]{display:flex;flex-direction:column;gap:12px}
 .pv-thumb .pv-figure>svg{height:54px}
 #journal .pv-tools .pv-append{display:block;width:100%;padding:13px 6px;border:0;border-radius:12px;background:#ffdb19;color:#161616;font-size:16px;font-weight:750}
 .pv-feedback:not(:empty){padding:8px 0;color:#ffdf50}
+
+.exercise-picker{min-width:0;grid-template-columns:minmax(0,1fr)}
+.ex-groups:not([hidden]){display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none}
+.exercise-picker .ex-groups button{flex:none;width:auto;padding:0 12px;min-height:34px;border-radius:18px;border:1px solid #ffffff32;background:#303136;color:white;font:600 13px system-ui}
+.exercise-picker .ex-groups button[aria-pressed=true]{color:#171819;background:#ffda17;border-color:#ffda17}
+.ex-result button{min-width:0;overflow-wrap:anywhere}

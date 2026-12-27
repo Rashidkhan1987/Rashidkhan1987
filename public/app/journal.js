@@ -11,11 +11,26 @@ function jfield(label,type,value,options={}){
 function trainingFields(container,initial,planMode,tracker=null){
  const fields=[];
  function addExercise(x={}){
-  if(fields.length>=12)return;
+  if(fields.length>=12){tracker?.notice('В одной тренировке может быть до 12 упражнений.');return}
   const box=el('div',undefined,'journal-exercise'),heading=el('div',undefined,'section-title');
   const field={box,source:x,sets:[]};fields.push(field);
-  heading.append(el('h3','Упражнение'),jbutton('Убрать',()=>{fields.splice(fields.indexOf(field),1);box.remove();tracker?.refresh()},'text-button'));box.append(heading);
-  const exercise=jfield('Название','text',x.name,{maxLength:60,placeholder:'Например, жим лёжа'});field.name=exercise.input;box.append(exercise.wrap);if(typeof exercisePicker==='function')box.append(exercisePicker(exercise.input));
+  const remove=()=>{
+   const index=fields.indexOf(field);
+   if(index<0)return;
+   fields.splice(index,1);box.remove();tracker?.refresh();tracker?.persist?.();
+  };
+  heading.append(el('h3','Упражнение'),jbutton('Убрать',()=>{
+   if(tracker&&field.sets.some(s=>s.done))journalConfirm('Убрать упражнение и его выполненные подходы из текущей тренировки?',remove);
+   else remove();
+  },'text-button'));box.append(heading);
+  const exercise=jfield('Название','text',x.name,{maxLength:60,placeholder:'Например, жим лёжа'});field.name=exercise.input;
+  // Untouched rows must not invalidate the completed part of the session.
+  if(tracker){
+   field.name.required=false;
+   field.name.pattern='.*\\S.*';
+   field.name.addEventListener('change',()=>{field.name.value=field.name.value.trim()});
+  }
+  box.append(exercise.wrap);if(typeof exercisePicker==='function')box.append(exercisePicker(exercise.input));
   if(planMode){
    const grid=el('div',undefined,'journal-fields');
    const sets=jfield('Подходы','number',x.sets??3,{min:1,max:10,step:1}),reps=jfield('Повторения','number',x.reps??10,{min:1,max:100,step:1}),weight=jfield('Вес, кг','number',x.weight??'',{min:0,max:1000,step:0.01,required:false,placeholder:'По желанию'});
@@ -26,7 +41,18 @@ function trainingFields(container,initial,planMode,tracker=null){
     if(field.sets.length>=10)return;
     const line=el('div',undefined,'journal-set');
     const reps=jfield('Повт.','number',s.reps??'',{min:1,max:100,step:1}),weight=jfield('Кг','number',s.weight??'',{min:0,max:1000,step:0.01});
-    const set={reps:reps.input,weight:weight.input,done:!tracker};field.sets.push(set);line.append(reps.wrap,weight.wrap,jbutton('×',()=>{field.sets.splice(field.sets.indexOf(set),1);line.remove();tracker?.refresh()},'journal-remove'));rows.append(line);
+    const set={reps:reps.input,weight:weight.input,done:!tracker};field.sets.push(set);
+    const removeSet=()=>{
+     const index=field.sets.indexOf(set);
+     if(index<0)return;
+     field.sets.splice(index,1);line.remove();
+     if(tracker)field.name.required=field.sets.some(s=>s.done);
+     tracker?.refresh();tracker?.persist?.();
+    };
+    line.append(reps.wrap,weight.wrap,jbutton('×',()=>{
+     if(tracker&&set.done)journalConfirm('Убрать выполненный подход?',removeSet);
+     else removeSet();
+    },'journal-remove'));rows.append(line);
     if(tracker){
      reps.input.required=false;weight.input.required=false;
      // Blank rows and rows added by the athlete may auto-complete on input.
@@ -35,6 +61,7 @@ function trainingFields(container,initial,planMode,tracker=null){
      const valid=()=>!!reps.input.value&&weight.input.value!==''&&reps.input.checkValidity()&&weight.input.checkValidity();
      const paint=done=>{
       set.done=done;
+      field.name.required=field.sets.some(s=>s.done);
       mark.textContent=tracker.decorateSet?'✓':done?'✓ Выполнено':'✓ Подход';
       line.classList.toggle('done',done);
       mark.setAttribute('aria-pressed',String(done));
@@ -74,15 +101,15 @@ function trainingFields(container,initial,planMode,tracker=null){
     let original=exercise.input.value;
     const replace=()=>{
      if(original===exercise.input.value)return;
-     if(field.sets.some(s=>s.done&&!s.manual)){exercise.input.value=original;tracker.notice('Для замены сначала сними отметки выполненных подходов.');return}
+     if(original.trim()&&field.sets.some(s=>s.done&&!s.manual)){exercise.input.value=original;tracker.notice('Для замены сначала сними отметки выполненных подходов.');return}
      original=exercise.input.value;x.fixed=false;
      if(x.progress)for(const set of field.sets)if(Number(set.reps.value)===x.target)set.reps.value=x.baseReps;
      x.target=null;delete x.progress;delete x.baseReps;
      const prev=tracker.previous(original);
-     field.sets.forEach((s,i)=>{if(s.manual||(!x.name&&s.weight.value!==''))return;s.weight.value=(prev[i]||prev.at(-1))?.weight??''});
+     field.sets.forEach((s,i)=>{if(s.done||s.manual||(!x.name&&s.weight.value!==''))return;s.weight.value=(prev[i]||prev.at(-1))?.weight??''});
     };
     exercise.input.addEventListener('change',replace);
-    exercise.input.addEventListener('input',()=>{if(field.sets.some(s=>s.done&&!s.manual))exercise.input.value=original});
+    exercise.input.addEventListener('input',()=>{if(original.trim()&&field.sets.some(s=>s.done&&!s.manual))exercise.input.value=original});
     const update=()=>{
      const previous=tracker.previous(exercise.input.value);
      const info=x.progress&&original===exercise.input.value?{text:x.progress+' · Можно изменить',color:'#bdf75b'}:strengthHint(journalData?.sessions||[],exercise.input.value,field.sets.length,x.target,x.fixed);
@@ -97,9 +124,18 @@ function trainingFields(container,initial,planMode,tracker=null){
    }
   }
   container.insertBefore(box,add);
+  return field;
  }
  if(tracker)tracker.snapshot=()=>fields.map(f=>({name:f.name.value,pending:f.source.pending,target:f.source.target,fixed:f.source.fixed,progress:f.source.progress,baseReps:f.source.baseReps,sets:f.sets.map(s=>({weight:s.weight.value,reps:s.reps.value,done:s.done,manual:s.manual}))}));
- const add=jbutton('＋ Упражнение',()=>{addExercise();tracker?.refresh()},'secondary');container.append(add);
+ const add=jbutton('＋ Упражнение',()=>{
+  const blank=tracker&&fields.find(f=>!f.name.value.trim());
+  const target=blank||addExercise();
+  tracker?.refresh();
+  if(!target||!tracker)return;
+  const tools=target.box.querySelector?.('.pv-tools');
+  if(tools)tools.open=true;
+  target.name.focus?.();
+ },'secondary');container.append(add);
  (initial?.length?initial:[{}]).forEach(addExercise);
  return ()=>fields.map(f=>planMode?{name:f.name.value,sets:Number(f.count.value),reps:Number(f.reps.value),weight:f.weight.value===''?null:Number(f.weight.value)}:{name:f.name.value,sets:f.sets.filter(s=>!tracker||s.done).map(s=>({reps:Number(s.reps.value),weight:s.weight.value===''?null:Number(s.weight.value)}))});
 }
@@ -269,6 +305,7 @@ function renderJournalForm(root,preview=null,draft=journalDraft){
    try{localStorage.setItem(draftKey(),JSON.stringify({programRef:draft.programRef,cards:!!draft.cards,id:draft.id,title:title.input.value,date:dateInput.input.value,exercises:tracker.snapshot(),until:Date.now()+86400000}))}
    catch{auto.checked=false;clearStrengthDraft();tracker.notice('Не удалось сохранить черновик на устройстве.')}
   };
+  tracker.persist=persist;
   auto.addEventListener('change',()=>auto.checked?persist():clearStrengthDraft());
   for(const event of ['input','change','click'])form.addEventListener(event,persist);
  }

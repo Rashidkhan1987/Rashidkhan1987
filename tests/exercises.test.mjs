@@ -38,7 +38,7 @@ test('navigation, catalog cards and selected videos use exact curated links; cus
  $('exercise-hyrox').click();assert.equal(tabs.at(-1),'exercises');run('renderExerciseCatalog()');assert.equal($('exercise-list').children.length,8);assert.equal($('exercise-count').textContent,'8 из 36');
  const first=$('exercise-list').children[0];first.children[0].children[1].click();assert.equal(opened.at(-1),'https://www.youtube.com/watch?v=B0lIgT5PHc8');
  $('exercise-back').click();assert.equal(tabs.at(-1),'hyrox');
- const input=new Element('input');input.value='Своя тяга';context.testInput=input;const picker=run('exercisePicker(testInput)');const list=picker.children[2],video=picker.children[1];assert.equal(video.hidden,true);
+ const input=new Element('input');input.value='Своя тяга';context.testInput=input;const picker=run('exercisePicker(testInput)');const list=picker.children[3],video=picker.children[1];assert.equal(video.hidden,true);
  input.value='Жим в наклоне';input.listeners.input();assert.equal(list.children.length,2);
  list.children[1].children[0].click();assert.equal(input.value,'Жим гантелей на наклонной скамье');
  input.value='жим лежа';input.listeners.input();list.children[0].children[0].click();assert.equal(input.value,'Жим штанги лёжа');assert.equal(video.hidden,false);video.click();assert.equal(opened.at(-1),'https://www.youtube.com/watch?v=CjHIKDQ4RQo');
@@ -56,4 +56,18 @@ test('library offers weekly AI plan from strength, not from the HYROX station ca
  $('exercise-hyrox').click();run('renderExerciseCatalog()');assert.equal($('exercise-ai').hidden,true);
  const diary=readFileSync(new URL('../public/app/journal.js',import.meta.url),'utf8');
  assert.doesNotMatch(diary,/Своя тренировка/);assert.match(diary,/Составить программу на неделю/);
+});
+test('browse by muscle group without changing the active exercise until selection',()=>{
+ const {run,context}=setup(),input=new Element('input');
+ input.value='Жим штанги лёжа';context.input=input;
+ const [browse,,groups,list]=run('exercisePicker(input)').children;
+ assert.equal(groups.hidden,true);browse.click();
+ assert.equal(groups.hidden,false);
+ const names=()=>list.children.map(row=>row.children[0].textContent);
+ assert.ok(names().includes('Жим гантелей на наклонной скамье'));
+ assert.ok(!names().includes('Подтягивания'));
+ const back=groups.children.find(b=>b.textContent==='Спина');back.click();
+ assert.equal(back.attrs['aria-pressed'],'true');assert.ok(names().includes('Подтягивания'));
+ assert.equal(input.value,'Жим штанги лёжа');
+ browse.click();assert.equal(groups.hidden,true);assert.equal(list.children.length,0);
 });

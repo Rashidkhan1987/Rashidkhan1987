@@ -172,3 +172,17 @@ test('saved AI preview and both launches agree, original and trainer launches pr
  assert.equal(day.exercises[0].reps,8);
  assert.equal(sessions[0].exercises[0].sets[0].reps,8);
 });
+test('blank rows do not block a workout, repeated add focuses the empty field and deletion updates draft',()=>{
+ const {ctx,run}=setup(),container=new Node('div');
+ ctx.el=(tag,text)=>Object.assign(new Node(tag,text),{checkValidity:()=>true});
+ ctx.container=container;let persisted=0,approve=false;
+ ctx.window={confirm:()=>approve};ctx.track={refresh(){},previous(){return []},persist(){persisted++},notice(){}};
+ run("const read=trainingFields(container,[{name:'Жим',sets:[{reps:5,weight:50,done:true}]}],false,track)");
+ const fields=()=>all(container,n=>n.tag==='input');
+ assert.equal(fields()[0].required,true);
+ const add=find(container,'＋ Упражнение');add.click();add.click();
+ assert.equal(run('read().length'),2);assert.equal(fields()[3].required,false);
+ const remove=find(container,'Убрать');remove.click();
+ assert.equal(run('read()[0].sets[0].weight'),50);assert.equal(persisted,0);
+ approve=true;remove.click();assert.equal(persisted,1);assert.equal(run('read().length'),1);
+});

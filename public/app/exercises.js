@@ -46,10 +46,12 @@ function exerciseWords(q){
  return normalizeExercise(q).split(/[^а-яa-z0-9]+/).filter(t=>t&&!['на','в','с','со','под','и','от'].includes(t))
   .map(t=>t.replace(/^(наклон|гантел|штанг|присед|скамь|отжиман|угл|подтягиван|блок)[а-я]*$/,'$1'));
 }
+// Build the search index once, including the labels used by the group filters.
+const exerciseTerms=new Map(exerciseCatalog.map(e=>[e,exerciseWords([e.name,e.aliases,e.equipment,e.muscles,exerciseGroups[e.group]].join(' '))]));
 function findExercises(query='',group='all',strengthOnly=false){
  const terms=exerciseWords(query),key=normalizeExercise(query);
  return exerciseCatalog.filter(e=>(group==='all'||e.group===group)&&(!strengthOnly||e.strength&&e.group!=='hyrox')&&
-  (exerciseAliases[key]===e.id||terms.every(t=>exerciseWords([e.name,e.aliases,e.equipment,e.muscles,exerciseGroups[e.group]].join(' ')).some(w=>w.startsWith(t)))))
+  (exerciseAliases[key]===e.id||terms.every(t=>exerciseTerms.get(e).some(w=>w.startsWith(t)))))
   .sort((a,b)=>Number(normalizeExercise(b.name)===key||exerciseAliases[key]===b.id)-Number(normalizeExercise(a.name)===key||exerciseAliases[key]===a.id));
 }
 function resolveExercise(q){
@@ -92,15 +94,42 @@ function renderExerciseCatalog(){
 }
 function exercisePicker(input){
  const wrap=el('div',undefined,'exercise-picker'),list=el('div',undefined,'ex-results'),video=el('button','▶ Видео техники','text-button'),browse=el('button','Выбрать из базы','text-button');
- video.type=browse.type='button';wrap.append(browse,video,list);
+ const groups=el('div',undefined,'ex-groups');
+ groups.setAttribute('role','group');groups.setAttribute('aria-label','Группа мышц');
+ const filters=new Map();
+ let browsing=false;
+ video.type=browse.type='button';wrap.append(browse,video,groups,list);
+ function showGroup(id){
+  for(const [key,b] of filters)b.setAttribute('aria-pressed',String(key===id));
+  renderItems(findExercises('',id,true));
+ }
+ function initGroups(){
+  if(filters.size)return;
+  for(const [id,title] of [['all','Все'],...Object.entries(exerciseGroups)]){
+   if(id!=='all'&&!findExercises('',id,true).length)continue;
+   const chip=el('button',title);chip.type='button';
+   chip.addEventListener('click',()=>showGroup(id));
+   filters.set(id,chip);groups.append(chip);
+  }
+ }
  function match(all=false){
   list.replaceChildren();
   const q=input.value.trim(),current=resolveExercise(q);
   video.hidden=!current?.url;
   const exact=current&&normalizeExercise(current.name)===normalizeExercise(q);
-  browse.textContent=exact?'Другие варианты':'Выбрать из базы';
+  browsing=all;groups.hidden=!all;
+  browse.setAttribute('aria-expanded',String(all));
+  browse.textContent=all?'Свернуть базу':exact?'Другие варианты':'Выбрать из базы';
+  if(all){
+   initGroups();showGroup(filters.has(current?.group)?current.group:'all');
+   groups.querySelector?.('[aria-pressed=true]')?.scrollIntoView?.({block:'nearest',inline:'nearest'});
+   return;
+  }
   if(!all&&(!q||exact))return;
-  const items=findExercises(all?'':q,all&&current?current.group:'all',true);
+  renderItems(findExercises(q,'all',true));
+ }
+ function renderItems(items){
+  list.replaceChildren();list.scrollTop=0;
   if(!items.length)list.append(el('small','Нет в базе. Можно оставить своё название без анимации.'));
   for(const e of items){
    const row=el('div',undefined,'ex-result'),pick=el('button',e.name);
@@ -114,7 +143,7 @@ function exercisePicker(input){
    row.append(pick);list.append(row);
   }
  }
- browse.addEventListener('click',()=>match(true));
+ browse.addEventListener('click',()=>match(!browsing));
  video.addEventListener('click',()=>{const item=resolveExercise(input.value);if(item?.url)exerciseVideo(item)});
  input.addEventListener('input',()=>match());match();return wrap;
 }
