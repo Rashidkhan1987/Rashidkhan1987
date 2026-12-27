@@ -8,7 +8,7 @@ import {clubPath} from '../lib/club.mjs';
 import handler from '../api/miniapp.js';
 const token='test-program-token',now=Date.parse('2026-12-20T00:00:00Z');
 const request={goal:'Общая форма и ноги',days:3,level:'beginner',equipment:'bodyweight',adult:true,consent:true};
-const sample=(n=3)=>({ok:true,days:Array.from({length:n},()=>({focus:'full',exercises:[{id:'airsquat',sets:2,reps:10},{id:'wallpushup',sets:2,reps:10}]}))});
+const sample=(n=3)=>({ok:true,days:Array.from({length:n},()=>({focus:'full',exercises:['airsquat','wallpushup','bridge','birddog','deadbug'].map(id=>({id,sets:2,reps:10}))}))});
 function fixture(){
  const rows=new Map();let n=0;
  const db={read:async k=>structuredClone(rows.get(k)),write:async(k,profile,etag,ttl)=>{assert.equal(rows.get(k)?.etag,etag);rows.set(k,{profile:structuredClone(profile),etag:String(++n),ttl})},remove:async(k,etag)=>{assert.equal(rows.get(k)?.etag,etag);rows.delete(k)}};
