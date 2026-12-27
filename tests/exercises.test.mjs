@@ -103,3 +103,48 @@ test('manual picker pages through the catalog and selects a new item from the mu
  list.children[0].children[0].click();
  assert.equal(context.input.value,'Шраги со штангой');assert.equal(menu.hidden,true);
 });
+test('all catalog exercises have a visible thumbnail and hold preview using matching local frames',()=>{
+ const {context,run}=setup();
+ let timer=null;
+ const body=new Element('body');
+ context.document={body,addEventListener(){}};
+ context.setTimeout=fn=>{timer=fn;return 1};context.clearTimeout=()=>{timer=null};
+ context.window.innerHeight=800;
+ const script=readFileSync(new URL('../public/app/program.js',import.meta.url),'utf8');
+ vm.runInContext(script,context);
+ const frames=new Set(),files=new Map();
+ for(const item of run('exerciseCatalog')){
+  context.entry=item;
+  const pic=run('programView.thumbnail(entry)');
+  pic.isConnected=true;pic.getClientRects=()=>[{}];
+  const thumbnail=pic.children[0].innerHTML;
+  assert.ok(thumbnail.includes('/app/images/motion-')&&!thumbnail.includes('motion-7.webp'),item.name);
+  const event={button:0,isPrimary:true,pointerId:1,clientX:20,clientY:40};
+  pic.listeners.pointerdown(event);assert.ok(timer);
+  // Minimal DOM for the generated preview.
+  Element.prototype.classList={add(){}};
+  try{timer()}finally{delete Element.prototype.classList}
+  const overlay=body.children.at(-1),stage=overlay.children[0].children[1];
+  assert.equal(stage.children.length,item.id==='plank'?1:2,item.name);
+  const pair=stage.children.map(x=>x.innerHTML);
+  if(pair.length===2){
+   assert.notEqual(pair[0],pair[1]);assert.ok(pair.includes(thumbnail));
+   assert.ok(!frames.has(pair[0]),item.id);frames.add(pair[0]);
+  }
+  for(const svg of pair){
+   const [,path,w,h]=svg.match(/href="(\/app\/images\/motion-\d+.webp)" width="(\d+)" height="(\d+)"/);
+   if(!files.has(path))files.set(path,readFileSync(new URL('../public'+path,import.meta.url)));
+   const bytes=files.get(path);
+   assert.equal(bytes.toString('ascii',8,12),'WEBP');
+   if(bytes.toString('ascii',12,16)==='VP8 '){
+    assert.equal(bytes.readUInt16LE(26)&16383,+w);assert.equal(bytes.readUInt16LE(28)&16383,+h);
+   }
+   const [,width,height]=svg.match(/viewBox="0 0 (\d+) (\d+)"/);
+   const [,x,y]=svg.match(/<image x="(-?\d+)" y="(-?\d+)"/);
+   assert.ok(-x+Number(width)<=Number(w)&&-y+Number(height)<=Number(h),item.id);
+  }
+  overlay.remove=()=>body.children.pop();pic.listeners.pointerup(event);
+  assert.equal(body.children.length,0);
+ }
+ assert.equal(frames.size,170);
+});

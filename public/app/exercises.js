@@ -241,7 +241,8 @@ function renderExerciseCatalog(){
   for(const e of items.slice(offset,offset+20)){
   const card=el('article',undefined,'exercise-card'),top=el('div',undefined,'exercise-top'),body=el('div',undefined,'exercise-meta');
   body.append(el('span',exerciseGroups[e.group],'exercise-category'),el('h3',e.name),el('p',e.equipment+' · '+e.muscles));top.append(body);
-  const video=el('button','▶','exercise-play');video.type='button';video.setAttribute('aria-label','Видео: '+e.name);video.addEventListener('click',()=>exerciseVideo(e));if(e.url)top.append(video);else if(typeof programView==="function")top.append(programView.thumbnail(e));
+  const video=el('button','▶','exercise-play');video.type='button';video.setAttribute('aria-label','Видео: '+e.name);video.addEventListener('click',()=>exerciseVideo(e));if(e.url)top.append(video);
+  if(typeof programView==='function'&&programView.thumbnail)top.append(programView.thumbnail(e));
   const details=el('details',undefined,'exercise-detail');details.append(el('summary','Подсказка по технике'),el('p',e.tip));
   const source=el('button','Смотреть видео · '+e.publisher+' ↗','text-button');source.type='button';source.addEventListener('click',()=>exerciseVideo(e));if(e.url)details.append(source);
   card.append(top,details);root.append(card);
@@ -261,6 +262,7 @@ function exercisePicker(input){
  menu.addEventListener('change',()=>showGroup(menu.value));
  let browsing=false;
  video.type=browse.type='button';wrap.append(browse,video,groups,list,menu);
+ const selected=el('div',undefined,'ex-selected');selected.hidden=true;wrap.append(selected);
  function showGroup(id){
   menu.value=id;
   for(const [key,b] of filters)b.setAttribute('aria-pressed',String(key===id));
@@ -285,6 +287,11 @@ function exercisePicker(input){
   const q=input.value.trim(),current=resolveExercise(q);
   video.hidden=!current?.url;
   const exact=current&&normalizeExercise(current.name)===normalizeExercise(q);
+  selected.hidden=true;selected.replaceChildren();
+  if(current&&!all&&typeof programView==='function'&&programView.thumbnail){
+   selected.append(programView.thumbnail(current),el('small','Удерживай рисунок, чтобы увидеть технику'));
+   selected.hidden=false;
+  }
   browsing=all;groups.hidden=menu.hidden=!all;
   browse.setAttribute('aria-expanded',String(all));
   browse.textContent=all?'Свернуть базу':exact?'Другие варианты':'Выбрать из базы';

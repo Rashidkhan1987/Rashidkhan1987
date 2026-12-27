@@ -50,10 +50,36 @@ const programView=(()=>{
   pushup:[5,40,450,0],pullup:[5,485,1025,1],triceps:[5,1026,1536,1],
   lunge:[6,0,519,1],wallball:[6,520,1075,0],plank:[6,1110,1490,0]
  };
+ // Each row contains two 360px renders. Keep the atlas independent of catalog sorting.
+ const motionRows=[
+  ["lats-1", "lats-2", "lats-3", "lats-4", "lats-5", "lats-6", "lats-7", "lats-8"],
+  ["lats-9", "lats-10", "lats-11", "midback-1", "midback-2", "midback-3", "midback-4", "midback-5"],
+  ["midback-6", "midback-7", "midback-8", "midback-9", "midback-10", "midback-11", "midback-12", "traps-1"],
+  ["traps-2", "traps-3", "traps-4", "lowerback-1", "lowerback-2", "lowerback-3", "chest-1", "chest-2"],
+  ["chest-3", "chest-4", "chest-5", "chest-6", "chest-7", "chest-8", "chest-9", "chest-10"],
+  ["chest-11", "chest-12", "chest-13", "shoulders-1", "shoulders-2", "shoulders-3", "shoulders-4", "shoulders-5"],
+  ["shoulders-6", "shoulders-7", "shoulders-8", "shoulders-9", "shoulders-10", "shoulders-11", "shoulders-12", "shoulders-13"],
+  ["biceps-1", "biceps-2", "biceps-3", "biceps-4", "biceps-5", "biceps-6", "biceps-7", "biceps-8"],
+  ["biceps-9", "triceps-1", "triceps-2", "triceps-3", "triceps-4", "triceps-5", "triceps-6", "triceps-7"],
+  ["triceps-8", "triceps-9", "forearms-1", "forearms-2", "forearms-3", "forearms-4", "quads-1", "quads-2"],
+  ["quads-3", "quads-4", "quads-5", "quads-6", "quads-7", "quads-8", "quads-9", "quads-10"],
+  ["quads-11", "quads-12", "hamstrings-1", "hamstrings-2", "hamstrings-3", "hamstrings-4", "hamstrings-5", "hamstrings-6"],
+  ["hamstrings-7", "hamstrings-8", "glutes-1", "glutes-2", "glutes-3", "glutes-4", "glutes-5", "glutes-6"],
+  ["glutes-7", "glutes-8", "glutes-9", "glutes-10", "glutes-11", "glutes-12", "adductors-1", "adductors-2"],
+  ["adductors-3", "adductors-4", "calves-1", "calves-2", "calves-3", "calves-4", "calves-5", "abs-1"],
+  ["abs-2", "abs-3", "abs-4", "abs-5", "abs-6", "abs-7", "abs-8", "abs-9"],
+  ["obliques-1", "obliques-2", "obliques-3", "obliques-4", "obliques-5", "obliques-6", "ski", "sledpush"],
+  ["sledpull", "bbj", "rowerg", "carry", "sandbag"]
+ ];
+ const startPose=new Set(['chest-6','chest-7','chest-8','chest-9','chest-10','shoulders-11','adductors-1','triceps-1','triceps-2','chest-1','chest-2','chest-5','lats-9','sledpull']);
+ motionRows.forEach((rows,index)=>rows.forEach((id,row)=>{
+  plates[id]=[13+index,row*360,(row+1)*360,startPose.has(id)?0:1];
+ }));
  function figure(e,steps=false,column=null){
   if(!plates[e.id])return anatomy(e);
   const box=node('div','figure'),[plate,top,end,col]=plates[e.id];
-  const width=plate===8?1254:1024,height=plate===12?512:plate===8?1254:1536;
+  const width=plate>=13?720:plate===8?1254:1024;
+  const height=plate>=13?motionRows[plate-13].length*360:plate===12?512:plate===8?1254:1536;
   const frame=(x,w)=>'<svg aria-hidden="true" overflow="hidden" viewBox="0 0 '+w+' '+(end-top)+'"><svg width="'+w+'" height="'+(end-top)+'" overflow="hidden"><image x="'+(-x)+'" y="'+(-top)+'" href="/app/images/motion-'+plate+'.webp" width="'+width+'" height="'+height+'"/></svg></svg>';
   box.innerHTML=steps?frame(0,width):frame(width/2*(column??col),width/2);
   return box;

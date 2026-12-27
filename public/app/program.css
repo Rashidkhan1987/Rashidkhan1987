@@ -260,3 +260,9 @@ dialog.pv-sheet[open]{display:flex;flex-direction:column;gap:12px}
 .exercise-picker .ex-menu{grid-row:1;padding:8px 12px;min-height:40px;font-size:15px}
 .ex-results{max-height:min(32dvh,250px)}
 .exercise-filters{max-height:100px;overflow-y:auto;overscroll-behavior:contain}
+
+.exercise-top>.pv-thumb{order:-1}
+.ex-selected:not([hidden]){display:flex;align-items:center;gap:12px;grid-row:1;padding:4px 0}
+.ex-selected small{font-size:13px;color:#ccc;line-height:1.35}
+.pv-inline .ex-selected{display:none!important}
+.pv-thumb{overflow:hidden;cursor:pointer}
