@@ -131,3 +131,25 @@ test('real webhook route sends chest-plan request to AI even when workout diary 
   assert.equal(response.status,200);assert.equal(aiCalls,1);assert.match(sent.at(-1).text,/План тренировки груди/);assert.equal(f.rows.get(fitnessPath(f.token,1)).profile.workouts.length,0);
  }finally{Object.assign(storage,oldStorage);globalThis.fetch=oldFetch;for(const k of ['TELEGRAM_BOT_TOKEN','AI_GATEWAY_API_KEY','FITNESS_V2_PILOT','ADMIN_TELEGRAM_CHAT_ID']){if(oldEnv[k]===undefined)delete process.env[k];else process.env[k]=oldEnv[k]}}
 });
+
+test('owner skips exhausted daily AI quotas but remains within the shared monthly budget',async()=>{
+ const f=fake(),now=new Date('2026-12-27T15:00:00Z');
+ const limits={ADMIN_TELEGRAM_CHAT_ID:'999',FITNESS_MONTHLY_REQUEST_LIMIT:'11'};
+ const kinds=['program','text','voice','photo','video'];
+ for(const kind of kinds)limits['FITNESS_'+kind.toUpperCase()+'_DAILY_LIMIT']='1';
+ const previous={...process.env};
+ const claim=(id,kind)=>reserveAI(f.token,id,kind,f.db,now,{accessChecked:true});
+ try{
+  Object.assign(process.env,limits);
+  for(const kind of kinds)assert.equal(await claim(11,kind),true);
+  assert.equal(await claim(11,'program'),false);
+  process.env.ADMIN_TELEGRAM_CHAT_ID='11';
+  for(const kind of kinds)assert.equal(await claim(11,kind),true);
+  assert.equal(await claim(12,'program'),true);
+  assert.equal(await claim(12,'program'),false);
+  assert.equal(await claim(11,'program'),false);
+  assert.equal(f.rows.get('fitness-quota/v1/2026-12/total.json').profile.count,11);
+ }finally{
+  for(const key of Object.keys(limits))if(previous[key]===undefined)delete process.env[key];else process.env[key]=previous[key];
+ }
+});
