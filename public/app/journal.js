@@ -265,10 +265,7 @@ function renderJournalForm(root,preview=null,draft=journalDraft){
  form.addEventListener('keydown',event=>{
   if(event.key==='Enter'&&event.target.tagName==='INPUT'){event.preventDefault();event.target.blur()}
  });
- const title=jfield('Название','text',draft.title,{maxLength:80,placeholder:'Например, Спина'}),dateInput=jfield('Дата','date',draft.date,{max:dayKey(Date.now()),min:'2000-01-01'});const meta=el('details');const summary=el('summary'),restLabel=el('label','Отдых между подходами');
- const updateSummary=()=>{summary.textContent=(draft.cards?'':(tracker.seconds.value==='up'?'Секундомер':'Отдых · '+tracker.seconds.value+' с')+' · ')+'Название и дата'};
- updateSummary();tracker.seconds.addEventListener('change',updateSummary);
- restLabel.append(tracker.seconds);meta.append(summary,restLabel,title.wrap,dateInput.wrap);
+ const title=jfield('Название','text',draft.title,{maxLength:80,placeholder:'Например, Спина'}),dateInput=jfield('Дата','date',draft.date,{max:dayKey(Date.now()),min:'2000-01-01'});const meta=el('details');meta.append(el('summary','Название и дата'),title.wrap,dateInput.wrap);
  meta.addEventListener('invalid',()=>meta.open=true,true);form.append(meta);
  const exercises=el('div',undefined,'journal-exercises');form.append(exercises);if(draft.cards&&typeof programView==='function'&&programView.live)programView.live(form,preview,draft,exercises,tracker);
  const read=trainingFields(exercises,draft.exercises,false,tracker);tracker.refresh();
@@ -491,70 +488,6 @@ function personalRecords(sessions,exercises){
 }
 // Carry the chosen interval between workouts in this WebView. Each new dial starts on its cover.
 let restChoice='90';
-function restBounds(dial){
- const v=window.visualViewport,w=v?.width||window.innerWidth,h=v?.height||window.innerHeight;
- const x=(v?.offsetLeft||0)+8,y=(v?.offsetTop||0)+8;
- return {x,y,width:Math.max(0,w-dial.offsetWidth-16),height:Math.max(0,h-dial.offsetHeight-16)};
-}
-function placeRestDial(dial){
- if(dial.docked||!dial.offsetWidth)return;
- const b=restBounds(dial);
- const pos=dial.restPosition||{x:1,y:Math.max(0,1-92/Math.max(1,b.height))};
- dial.style.left=Math.round(b.x+pos.x*b.width)+'px';
- dial.style.top=Math.round(b.y+pos.y*b.height)+'px';
-}
-function reflowRestDial(){
- document.querySelectorAll?.('#journal .rest-dial').forEach(placeRestDial);
-}
-globalThis.window?.addEventListener?.('resize',reflowRestDial);
-globalThis.window?.visualViewport?.addEventListener?.('resize',reflowRestDial);
-globalThis.window?.visualViewport?.addEventListener?.('scroll',reflowRestDial);
-function moveRestDial(dial,toggle){
- let drag=null,suppressClick=false;
- const clamp=n=>Math.max(0,Math.min(1,n));
- function move(x,y){
-  const b=restBounds(dial);
-  dial.docked=false;dial.classList.remove('rest-docked');
-  dial.restPosition={x:clamp((x-b.x)/Math.max(1,b.width)),y:clamp((y-b.y)/Math.max(1,b.height))};
-  placeRestDial(dial);
- }
- dial.addEventListener('pointerdown',e=>{
-  if(drag||e.button!==0||e.isPrimary===false)return;
-  const rect=dial.getBoundingClientRect();
-  suppressClick=false;
-  drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:rect.left,top:rect.top};
-  dial.setPointerCapture?.(e.pointerId);
- });
- dial.addEventListener('pointermove',e=>{
-  if(!drag||e.pointerId!==drag.id)return;
-  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-  if(!suppressClick&&Math.hypot(dx,dy)<6)return;
-  suppressClick=true;
-  dial.classList.add('dragging');
-  move(drag.left+dx,drag.top+dy);
- });
- function finish(e){
-  if(!drag||e.pointerId!==drag.id)return;
-  if(e.type!=='pointerup')suppressClick=true;
-  drag=null;dial.classList.remove('dragging');
- }
- for(const event of ['pointerup','pointercancel','lostpointercapture'])dial.addEventListener(event,finish);
- dial.addEventListener('click',e=>{
-  if(suppressClick&&e.detail!==0){suppressClick=false;return}
-  suppressClick=false;toggle();
- });
- dial.addEventListener('keydown',e=>{
-  const step={ArrowLeft:[-12,0],ArrowRight:[12,0],ArrowUp:[0,-12],ArrowDown:[0,12]}[e.key];
-  if(!step)return;
-  e.preventDefault();
-  const r=dial.getBoundingClientRect();move(r.left+step[0],r.top+step[1]);
- });
- if(typeof ResizeObserver==='function'){
-  // Only observe the element itself. No per-form window listeners.
-  const observer=new ResizeObserver(()=>placeRestDial(dial));
-  observer.observe(dial);
- }
-}
 function restTracker(form,draft){
  const panel=el('div',undefined,'rest-tracker'),count=el('b'),clock=el('strong','01:30'),note=el('small','');
  const seconds=el('select');seconds.setAttribute('aria-label','Таймер отдыха или секундомер');
@@ -564,9 +497,12 @@ function restTracker(form,draft){
   const option=el('option','↓ Отдых '+format(n));option.value=n;seconds.append(option);
  }
  seconds.value=restChoice;clock.setAttribute('role','timer');note.setAttribute('role','status');
- const dial=el('button',undefined,'rest-dial'),icon=el('span',undefined,'rest-symbol');
- dial.type='button';icon.setAttribute('aria-hidden','true');
- dial.append(icon,clock,count);
+ const dial=el('div',undefined,'rest-dial'),toggle=el('button',undefined,'rest-toggle'),icon=el('span',undefined,'rest-symbol');
+ toggle.type='button';icon.setAttribute('aria-hidden','true');
+ toggle.append(icon);
+ const picker=el('div',undefined,'rest-picker');
+ picker.append(clock,count,seconds);
+ dial.append(toggle,picker);
  let started=null,handle=null,current=null,duration=0;
  const upwards=()=>seconds.value==='up';
  function paint(ms){
@@ -578,8 +514,8 @@ function restTracker(form,draft){
  }
  function mode(running){
   dial.classList.toggle('running',running);
-  dial.setAttribute('aria-label',upwards()?(running?'Остановить секундомер':'Запустить секундомер с нуля'):(running?'Остановить таймер отдыха':'Запустить таймер отдыха на '+seconds.value+' с'));
-  dial.setAttribute('aria-pressed',String(running));
+  toggle.setAttribute('aria-label',upwards()?(running?'Остановить секундомер':'Запустить секундомер с нуля'):(running?'Остановить таймер отдыха':'Запустить таймер отдыха на '+seconds.value+' с'));
+  toggle.setAttribute('aria-pressed',String(running));
  }
  function stop(){
   clearInterval(handle);handle=null;current=null;started=null;note.textContent='';
@@ -605,7 +541,7 @@ function restTracker(form,draft){
   stop();current=mark;duration=upwards()?0:Number(seconds.value)*1000;started=Date.now();
   mode(true);handle=setInterval(update,250);update();
  }
- moveRestDial(dial,()=>{
+ toggle.addEventListener('click',()=>{
   if(started===null){start(null);return}
   const elapsed=Date.now()-started;
   stop();if(upwards())paint(elapsed);

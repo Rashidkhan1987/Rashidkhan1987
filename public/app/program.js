@@ -101,19 +101,7 @@ const programView=(()=>{
   const equipment=[...new Set(draft.exercises.flatMap(x=>lookup(x.name)?.equipment.split(', ')||[]))];
   hero.append(node('h3','heading',draft.title),node('span','equipment',equipment.join(' · ')||'Силовая тренировка'));
   const meta=form.querySelector('details'),rest=form.querySelector('.rest-tracker');
-  const dial=tracker.dial;
-  const dock=()=>{
-   dial.docked=true;dial.restPosition=null;dial.classList.add('rest-docked');
-   if(dial.style){dial.style.left='';dial.style.top=''}
-  };
-  dock();
-  const controls=node('div','rest-choice');
-  controls.append(tracker.seconds);
-  const resetPosition=button('Вернуть таймер на обложку',dock,'dock-reset');
-  const restLabel=meta.querySelector('label');
-  restLabel?.remove();
-  meta.append(resetPosition);
-  hero.append(controls,dial);
+  hero.append(tracker.dial);
   form.classList.add('pv-session','pv-inline');
   form.replaceChildren(hero,total,exercises,rest,meta);
   const activate=()=>{
