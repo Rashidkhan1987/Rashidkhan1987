@@ -292,7 +292,11 @@ test('plus below the AI plan opens an inline row on the selected day without sta
  run('programView.live=(form,preview,draft,exercises,tracker)=>{form.ref=draft.programRef;tracker.decorateExercise=field=>{field.source.pending=!field.name.value}};journalData=fixture;renderJournal()');
  find(root,'День 2').click();
  const action=all(root,n=>n.cls==='pv-actions')[0];
- find(action,'＋ Упражнение').click();
+ ctx.window={scrollTo(){}};
+ find(action,'✦ Доработать с ИИ').click();
+ assert.ok(find(root,'Тренировка 2'));assert.ok(find(root,'Предложить изменения'));
+ find(root,'Отмена').click();
+ find(all(root,n=>n.cls==='pv-actions')[0],'＋ Упражнение').click();
  const form=all(root,n=>n.tag==='form')[0];
  assert.equal(form.ref.day,1);
  assert.equal(all(form,n=>n.cls==='journal-exercise').length,2);
@@ -340,4 +344,23 @@ test('one exercise check records all visible targets, starts one rest and undoes
  assert.equal(run('read()[0].sets.length'),0);
  marks[4].click();assert.ok(find(form,'2 / 5'));assert.equal(ctx.starts,2);
  assert.equal(run('read()[1].sets.map(s=>s.reps).join()'),'8,9');
+});
+
+test('refining a day previews changes and submits only after confirmation',async()=>{
+ const {ctx,root,run,sent}=setup();
+ ctx.window={scrollTo(){}};ctx.document={createTextNode:t=>new Node('text',t)};
+ root.contains=n=>root.children.includes(n);
+ ctx.plan={generatedAt:123,days};ctx.stub=async(action,body)=>{
+  sent.push({action,body});return {exercises:days.map(x=>x.exercises[0])};
+ };
+ run('journalData={aiPlan:plan};journalRequest=stub;renderJournal=()=>{};refineProgramDay(journalRoot(),1)');
+ const form=root.children[0];
+ all(form,n=>n.tag==='textarea')[0].value='Добавь упражнения';
+ all(form,n=>n.tag==='input')[0].checked=true;
+ await form.listeners.submit({preventDefault(){}});
+ assert.equal(sent.length,1);assert.equal(sent[0].body.refine.day,1);
+ assert.equal(sent[0].body.single,true);
+ await find(root,'Применить изменения').listeners.click();
+ assert.equal(sent[1].action,'ai_program_save_day');assert.equal(sent[1].body.day,1);
+ assert.equal(sent[1].body.exercises.length,5);
 });

@@ -8,7 +8,7 @@ import {clubPath} from '../lib/club.mjs';
 import handler from '../api/miniapp.js';
 const token='test-program-token',now=Date.parse('2026-12-20T00:00:00Z');
 const request={goal:'Общая форма и ноги',days:3,level:'beginner',equipment:'bodyweight',adult:true,consent:true};
-const sample=(n=3)=>({ok:true,days:Array.from({length:n},()=>({focus:'full',exercises:[{id:'airsquat',sets:2,reps:10},{id:'wallpushup',sets:2,reps:10}]}))});
+const sample=(n=3)=>({ok:true,days:Array.from({length:n},()=>({focus:'full',exercises:['airsquat','wallpushup','bridge','birddog','deadbug'].map(id=>({id,sets:2,reps:10}))}))});
 function fixture(){
  const rows=new Map();let n=0;
  const db={read:async k=>structuredClone(rows.get(k)),write:async(k,profile,etag,ttl)=>{assert.equal(rows.get(k)?.etag,etag);rows.set(k,{profile:structuredClone(profile),etag:String(++n),ttl})},remove:async(k,etag)=>{assert.equal(rows.get(k)?.etag,etag);rows.delete(k)}};
@@ -101,7 +101,7 @@ test('single session preserves both plans and does not create a diary entry',asy
  const original=await journalDashboard(token,1,f.db,now);
  const result=await f.run(1,{...request,days:1,single:true});
  assert.match(result.workout.title,/^ИИ · /);
- assert.equal(result.workout.exercises.length,2);
+ assert.equal(result.workout.exercises.length,5);
  assert.deepEqual(await journalDashboard(token,1,f.db,now),original);
  await assert.rejects(f.run(1,{...request,single:true}),{status:400});
 });
@@ -136,4 +136,33 @@ test('save day with zero completed sets after append is idempotent and rejects s
  await assert.rejects(f.run(1,body,action));
  await assert.rejects(f.run(1,{...edit,exercises:[]},action));
  await assert.rejects(f.run(2,edit,action));
+});
+
+test('reject short generations and preview edits privately before a versioned day save',async()=>{
+ const f=fixture(),plan=(await f.run(1)).journal.aiPlan;
+ const short=sample();short.days[2].exercises.pop();
+ assert.throws(()=>validateAIProgram(short,request),{status:422});
+ const row=f.rows.get(aiProgramPath(token,1)).profile.plan.days[1];
+ row.exercises.pop();row.exercises[0].weight=37;row.exercises[1].name='Личное название';
+ const old=structuredClone(row);
+ const refine={generatedAt:plan.generatedAt,day:1,revision:0};
+ const body={...request,days:1,single:true,refine};
+ const patch={ok:true,add:[{id:'calf',sets:2,reps:12}],changes:[{index:0,sets:2,reps:9}]};
+ const attempt=generate=>f.run(1,body,undefined,{generate});
+ for(const bad of [{...patch,add:[]},{...patch,add:[{id:'bench',sets:2,reps:10}]},{...patch,add:[{id:'bridge',sets:1,reps:10}]},{...patch,changes:[{index:0,sets:9,reps:8}]}]){
+  await assert.rejects(attempt(async()=>bad),{status:422});
+ }
+ const {workout}=await attempt(async input=>{
+  assert.equal(input.edit.day,1);assert.equal(input.edit.week.length,3);
+  assert.doesNotMatch(JSON.stringify(input.edit),/Личное|weight/);
+  return patch;
+ });
+ assert.deepEqual(row,old);assert.equal(workout.exercises.length,5);
+ assert.equal(workout.exercises[0].weight,37);assert.equal(workout.exercises[0].reps,9);
+ assert.deepEqual(workout.exercises[1],old.exercises[1]);
+ const result=await f.run(1,{...refine,exercises:workout.exercises},'ai_program_save_day');
+ assert.deepEqual(result.journal.aiPlan.days[0],plan.days[0]);
+ assert.deepEqual(result.journal.aiPlan.days[1].exercises,workout.exercises);
+ await assert.rejects(attempt(async()=>patch),{status:409});
+ await assert.rejects(f.run(2,body),{status:409});
 });

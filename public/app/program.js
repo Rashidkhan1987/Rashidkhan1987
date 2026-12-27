@@ -454,7 +454,7 @@ const programView=(()=>{
    if(p.id==='ai')journalAIDay=i;else if(p.id==='coach')journalPlanDay=i;
    const preview=p.id==='ai'?adjustedAIDay(day):day;
    const staged=draw(detail,preview,'Начать тренировку',p.id==='ai'?{generatedAt:p.plan.generatedAt,day:i,revision:day.revision??0}:null,day);
-   if(p.id==='ai')onAction?.(staged.addProgramExercise);
+   if(p.id==='ai')onAction?.(staged.addProgramExercise,staged);
    if(preview!==day)detail.append(button('Начать без прибавки',()=>startJournal(p.id==='ai'?journalData.aiPlan.days[i]:day,false),'return'));
   }
   board.append(cal,info,tabs,choices,detail);
