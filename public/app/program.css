@@ -266,3 +266,16 @@ dialog.pv-sheet[open]{display:flex;flex-direction:column;gap:12px}
 .ex-selected small{font-size:13px;color:#ccc;line-height:1.35}
 .pv-inline .ex-selected{display:none!important}
 .pv-thumb{overflow:hidden;cursor:pointer}
+
+#journal .exercise-swipe{position:relative;isolation:isolate;overflow:hidden;min-width:0;border-radius:13px}
+#journal .pv-inline .exercise-swipe{border-radius:0}
+#journal .pv-inline .exercise-swipe+.exercise-swipe{border-top:1px solid #ececef}
+#journal .exercise-swipe>.journal-exercise{position:relative;z-index:1;transition:transform .17s ease-out}
+#journal .pv-inline .exercise-swipe>.journal-exercise:not(.pv-finished){background:white}
+#journal .exercise-swipe>.journal-exercise.swipe-moving{transition:none;user-select:none}
+#journal .exercise-swipe>.swipe-delete{transform:translateX(100%);transition:transform .17s ease-out;position:absolute;inset:0 0 0 auto;width:88px;height:100%;margin:0;padding:0;border:none;border-radius:0;background:#c92434;color:white;font:700 14px system-ui}
+#journal .exercise-swipe>.swipe-delete[aria-hidden=true]{pointer-events:none}
+#journal .exercise-swipe>.swipe-moving+.swipe-delete{transition:none}
+#journal .exercise-swipe>.journal-exercise:not(:has(.ex-groups:not([hidden]))){touch-action:pan-y pinch-zoom}
+#journal .exercise-swipe .pv-name,#journal .exercise-swipe .section-title{touch-action:pan-y pinch-zoom;user-select:none}
+@media(prefers-reduced-motion:reduce){#journal .exercise-swipe>.journal-exercise,#journal .exercise-swipe>.swipe-delete{transition:none}}

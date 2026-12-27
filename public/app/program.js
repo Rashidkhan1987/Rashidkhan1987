@@ -191,10 +191,10 @@ const programView=(()=>{
   sheet.append(node('h2','title',x.name),tabs,content,button('Готово',close,'done'));
   document.body.append(sheet);sheet.showModal();
  }
- function draw(detail,day,label,programRef){
+ function draw(detail,day,label,programRef,originalDay){
   // Stage a local form. Only Start or a valid check-in makes it the active draft.
   detail.replaceChildren();
-  renderJournalForm(detail,{day,label},{...buildJournalDraft(day),programRef});
+  renderJournalForm(detail,{day,label,originalDay},{...buildJournalDraft(day),programRef});
  }
  draw.thumbnail=e=>{
   const pic=node('div','thumb');
@@ -205,8 +205,8 @@ const programView=(()=>{
  draw.bodyweight=name=>/вес тела/i.test(lookup(name)?.equipment||'');
  draw.live=(form,preview,draft,exercises,tracker)=>{
   const hero=node('div','hero'),total=node('strong','count');
-  const equipment=[...new Set(draft.exercises.flatMap(x=>lookup(x.name)?.equipment.split(', ')||[]))];
-  hero.append(node('h3','heading',draft.title),node('span','equipment',equipment.join(' · ')||'Силовая тренировка'));
+  const equipment=node('span','equipment');
+  hero.append(node('h3','heading',draft.title),equipment);
   const meta=form.querySelector('details'),rest=form.querySelector('.rest-tracker');
   hero.append(tracker.dial);
   form.classList.add('pv-session','pv-inline');
@@ -244,6 +244,8 @@ const programView=(()=>{
     if(box.updateProgress?.(i))completed++;
     planned+=box.querySelectorAll('.set-mark').length;
    });
+   const names=Array.from(boxes,box=>box.currentEquipment);
+   equipment.textContent=[...new Set(names.flatMap(value=>value?.split(', ')||[]))].join(' · ')||'Силовая тренировка';
    total.replaceChildren(node('span','summary','Упражнения · '+(completed?completed+'/':'')+boxes.length),node('span','sets','Подходы · '+planned));
   };
   tracker.decorateSet=(line,set,mark)=>{
@@ -332,6 +334,7 @@ const programView=(()=>{
     if(lastName!==name.value){
      lastName=name.value;
      const e=lookup(lastName);
+     box.currentEquipment=e?.equipment;
      if(held?.anchor===picture)releasePreview();
      picture.exercise=e||null;
      picture.tabIndex=picture.exercise?0:-1;
@@ -445,8 +448,8 @@ const programView=(()=>{
    if(!available)return;
    if(p.id==='ai')journalAIDay=i;else if(p.id==='coach')journalPlanDay=i;
    const preview=p.id==='ai'?adjustedAIDay(day):day;
-   draw(detail,preview,'Начать тренировку',p.id==='ai'?{generatedAt:p.plan.generatedAt,day:i,revision:day.revision??0}:null);
-   if(preview!==day)detail.append(button('Начать без прибавки',()=>startJournal(day,false),'return'));
+   draw(detail,preview,'Начать тренировку',p.id==='ai'?{generatedAt:p.plan.generatedAt,day:i,revision:day.revision??0}:null,day);
+   if(preview!==day)detail.append(button('Начать без прибавки',()=>startJournal(p.id==='ai'?journalData.aiPlan.days[i]:day,false),'return'));
   }
   board.append(cal,info,tabs,choices,detail);
   root.prepend(board);render();

@@ -8,21 +8,106 @@ function jfield(label,type,value,options={}){
  for(const [key,val] of Object.entries(options))if(key!=='required')input[key]=val;
  wrap.append(input);return {wrap,input};
 }
+// One open row per list. Only the explicit delete button commits the action.
+function swipeExercise(container,box,requestRemoval){
+ const shell=el('div',undefined,'exercise-swipe');
+ const button=jbutton('Удалить',requestRemoval,'swipe-delete');
+ const width=88;
+ let drag=null,opened=false,suppress=false;
+ const shift=x=>{
+  box.style.transform='translateX('+x+'px)';
+  button.style.transform='translateX('+(width+x)+'px)';
+ };
+ function settle(open){
+  drag=null;opened=open;
+  box.classList.toggle('swipe-moving',false);
+  shift(open?-width:0);
+  button.tabIndex=open?0:-1;
+  button.setAttribute('aria-hidden',String(!open));
+  if(open)container.openSwipe={shell,close:()=>settle(false)};
+  else if(container.openSwipe?.shell===shell)container.openSwipe=null;
+ }
+ if(!container.swipeBound){
+  container.swipeBound=true;
+  container.addEventListener('pointerdown',ev=>{
+   const active=container.openSwipe;
+   if(active&&!active.shell.contains(ev.target))active.close();
+  },true);
+  container.addEventListener('keydown',ev=>{if(ev.key==='Escape')container.openSwipe?.close()});
+ }
+ shell.append(box,button);
+ button.tabIndex=-1;button.setAttribute('aria-hidden','true');
+ box.addEventListener('pointerdown',ev=>{
+  suppress=false;
+  if(journalBusy||ev.button!==0||ev.isPrimary===false||ev.target.closest('.ex-groups,.ex-results,select,textarea,.pv-tools[open]')||ev.target.type==='text')return;
+  drag={id:ev.pointerId,x:ev.clientX,y:ev.clientY,active:false};
+ });
+ box.addEventListener('pointermove',ev=>{
+  if(!drag||drag.id!==ev.pointerId)return;
+  const dx=ev.clientX-drag.x,dy=ev.clientY-drag.y;
+  if(!drag.active){
+   if(Math.max(Math.abs(dx),Math.abs(dy))<10)return;
+   if(Math.abs(dx)<1.4*Math.abs(dy)||(!opened&&dx>0)||box.querySelector('[aria-expanded="true"].pv-picture')){
+    drag=null;return;
+   }
+   drag.active=true;suppress=true;
+   box.classList.toggle('swipe-moving',true);
+   box.setPointerCapture?.(ev.pointerId);
+  }
+  shift(Math.min(0,Math.max(-width,(opened?-width:0)+dx)));
+ });
+ box.addEventListener('pointerup',ev=>{
+  if(!drag||drag.id!==ev.pointerId)return;
+  const dx=ev.clientX-drag.x;
+  if(drag.active)settle(opened?dx<30:dx<=-36);
+  else drag=null;
+ });
+ for(const type of ['pointercancel','lostpointercapture'])box.addEventListener(type,ev=>{
+  if(drag?.id===ev.pointerId&&(ev.target===box||type==='pointercancel'))settle(opened);
+ });
+ box.addEventListener('click',ev=>{
+  if(ev.detail===0||(!suppress&&!opened))return;
+  ev.preventDefault();ev.stopImmediatePropagation();
+  if(!suppress)settle(false);
+  suppress=false;
+ },true);
+ return shell;
+}
+async function removePreviewExercise(ref,sourceName,originalDay){
+ const plan=journalData?.aiPlan,day=plan?.days?.[ref.day];
+ if(!day||plan.generatedAt!==ref.generatedAt||ref.revision!==(day.revision??0)){
+  jstatus('Программа изменилась. Открой её заново.');return false;
+ }
+ const exercises=day.exercises.filter(x=>x.name!==sourceName);
+ if(!exercises.length){jstatus('В программе должно остаться хотя бы одно упражнение.');return false}
+ if(exercises.length!==day.exercises.length-1){jstatus('Не удалось определить упражнение. Открой программу заново.');return false}
+ if(!await journalRequest('ai_program_save_day',{...ref,exercises}))return false;
+ const saved=journalData.aiPlan.days[ref.day];
+ ref.revision=saved.revision??0;
+ // The calendar holds references to the original days until the next dashboard render.
+ if(originalDay)Object.assign(originalDay,saved);
+ jstatus('Упражнение удалено из программы.');
+ return true;
+}
 function trainingFields(container,initial,planMode,tracker=null){
  const fields=[];
  function addExercise(x={}){
   if(fields.length>=12){tracker?.notice('В одной тренировке может быть до 12 упражнений.');return}
   const box=el('div',undefined,'journal-exercise'),heading=el('div',undefined,'section-title');
   const field={box,source:x,sets:[]};fields.push(field);
-  const remove=()=>{
+  let row=box;
+  const remove=async()=>{
+   if(tracker?.beforeRemove&&!(await tracker.beforeRemove(field)))return;
    const index=fields.indexOf(field);
    if(index<0)return;
-   fields.splice(index,1);box.remove();tracker?.refresh();tracker?.persist?.();
+   fields.splice(index,1);container.openSwipe?.close();row.remove();tracker?.refresh();tracker?.persist?.();
   };
-  heading.append(el('h3','Упражнение'),jbutton('Убрать',()=>{
+  const requestRemoval=()=>{
+   if(journalBusy)return;
    if(tracker&&field.sets.some(s=>s.done))journalConfirm('Убрать упражнение и его выполненные подходы из текущей тренировки?',remove);
    else remove();
-  },'text-button'));box.append(heading);
+  };
+  heading.append(el('h3','Упражнение'),jbutton('Убрать',requestRemoval,'text-button'));box.append(heading);
   const exercise=jfield('Название','text',x.name,{maxLength:60,placeholder:'Например, жим лёжа'});field.name=exercise.input;
   // Untouched rows must not invalidate the completed part of the session.
   if(tracker){
@@ -123,7 +208,8 @@ function trainingFields(container,initial,planMode,tracker=null){
     tracker.decorateExercise?.(field,rows,fields.length-1,addSet);
    }
   }
-  container.insertBefore(box,add);
+  if(tracker)row=swipeExercise(container,box,requestRemoval);
+  container.insertBefore(row,add);
   return field;
  }
  if(tracker)tracker.snapshot=()=>fields.map(f=>({name:f.name.value,pending:f.source.pending,initial:f.source.initial,target:f.source.target,fixed:f.source.fixed,progress:f.source.progress,baseReps:f.source.baseReps,sets:f.sets.map(s=>({weight:s.weight.value,reps:s.reps.value,done:s.done,manual:s.manual}))}));
@@ -310,6 +396,8 @@ function renderJournalForm(root,preview=null,draft=journalDraft){
  meta.addEventListener('invalid',()=>meta.open=true,true);form.append(meta);
  const exercises=el('div',undefined,'journal-exercises');form.append(exercises);if(draft.cards&&typeof programView==='function'&&programView.live)programView.live(form,preview,draft,exercises,tracker);
  const ref=draft.programRef;
+ if(ref&&preview)tracker.beforeRemove=field=>journalDraft===draft||
+  removePreviewExercise(ref,field.source.name,preview.originalDay);
  if(ref&&!draft.until)for(const x of draft.exercises){
   x.initial={name:x.name,reps:x.sets[0]?.reps,weight:x.sets[0]?.weight??''};
  }

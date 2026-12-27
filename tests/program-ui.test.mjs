@@ -202,3 +202,32 @@ test('AI day save switches with the first checkmark and does not log an empty se
  assert.equal(sent[0][1].exercises[0].weight,null);
  assert.equal(sent[0][1].exercises[0].reps,8);assert.equal(run('journalDraft'),null);
 });
+test('swipe reveals a dedicated delete action, ignores scroll and closes on right swipe or cancellation',()=>{
+ const {ctx,run}=setup();let removed=0;
+ ctx.el=(tag,text)=>Object.assign(new Node(tag,text),{style:{}});
+ ctx.list=new Node('div');ctx.box=ctx.el('div');ctx.box.querySelector=()=>null;
+ ctx.box.closest=()=>null;ctx.removeRow=()=>removed++;
+ const row=run('swipeExercise(list,box,removeRow)'),button=find(row,'Удалить'),handlers=ctx.box.listeners;
+ function swipe(dx,dy,end='pointerup'){
+  const e={pointerId:1,button:0,target:ctx.box,clientX:180,clientY:110};
+  handlers.pointerdown(e);e.clientX+=dx;e.clientY+=dy;handlers.pointermove(e);handlers[end](e);
+ }
+ for(const [dx,dy,end] of [[-68,120],[-20,1],[-70,2,'pointercancel'],[68,0]]){
+  swipe(dx,dy,end);assert.equal(button.attributes['aria-hidden'],'true');
+ }
+ swipe(-60,2);assert.equal(button.attributes['aria-hidden'],'false');
+ assert.equal(removed,0);swipe(63,0);assert.equal(button.attributes['aria-hidden'],'true');
+ swipe(-77,0);button.click();assert.equal(removed,1);
+});
+test('swipe removal updates only the selected saved day, preserves the last exercise and keeps failed edits',async()=>{
+ const {ctx,run}=setup();ctx.day={revision:2,exercises:[{name:'Жим'},{name:'Икры'},{name:'Мост'}]};
+ ctx.ref={generatedAt:44,day:0,revision:2};ctx.calls=[];
+ run("journalData={aiPlan:{generatedAt:44,days:[day]}};journalRequest=async(action,body)=>{calls.push(action);journalData.aiPlan.days[0]={exercises:body.exercises,revision:body.revision+1};return true}");
+ assert.equal(await run("removePreviewExercise(ref,'Икры',day)"),true);
+ assert.equal(ctx.ref.revision,3);assert.equal(ctx.day.exercises.length,2);
+ run('journalRequest=async()=>false');
+ assert.equal(await run("removePreviewExercise(ref,'Жим',day)"),false);
+ assert.equal(ctx.day.exercises.length,2);ctx.day.exercises.pop();
+ assert.equal(await run("removePreviewExercise(ref,'Жим',day)"),false);
+ assert.deepEqual(ctx.calls,['ai_program_save_day']);assert.equal(run('journalDraft'),null);
+});
