@@ -19,12 +19,12 @@ function setup(){
  vm.runInContext(src,context);return {context,$,opened,tabs,run:code=>vm.runInContext(code,context)}
 }
 test('catalog has unique ids, real HTTPS publisher links and all eight HYROX stations',()=>{
- const {run}=setup(),items=run('exerciseCatalog');assert.equal(items.length,36);assert.equal(items.filter(x=>x.url).length,25);
+ const {run}=setup(),items=run('exerciseCatalog');assert.equal(items.length,37);assert.equal(items.filter(x=>x.url).length,25);
  assert.equal(new Set(items.map(x=>x.id)).size,items.length);assert.equal(run("findExercises('','hyrox').length"),8);
  for(const x of items){assert.ok(x.name&&x.tip&&x.publisher&&x.equipment);if(x.url===null){assert.equal(x.publisher,'Gsport Fitness');continue}const u=new URL(x.url);assert.equal(u.protocol,'https:');assert.ok(['www.youtube.com','www.crossfit.com','www.puregym.com','barbend.com','nl.esn.com','www.esn.com','www.teamfitnesse.com'].includes(u.hostname));assert.equal(u.username,'');assert.equal(u.password,'');if(u.hostname==='www.youtube.com')assert.match(u.searchParams.get('v'),/^[\w-]{11}$/)}
 });
 test('case-insensitive Russian and English search, group filters and strength-only picker',()=>{
- const {run}=setup();assert.equal(run("findExercises('ЖИМ ЛЕЖА').map(x=>x.id).join(',')"),'bench,dbpress');
+ const {run}=setup();assert.equal(run("findExercises('ЖИМ ЛЕЖА').map(x=>x.id).join(',')"),'bench,smith-bench,dbpress');
  assert.equal(run("findExercises('Жим в наклоне').map(x=>x.id).join(',')"),'incline,incline-db');
  assert.equal(run("resolveExercise('Жим в наклоне')"),null);
  assert.equal(run("resolveExercise('наклонный жим с гантелями').id"),'incline-db');
@@ -35,7 +35,7 @@ test('case-insensitive Russian and English search, group filters and strength-on
 });
 test('navigation, catalog cards and selected videos use exact curated links; custom names remain possible',()=>{
  const {run,$,tabs,opened,context}=setup();
- $('exercise-hyrox').click();assert.equal(tabs.at(-1),'exercises');run('renderExerciseCatalog()');assert.equal($('exercise-list').children.length,8);assert.equal($('exercise-count').textContent,'8 из 36');
+ $('exercise-hyrox').click();assert.equal(tabs.at(-1),'exercises');run('renderExerciseCatalog()');assert.equal($('exercise-list').children.length,8);assert.equal($('exercise-count').textContent,'8 из 37');
  const first=$('exercise-list').children[0];first.children[0].children[1].click();assert.equal(opened.at(-1),'https://www.youtube.com/watch?v=B0lIgT5PHc8');
  $('exercise-back').click();assert.equal(tabs.at(-1),'hyrox');
  const input=new Element('input');input.value='Своя тяга';context.testInput=input;const picker=run('exercisePicker(testInput)');const list=picker.children[3],video=picker.children[1];assert.equal(video.hidden,true);
@@ -70,4 +70,16 @@ test('browse by muscle group without changing the active exercise until selectio
  assert.equal(back.attrs['aria-pressed'],'true');assert.ok(names().includes('Подтягивания'));
  assert.equal(input.value,'Жим штанги лёжа');
  browse.click();assert.equal(groups.hidden,true);assert.equal(list.children.length,0);
+});
+
+test('saved Smith shorthand, typo and machine queries resolve to the flat press only',()=>{
+ const {run,context}=setup();
+ for(const q of ['Жим в Смит','Жим в Смите','жим в тренажёре смитта','Жим лежа в машине Смита','Smith machine bench press']){
+  context.q=q;
+  assert.equal(run("resolveExercise(q)?.id"),'smith-bench',q);
+  assert.equal(run("findExercises(q,'chest',true)[0]?.id"),'smith-bench',q);
+ }
+ assert.equal(run("resolveExercise('жим лёжа').id"),'bench');
+ assert.equal(run("resolveExercise('жим в Смите сидя')"),null);
+ assert.equal(run("resolveExercise('жим в Смите в наклоне')"),null);
 });

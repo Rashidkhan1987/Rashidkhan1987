@@ -32,6 +32,7 @@ const programView=(()=>{
  }
  // Plate number, top and bottom row boundaries, preferred thumbnail column.
  const plates={
+  'smith-bench':[12,0,512,0],
   incline:[8,0,631,0],'incline-db':[8,631,1254,0],
   goblet:[9,0,536,1],dbrow:[9,536,1080,1],dbpress:[9,1080,1536,0],
   wallpushup:[10,0,512,1],airsquat:[10,512,1050,1],bridge:[10,1140,1490,1],
@@ -46,7 +47,7 @@ const programView=(()=>{
  function figure(e,steps=false,column=null){
   if(!plates[e.id])return anatomy(e);
   const box=node('div','figure'),[plate,top,end,col]=plates[e.id];
-  const width=plate===8?1254:1024,height=plate===8?1254:1536;
+  const width=plate===8?1254:1024,height=plate===12?512:plate===8?1254:1536;
   const frame=(x,w)=>'<svg aria-hidden="true" overflow="hidden" viewBox="0 0 '+w+' '+(end-top)+'"><svg width="'+w+'" height="'+(end-top)+'" overflow="hidden"><image x="'+(-x)+'" y="'+(-top)+'" href="/app/images/motion-'+plate+'.webp" width="'+width+'" height="'+height+'"/></svg></svg>';
   box.innerHTML=steps?frame(0,width):frame(width/2*(column??col),width/2);
   return box;
@@ -304,7 +305,7 @@ const programView=(()=>{
      picture.setAttribute('role',picture.exercise?'button':'presentation');
      picture.setAttribute('aria-label',picture.exercise?'Удерживайте для показа техники: '+e.name:'');
      picture.replaceChildren(e?figure(e):node('span','num',String(i+1).padStart(2,'0')));
-     title.textContent=lastName||'Новое упражнение';
+     title.textContent=e?.id==='smith-bench'?e.name:lastName||'Новое упражнение';
     }
     const done=sets.filter(s=>s.done).length,all=done>0&&done===sets.length;
     const current=sets.find(s=>!s.done)||sets.at(-1);

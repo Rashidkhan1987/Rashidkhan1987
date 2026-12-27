@@ -10,6 +10,7 @@ const exerciseCatalog=[
  ['legpress','Жим ногами сидя','legs','Тренажёр','Квадрицепсы, ягодицы','leg press','PureGym',yt('qCR9bN3G1t4'),'Прижимай таз и спину к опоре. Выбери амплитуду, в которой таз не отрывается от сиденья.',true],
  ['hipthrust','Ягодичный мост с опорой','legs','Скамья, вес тела','Ягодицы','hip thrust мостик','PureGym',yt('7XuNzi5rcj4'),'Опирайся верхней частью спины на устойчивую скамью. Поднимай таз без избыточного прогиба в пояснице.',true],
  ['lunge','Выпады в ходьбе','legs','Вес тела','Квадрицепсы, ягодицы','walking lunges','CrossFit','https://www.crossfit.com/essentials/the-walking-lunge','Делай устойчивый шаг и мягко опускай заднее колено. Сохраняй баланс, прежде чем делать следующий шаг.',true],
+ ['smith-bench','Жим лёжа в Смите','chest','Тренажёр Смита, скамья','Грудные, трицепсы, передние дельты','жим штанги в машине смита горизонтальный smith machine bench press','Gsport Fitness',null,'Ляг на горизонтальную скамью. Установи ограничители и плавно опускай гриф к груди, затем выжимай его вверх по направляющим.',true],
  ['bench','Жим штанги лёжа','chest','Штанга, скамья','Грудные, трицепсы','bench press жим лежа','PureGym',yt('CjHIKDQ4RQo'),'Плотно поставь стопы, удерживай лопатки на скамье. При работе со штангой используй страховку или страхующего партнёра.',true],
  ['pushup','Отжимания от пола','chest','Вес тела','Грудные, трицепсы, корпус','push up pushup','NASM',yt('WDIpL0pjun0'),'Сохраняй прямую линию от головы до таза, опускайся подконтрольно. Для упрощения используй возвышение под ладонями.',true],
  ['pullup','Подтягивания','back','Турник','Широчайшие, бицепсы','pull up pullup','PureGym','https://www.puregym.com/exercises/back/pull-up/pull-ups/','Без раскачки веди локти вниз и плавно возвращайся. Если сложно, начни с тренажёра с противовесом.',true],
@@ -44,7 +45,7 @@ const normalizeExercise=s=>String(s||'').toLocaleLowerCase('ru').replace(/ё/g,'
 const exerciseAliases={'приседания со штангой':'squat','жим лежа':'bench','жим штанги лежа на скамье':'bench','отжимания':'pushup','жим ногами':'legpress','тяга горизонтального блока сидя':'row','махи гантелями в стороны':'lateral','выпады в движении':'lunge','подтягивания на турнике':'pullup'};
 function exerciseWords(q){
  return normalizeExercise(q).split(/[^а-яa-z0-9]+/).filter(t=>t&&!['на','в','с','со','под','и','от'].includes(t))
-  .map(t=>t.replace(/^(наклон|гантел|штанг|присед|скамь|отжиман|угл|подтягиван|блок)[а-я]*$/,'$1'));
+  .map(t=>t.replace(/^смитт?(а|е|у|ом)?$/,'смит').replace(/^(тренажер|машин|наклон|гантел|штанг|присед|скамь|отжиман|угл|подтягиван|блок)[а-я]*$/,'$1'));
 }
 // Build the search index once, including the labels used by the group filters.
 const exerciseTerms=new Map(exerciseCatalog.map(e=>[e,exerciseWords([e.name,e.aliases,e.equipment,e.muscles,exerciseGroups[e.group]].join(' '))]));
@@ -59,6 +60,8 @@ function resolveExercise(q){
  if(!key)return null;
  const exact=exerciseCatalog.find(e=>normalizeExercise(e.name)===key||exerciseAliases[key]===e.id);
  if(exact)return exact;
+ const words=exerciseWords(q);
+ if(words.includes('смит')&&words.includes('жим')&&words.every(t=>['жим','смит','лежа','тренажер','машин','штанг','горизонтальный','скамь'].includes(t)))return exerciseCatalog.find(e=>e.id==='smith-bench');
  const matches=findExercises(q,'all',true);
  return matches.length===1&&exerciseWords(q).every(t=>t.length>=2&&exerciseWords(matches[0].name+' '+matches[0].aliases).includes(t))?matches[0]:null;
 }
