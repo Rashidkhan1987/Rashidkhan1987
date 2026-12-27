@@ -121,3 +121,19 @@ test('append one exercise to the selected personal day without changing trainer,
  await assert.rejects(f.run(1,body,action));
  assert.deepEqual((await journalDashboard(token,1,f.db,now)).aiPlan,result.aiPlan);
 });
+test('save day with zero completed sets after append is idempotent and rejects stale edits',async()=>{
+ const f=fixture(),before=(await f.run(1)).journal,action='ai_program_save_day';
+ const ref={day:0,generatedAt:before.aiPlan.generatedAt};
+ const exercise={name:'Подъём на носки',sets:1,reps:8,weight:null};
+ const added=(await f.run(1,{...ref,exercise},'ai_program_append')).journal.aiPlan.days[0];
+ const body={...ref,revision:added.revision,exercises:added.exercises};
+ assert.deepEqual((await f.run(1,body,action)).journal.aiPlan.days[0],added);
+ const edit={...body,exercises:[...added.exercises.slice(0,-1),{...exercise,sets:3,weight:25}]};
+ const out=(await f.run(1,edit,action)).journal;
+ assert.deepEqual(out.aiPlan.days[0].exercises,edit.exercises);
+ assert.deepEqual(out.aiPlan.days[1],before.aiPlan.days[1]);
+ assert.deepEqual(out.plan,f.trainer);assert.deepEqual(out.sessions,[]);
+ await assert.rejects(f.run(1,body,action));
+ await assert.rejects(f.run(1,{...edit,exercises:[]},action));
+ await assert.rejects(f.run(2,edit,action));
+});

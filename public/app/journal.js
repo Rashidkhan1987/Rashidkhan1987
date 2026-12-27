@@ -126,7 +126,7 @@ function trainingFields(container,initial,planMode,tracker=null){
   container.insertBefore(box,add);
   return field;
  }
- if(tracker)tracker.snapshot=()=>fields.map(f=>({name:f.name.value,pending:f.source.pending,target:f.source.target,fixed:f.source.fixed,progress:f.source.progress,baseReps:f.source.baseReps,sets:f.sets.map(s=>({weight:s.weight.value,reps:s.reps.value,done:s.done,manual:s.manual}))}));
+ if(tracker)tracker.snapshot=()=>fields.map(f=>({name:f.name.value,pending:f.source.pending,initial:f.source.initial,target:f.source.target,fixed:f.source.fixed,progress:f.source.progress,baseReps:f.source.baseReps,sets:f.sets.map(s=>({weight:s.weight.value,reps:s.reps.value,done:s.done,manual:s.manual}))}));
  const add=jbutton('＋ Упражнение',()=>{
   const blank=tracker&&fields.find(f=>!f.name.value.trim());
   const target=blank||addExercise();
@@ -268,7 +268,7 @@ function startJournal(plan,adapt=true){
  if(journalBusy)return;
  journalDraft=buildJournalDraft(adapt?adjustedAIDay(plan):plan);
  const day=planDays(journalData?.aiPlan).indexOf(plan);
- if(day>=0)journalDraft.programRef={generatedAt:journalData.aiPlan.generatedAt,day};
+ if(day>=0)journalDraft.programRef={generatedAt:journalData.aiPlan.generatedAt,day,revision:plan.revision??0};
  renderJournal();window.scrollTo(0,0);
 }
 function workoutTotals(exercises){
@@ -284,6 +284,19 @@ function showWorkoutResult(root,completed,records){
  summary.append(jbutton('Готово',()=>summary.remove(),'primary'));
  root.prepend(summary);window.scrollTo(0,0);
 }
+// A program stores one prescription per exercise. Never copy a suggested
+// progression or a previous session's weight into the plan without an edit.
+function strengthDayRows(snapshot,original){
+ return snapshot.filter(x=>x.name.trim()).map(x=>{
+  const first=x.sets[0],name=x.name.trim();
+  const before=original.find(e=>e.name===name);
+  const unchanged=before&&x.initial?.name===name;
+  const reps=unchanged&&String(x.initial.reps)===String(first?.reps)?before.reps:Number(first?.reps);
+  const weight=unchanged&&String(x.initial.weight)===String(first?.weight)?before.weight:
+   first?.weight===''?null:Number(first?.weight);
+  return {name,sets:x.sets.length,reps,weight};
+ });
+}
 function renderJournalForm(root,preview=null,draft=journalDraft){
  const form=el('form',undefined,'panel hy-form');
  form.append(el('h2',draft.title),el('p','Введи повторы и вес (без отягощения — 0 кг). Ручной подход отметится сам. Готовые и скопированные значения подтверди кнопкой «✓ Подход».','muted'));const tracker=restTracker(form,draft);
@@ -296,6 +309,10 @@ function renderJournalForm(root,preview=null,draft=journalDraft){
  const title=jfield('Название','text',draft.title,{maxLength:80,placeholder:'Например, Спина'}),dateInput=jfield('Дата','date',draft.date,{max:dayKey(Date.now()),min:'2000-01-01'});const meta=el('details');meta.append(el('summary','Название и дата'),title.wrap,dateInput.wrap);
  meta.addEventListener('invalid',()=>meta.open=true,true);form.append(meta);
  const exercises=el('div',undefined,'journal-exercises');form.append(exercises);if(draft.cards&&typeof programView==='function'&&programView.live)programView.live(form,preview,draft,exercises,tracker);
+ const ref=draft.programRef;
+ if(ref&&!draft.until)for(const x of draft.exercises){
+  x.initial={name:x.name,reps:x.sets[0]?.reps,weight:x.sets[0]?.weight??''};
+ }
  const read=trainingFields(exercises,draft.exercises,false,tracker);tracker.refresh();
  if(draftKey()){
   const auto=el('input'),wrap=el('label',undefined,'check');auto.type='checkbox';auto.checked=!!draft.until;
@@ -326,8 +343,33 @@ function renderJournalForm(root,preview=null,draft=journalDraft){
   root.append(form);return form;
  }
  const consent=el('input');consent.type='checkbox';consent.required=true;const label=el('label',undefined,'check');label.append(consent,document.createTextNode('Согласен сохранять личные результаты до 90 дней после последнего изменения. Доступ к сводкам для тренера и ИИ даю отдельно.'));form.append(label);
- const save=el('button','Завершить и сохранить','primary');save.type='submit';form.append(save,jbutton('Отменить тренировку',()=>journalConfirm('Выйти без сохранения подходов?',()=>{tracker.stop();clearStrengthDraft();journalDraft=null;renderJournal()})));
- form.addEventListener('submit',async e=>{e.preventDefault();const completed=read().filter(x=>x.sets.length);if(!completed.length){tracker.notice('Отметь хотя бы один выполненный подход. Введи повторы и вес или нажми «✓ Подход» под готовыми значениями.');return}const pr=personalRecords(journalData?.sessions||[],completed);if(await journalRequest('journal_save',{id:draft.id,title:title.input.value,date:dateInput.input.value,exercises:completed,consent:consent.checked})){tracker.stop();clearStrengthDraft();journalDraft=null;journalPlanDay=nextStrengthDay(journalData.plan,journalData.sessions);journalAIDay=nextStrengthDay(journalData.aiPlan,journalData.sessions);renderJournal();showWorkoutResult(journalRoot(),completed,pr)}});
+ const save=el('button','Завершить и сохранить','primary');save.type='submit';
+ const planSave=jbutton('Сохранить программу',async()=>{
+  if(!ref||journalBusy||journalDraft!==draft||read().some(x=>x.sets.length))return;
+  const rows=tracker.snapshot();
+  const plan=journalData.aiPlan,day=plan?.days?.[ref.day];
+  if(!day||plan.generatedAt!==ref.generatedAt){tracker.notice('Программа изменилась. Открой её заново.');return}
+  const values=strengthDayRows(rows,day.exercises);
+  if(!values.length){tracker.notice('Добавь хотя бы одно упражнение.');return}
+  if(rows.some(x=>x.name.trim()&&x.pending&&typeof findExercises==='function'&&!resolveExercise(x.name)&&findExercises(x.name,'all',true).length)){
+   tracker.notice('Выбери точный вариант упражнения из базы.');return;
+  }
+  if(!await journalRequest('ai_program_save_day',{...ref,exercises:values})){
+   tracker.notice($('journal-status').textContent||'Не удалось сохранить программу. Попробуй ещё раз.');return;
+  }
+  tracker.stop();clearStrengthDraft();journalDraft=null;journalAIDay=ref.day;
+  renderJournal(true);jstatus('Программа сохранена. В дневник тренировка не добавлена.');window.scrollTo(0,0);
+ },'primary');
+ const syncSave=()=>{
+  const planning=!!ref&&!read().some(x=>x.sets.length);
+  planSave.hidden=!planning;save.hidden=planning;save.disabled=planning;
+  label.hidden=planning;consent.required=!planning;
+ };
+ const refresh=tracker.refresh;
+ tracker.refresh=()=>{refresh();syncSave()};
+ syncSave();
+ form.append(planSave,save,jbutton('Отменить тренировку',()=>journalConfirm('Выйти без сохранения подходов?',()=>{tracker.stop();clearStrengthDraft();journalDraft=null;renderJournal()})));
+ form.addEventListener('submit',async e=>{e.preventDefault();const completed=read().filter(x=>x.sets.length);if(!completed.length&&ref){planSave.click();return}if(!completed.length){tracker.notice('Отметь хотя бы один выполненный подход. Введи повторы и вес или нажми «✓ Подход» под готовыми значениями.');return}const pr=personalRecords(journalData?.sessions||[],completed);if(await journalRequest('journal_save',{id:draft.id,title:title.input.value,date:dateInput.input.value,exercises:completed,consent:consent.checked})){tracker.stop();clearStrengthDraft();journalDraft=null;journalPlanDay=nextStrengthDay(journalData.plan,journalData.sessions);journalAIDay=nextStrengthDay(journalData.aiPlan,journalData.sessions);renderJournal();showWorkoutResult(journalRoot(),completed,pr)}});
  root.append(form);return form;
 }
 function journalConfirm(message,fn){try{if(tg?.showConfirm){tg.showConfirm(message,ok=>{if(ok)fn()});return}}catch{}if(window.confirm(message))fn()}

@@ -269,6 +269,7 @@ const programView=(()=>{
       if(!await journalRequest('ai_program_append',{...draft.programRef,exercise})){
        msg.textContent=$('journal-status').textContent||'Не удалось добавить. Попробуй ещё раз.';return;
       }
+      draft.programRef.revision=journalData.aiPlan.days[draft.programRef.day].revision??0;
      }
      source.pending=false;save.remove();msg.remove();extra.open=false;
      tracker.refresh();tracker.notice(draft.programRef?'Добавлено в программу':'Добавлено в тренировку');
@@ -412,7 +413,7 @@ const programView=(()=>{
    if(!available)return;
    if(p.id==='ai')journalAIDay=i;else if(p.id==='coach')journalPlanDay=i;
    const preview=p.id==='ai'?adjustedAIDay(day):day;
-   draw(detail,preview,'Начать тренировку',p.id==='ai'?{generatedAt:p.plan.generatedAt,day:i}:null);
+   draw(detail,preview,'Начать тренировку',p.id==='ai'?{generatedAt:p.plan.generatedAt,day:i,revision:day.revision??0}:null);
    if(preview!==day)detail.append(button('Начать без прибавки',()=>startJournal(day,false),'return'));
   }
   board.append(cal,info,tabs,choices,detail);

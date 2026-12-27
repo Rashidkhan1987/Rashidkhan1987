@@ -186,3 +186,19 @@ test('blank rows do not block a workout, repeated add focuses the empty field an
  assert.equal(run('read()[0].sets[0].weight'),50);assert.equal(persisted,0);
  approve=true;remove.click();assert.equal(persisted,1);assert.equal(run('read().length'),1);
 });
+test('AI day save switches with the first checkmark and does not log an empty session',async()=>{
+ const {ctx,run,root}=setup(),sent=[];
+ ctx.el=(tag,text)=>Object.assign(new Node(tag,text),{checkValidity:()=>true,contains:()=>true,isConnected:true,querySelectorAll:()=>[]});
+ ctx.document={createTextNode:t=>new Node('text',t)};ctx.window={scrollTo(){}};
+ ctx.setInterval=()=>1;ctx.clearInterval=()=>{};ctx.capture=(a,b)=>{sent.push([a,b]);return true};
+ ctx.fixture={member:true,sessions:[],aiPlan:{generatedAt:42,days:[{title:'Ноги',exercises:[{name:'Подъём на носки',sets:1,reps:8,weight:null}]}]}};
+ run("journalData=fixture;journalDraft=buildJournalDraft(journalData.aiPlan.days[0]);journalDraft.programRef={generatedAt:42,day:0};journalDraft.exercises[0].sets[0].weight=25;renderJournalForm(journalRoot());journalRequest=capture;renderJournal=()=>{}");
+ const plan=find(root,'Сохранить программу'),finish=find(root,'Завершить и сохранить'),mark=find(root,'✓ Подход');
+ assert.equal(plan.type,'button');assert.equal(plan.hidden,false);assert.equal(finish.hidden,true);
+ mark.click();assert.equal(plan.hidden,true);assert.equal(finish.hidden,false);
+ mark.click();assert.equal(plan.hidden,false);assert.equal(finish.hidden,true);
+ await plan.listeners.click();
+ assert.equal(sent.length,1);assert.equal(sent[0][0],'ai_program_save_day');
+ assert.equal(sent[0][1].exercises[0].weight,null);
+ assert.equal(sent[0][1].exercises[0].reps,8);assert.equal(run('journalDraft'),null);
+});
