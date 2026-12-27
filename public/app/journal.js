@@ -266,7 +266,7 @@ function renderJournalForm(root,preview=null,draft=journalDraft){
   if(event.key==='Enter'&&event.target.tagName==='INPUT'){event.preventDefault();event.target.blur()}
  });
  const title=jfield('Название','text',draft.title,{maxLength:80,placeholder:'Например, Спина'}),dateInput=jfield('Дата','date',draft.date,{max:dayKey(Date.now()),min:'2000-01-01'});const meta=el('details');const summary=el('summary'),restLabel=el('label','Отдых между подходами');
- const updateSummary=()=>{summary.textContent='Отдых · '+tracker.seconds.value+' с   ·   Название и дата'};
+ const updateSummary=()=>{summary.textContent=(draft.cards?'':(tracker.seconds.value==='up'?'Секундомер':'Отдых · '+tracker.seconds.value+' с')+' · ')+'Название и дата'};
  updateSummary();tracker.seconds.addEventListener('change',updateSummary);
  restLabel.append(tracker.seconds);meta.append(summary,restLabel,title.wrap,dateInput.wrap);
  meta.addEventListener('invalid',()=>meta.open=true,true);form.append(meta);
@@ -489,17 +489,17 @@ function personalRecords(sessions,exercises){
  const past=new Map();for(const s of sessions)for(const e of s.exercises){const k=e.name.trim().toLocaleLowerCase('ru');past.set(k,Math.max(past.get(k)??-1,...e.sets.map(x=>x.weight)))}
  return exercises.filter(e=>past.has(e.name.trim().toLocaleLowerCase('ru'))&&Math.max(...e.sets.map(x=>x.weight))>past.get(e.name.trim().toLocaleLowerCase('ru'))).map(e=>e.name+' '+Math.max(...e.sets.map(x=>x.weight))+' кг');
 }
-// Relative position survives a new session in this WebView, without storing user data.
-let restPosition=null;
+// Carry the chosen interval between workouts in this WebView. Each new dial starts on its cover.
+let restChoice='90';
 function restBounds(dial){
  const v=window.visualViewport,w=v?.width||window.innerWidth,h=v?.height||window.innerHeight;
  const x=(v?.offsetLeft||0)+8,y=(v?.offsetTop||0)+8;
  return {x,y,width:Math.max(0,w-dial.offsetWidth-16),height:Math.max(0,h-dial.offsetHeight-16)};
 }
 function placeRestDial(dial){
- if(!dial.offsetWidth)return;
+ if(dial.docked||!dial.offsetWidth)return;
  const b=restBounds(dial);
- const pos=restPosition||{x:1,y:Math.max(0,1-92/Math.max(1,b.height))};
+ const pos=dial.restPosition||{x:1,y:Math.max(0,1-92/Math.max(1,b.height))};
  dial.style.left=Math.round(b.x+pos.x*b.width)+'px';
  dial.style.top=Math.round(b.y+pos.y*b.height)+'px';
 }
@@ -514,7 +514,8 @@ function moveRestDial(dial,toggle){
  const clamp=n=>Math.max(0,Math.min(1,n));
  function move(x,y){
   const b=restBounds(dial);
-  restPosition={x:clamp((x-b.x)/Math.max(1,b.width)),y:clamp((y-b.y)/Math.max(1,b.height))};
+  dial.docked=false;dial.classList.remove('rest-docked');
+  dial.restPosition={x:clamp((x-b.x)/Math.max(1,b.width)),y:clamp((y-b.y)/Math.max(1,b.height))};
   placeRestDial(dial);
  }
  dial.addEventListener('pointerdown',e=>{
@@ -556,32 +557,40 @@ function moveRestDial(dial,toggle){
 }
 function restTracker(form,draft){
  const panel=el('div',undefined,'rest-tracker'),count=el('b'),clock=el('strong','01:30'),note=el('small','');
- const seconds=el('select');seconds.setAttribute('aria-label','Длительность отдыха');
+ const seconds=el('select');seconds.setAttribute('aria-label','Таймер отдыха или секундомер');
+ const up=el('option','↑ Секундомер');up.value='up';seconds.append(up);
+ const format=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
  for(let n=15;n<=600;n+=5){
-  const option=el('option',n+' с');option.value=n;seconds.append(option);
+  const option=el('option','↓ Отдых '+format(n));option.value=n;seconds.append(option);
  }
- seconds.value='90';clock.setAttribute('role','timer');note.setAttribute('role','status');
+ seconds.value=restChoice;clock.setAttribute('role','timer');note.setAttribute('role','status');
  const dial=el('button',undefined,'rest-dial'),icon=el('span',undefined,'rest-symbol');
  dial.type='button';icon.setAttribute('aria-hidden','true');
  dial.append(icon,clock,count);
- let end=0,handle=null,current=null,duration=0;
+ let started=null,handle=null,current=null,duration=0;
+ const upwards=()=>seconds.value==='up';
  function paint(ms){
-  const n=Math.max(0,Math.ceil(ms/1000));
-  clock.textContent=String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
-  dial.style?.setProperty('--remaining',end?Math.max(0,Math.min(100,100*ms/duration))+'%':'100%');
+  const n=Math.max(0,upwards()?Math.floor(ms/1000):Math.ceil(ms/1000));
+  clock.textContent=format(n);
+  dial.classList.toggle('long-time',n>=6000);
+  const ratio=upwards()?(ms%60000)/60000:ms/duration;
+  dial.style?.setProperty('--remaining',started!==null?Math.max(0,Math.min(100,100*ratio))+'%':'100%');
  }
  function mode(running){
   dial.classList.toggle('running',running);
-  dial.setAttribute('aria-label',running?'Остановить таймер отдыха':'Запустить таймер отдыха на '+seconds.value+' с');
+  dial.setAttribute('aria-label',upwards()?(running?'Остановить секундомер':'Запустить секундомер с нуля'):(running?'Остановить таймер отдыха':'Запустить таймер отдыха на '+seconds.value+' с'));
   dial.setAttribute('aria-pressed',String(running));
  }
  function stop(){
-  clearInterval(handle);handle=null;current=null;end=0;note.textContent='';
-  mode(false);paint(Number(seconds.value)*1000);
+  clearInterval(handle);handle=null;current=null;started=null;note.textContent='';
+  mode(false);paint(upwards()?0:Number(seconds.value)*1000);
  }
  function update(){
   if(!form.isConnected){stop();return}
-  const ms=end-Date.now();
+  if(started===null)return;
+  const elapsed=Math.max(0,Date.now()-started);
+  if(upwards()){paint(elapsed);return}
+  const ms=duration-elapsed;
   if(ms>0){paint(ms);return}
   stop();paint(0);note.textContent='Отдых завершён';
   try{tg?.HapticFeedback?.notificationOccurred('success')}catch{}
@@ -593,13 +602,21 @@ function restTracker(form,draft){
   count.setAttribute('aria-label','Выполнено подходов: '+done+' из '+total);
  }
  function start(mark){
-  stop();current=mark;duration=Number(seconds.value)*1000;end=Date.now()+duration;
+  stop();current=mark;duration=upwards()?0:Number(seconds.value)*1000;started=Date.now();
   mode(true);handle=setInterval(update,250);update();
  }
- moveRestDial(dial,()=>end?stop():start(null));
- seconds.addEventListener('change',()=>{if(!end)stop()});
+ moveRestDial(dial,()=>{
+  if(started===null){start(null);return}
+  const elapsed=Date.now()-started;
+  stop();if(upwards())paint(elapsed);
+ });
+ seconds.addEventListener('change',()=>{
+  restChoice=seconds.value;
+  const running=started!==null;
+  if(running)start(current);else stop();
+ });
  stop();panel.append(dial,note);form.append(panel);
- return {seconds,stop,refresh,complete(mark){this.refresh();start(mark)},undo(mark){if(mark===current){stop();paint(0)}this.refresh()},
+ return {dial,seconds,stop,refresh,complete(mark){this.refresh();start(mark)},undo(mark){if(mark===current){stop();paint(0)}this.refresh()},
   notice:t=>{note.textContent=t},previous:name=>previousStrengthSets(journalData?.sessions||[],name)};
 }
 function periodTotals(sessions,days,now=Date.now()){

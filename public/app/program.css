@@ -190,3 +190,24 @@ dialog.pv-sheet[open]{display:flex;flex-direction:column;gap:12px}
 #journal form .running .rest-symbol{clip-path:none;border-radius:3px}
 #journal .pv-inline>:is(details, .rest-tracker) select{max-width:100%}
 #journal .pv-inline:not(.pv-staged) .pv-hero{display:flex;justify-content:flex-end;align-items:flex-start}
+
+/* The cover is the timer's home. Dragging switches it back to viewport coordinates. */
+#journal .pv-inline .pv-hero{position:relative}
+#journal form.pv-staged .pv-hero :is(.rest-dial,.pv-rest-choice){display:none}
+#journal .pv-inline:not(.pv-staged) .pv-hero{
+ padding:10px 102px 10px 12px;min-height:104px;justify-content:center;gap:4px
+}
+#journal .pv-inline:not(.pv-staged) .pv-hero .pv-heading{font-size:17px;line-height:1.15}
+#journal .pv-inline:not(.pv-staged) .pv-equipment{font-size:11px;line-height:1.2;margin:0}
+#journal form .pv-hero .rest-dial.rest-docked{
+ position:absolute;right:10px;top:50%;left:auto;margin:-41px 0 0;z-index:2
+}
+#journal form .rest-dial.long-time strong{font-size:15px}
+#journal .pv-rest-choice{max-width:100%;min-width:0}
+#journal .pv-hero .pv-rest-choice select{
+ appearance:auto;cursor:pointer;box-sizing:border-box;color-scheme:dark;
+ color:#ffdc36;background:#151515df;border:1px solid #ffffff45;
+ font:600 13px system-ui;min-height:34px;max-width:100%;width:auto;
+ border-radius:16px;padding:4px 7px;text-align:left
+}
+#journal .pv-inline .pv-dock-reset{background:#e8e8eb;border-radius:12px;padding:8px 12px;margin-top:8px;color:#222;font-size:14px}
