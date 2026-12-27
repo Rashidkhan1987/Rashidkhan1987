@@ -17,10 +17,10 @@
 #hy-live .panel h2,#race-analysis h2{font-size:21px}
 #race-today .race-focus{background:linear-gradient(120deg,#2d2915,#1a1915);border-color:#665820}
 #race-today .race-focus small{color:#ffda32}
-/* Crop only the square icon's transparent padding in the header. */
+/* The RR artwork fills 586/1254 of the square. Match the visible two-line wordmark (32px / 26px). */
 .shell>header{flex-wrap:wrap}
-.shell header .brand img.mark{display:block;flex:none;width:96px;height:50px;object-fit:cover;object-position:center 46%;margin-inline:-8px;border-radius:0;background:transparent;box-shadow:none}
-@media(max-width:380px){.shell header .brand img.mark{width:80px;height:44px;margin-inline:-7px}}
+.shell header .brand img.mark{display:block;flex:none;width:68px;height:38px;object-fit:cover;object-position:center 44%;margin-inline:-6px;border-radius:0;background:transparent;box-shadow:none}
+@media(max-width:380px){.shell header .brand img.mark{width:56px;height:32px;margin-inline:-5px}}
 .shell:has(#home:not([hidden])) header #refresh:not([hidden]){display:grid;flex-shrink:0}
 #quick-ai[hidden]{display:none!important}
 
