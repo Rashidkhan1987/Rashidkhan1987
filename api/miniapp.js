@@ -29,7 +29,7 @@ export default {async fetch(request){
    const name=typeof signed.first_name==='string'?signed.first_name.replace(/[\p{Cc}\p{Cf}]/gu,'').trim().slice(0,48):'';
    return json(await vpnAction({token,id:user.id,name,owner:administratorId(),db:storage,clubPath:clubPath(token),body}));
   }
-  if(['ai_program_generate','ai_program_delete'].includes(body.action))return json(await aiProgramAction(token,user.id,body.action,body));
+  if(['ai_program_generate','ai_program_delete','ai_program_append'].includes(body.action))return json(await aiProgramAction(token,user.id,body.action,body));
   if(body.action==='journal_dashboard')return json({journal:await journalDashboard(token,user.id)});
   if(['journal_save','journal_delete'].includes(body.action))return json(await journalAction(token,user.id,body.action,body));
   if(body.action==='hyrox_dashboard')return json({hyrox:await hyroxDashboard(token,user.id)});

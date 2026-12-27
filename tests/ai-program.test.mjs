@@ -105,3 +105,19 @@ test('single session preserves both plans and does not create a diary entry',asy
  assert.deepEqual(await journalDashboard(token,1,f.db,now),original);
  await assert.rejects(f.run(1,{...request,single:true}),{status:400});
 });
+
+test('append one exercise to the selected personal day without changing trainer, diary or other users',async()=>{
+ const f=fixture(),before=(await f.run(1)).journal,action='ai_program_append';
+ const exercise={name:'Жим гантелей на наклонной скамье',sets:3,reps:8,weight:12};
+ const body={generatedAt:before.aiPlan.generatedAt,day:1,exercise};
+ await assert.rejects(f.run(2,body,action));
+ await assert.rejects(f.run(1,{...body,generatedAt:0},action));
+ await assert.rejects(f.run(1,{...body,exercise:{...exercise,sets:11}},action));
+ const result=(await f.run(1,body,action)).journal;
+ assert.deepEqual(result.plan,f.trainer);
+ assert.deepEqual(result.sessions,[]);
+ assert.deepEqual(result.aiPlan.days[0],before.aiPlan.days[0]);
+ assert.deepEqual(result.aiPlan.days[1].exercises,[...before.aiPlan.days[1].exercises,exercise]);
+ await assert.rejects(f.run(1,body,action));
+ assert.deepEqual((await journalDashboard(token,1,f.db,now)).aiPlan,result.aiPlan);
+});

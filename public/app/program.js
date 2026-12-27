@@ -2,10 +2,9 @@
 const programView=(()=>{
  const node=(tag,cls,txt)=>el(tag,txt,'pv-'+cls);
  const button=(label,fn,cls)=>jbutton(label,fn,'pv-'+cls);
- const aliases={'приседания со штангой':'squat','жим лежа':'bench','жим штанги лежа на скамье':'bench','отжимания':'pushup','жим ногами':'legpress','тяга горизонтального блока сидя':'row','махи гантелями в стороны':'lateral','выпады в движении':'lunge','подтягивания на турнике':'pullup'};
  function lookup(name){
-  const key=normalizeExercise(name);
-  return exerciseCatalog.find(e=>(e.strength||e.id==='plank')&&(normalizeExercise(e.name)===key||aliases[key]===e.id));
+  if(typeof resolveExercise==='function')return resolveExercise(name);
+  return exerciseCatalog.find(e=>normalizeExercise(e.name)===normalizeExercise(name));
  }
  // Coordinates refer to the original 1254px front/rear anatomy plate.
  function anatomy(e){
@@ -33,6 +32,10 @@ const programView=(()=>{
  }
  // Plate number, top and bottom row boundaries, preferred thumbnail column.
  const plates={
+  incline:[8,0,631,0],'incline-db':[8,631,1254,0],
+  goblet:[9,0,536,1],dbrow:[9,536,1080,1],dbpress:[9,1080,1536,0],
+  wallpushup:[10,0,512,1],airsquat:[10,512,1050,1],bridge:[10,1140,1490,1],
+  birddog:[11,70,470,1],deadbug:[11,540,888,1],calf:[11,900,1536,1],
   legpress:[1,40,491,0],'rdl-db':[1,493,1050,1],hipthrust:[1,1080,1536,1],
   bench:[2,0,504,0],shoulder:[2,505,1032,0],lateral:[2,1034,1536,1],
   lat:[3,0,544,1],row:[3,547,978,1],curl:[3,981,1536,1],
@@ -43,8 +46,9 @@ const programView=(()=>{
  function figure(e,steps=false,column=null){
   if(!plates[e.id])return anatomy(e);
   const box=node('div','figure'),[plate,top,end,col]=plates[e.id];
-  const frame=(x,w)=>'<svg aria-hidden="true" overflow="hidden" viewBox="0 0 '+w+' '+(end-top)+'"><svg width="'+w+'" height="'+(end-top)+'" overflow="hidden"><image x="'+(-x)+'" y="'+(-top)+'" href="/app/images/motion-'+plate+'.webp" width="1024" height="1536"/></svg></svg>';
-  box.innerHTML=steps?frame(0,1024):frame(512*(column??col),512);
+  const width=plate===8?1254:1024,height=plate===8?1254:1536;
+  const frame=(x,w)=>'<svg aria-hidden="true" overflow="hidden" viewBox="0 0 '+w+' '+(end-top)+'"><svg width="'+w+'" height="'+(end-top)+'" overflow="hidden"><image x="'+(-x)+'" y="'+(-top)+'" href="/app/images/motion-'+plate+'.webp" width="'+width+'" height="'+height+'"/></svg></svg>';
+  box.innerHTML=steps?frame(0,width):frame(width/2*(column??col),width/2);
   return box;
  }
  // A short tap stays in the journal. A hold previews the two illustrated phases.
@@ -138,7 +142,7 @@ const programView=(()=>{
    if(i)return history();
    if(!e){content.append(node('p','note','Для этого упражнения пока нет инструкции в библиотеке.'));return}
    const visual=figure(e,true),toggle=node('div','toggle'),info=node('div','info');
-   const play=button('▶',()=>exerciseVideo(e),'video');play.setAttribute('aria-label','Открыть видео техники');visual.append(play);
+   const play=button('▶',()=>exerciseVideo(e),'video');play.setAttribute('aria-label','Открыть видео техники');if(e.url)visual.append(play);
    content.append(visual,toggle,info);
    switcher(toggle,['Мышцы','Техника'],how=>{
     info.replaceChildren();
@@ -154,11 +158,17 @@ const programView=(()=>{
   sheet.append(node('h2','title',x.name),tabs,content,button('Готово',close,'done'));
   document.body.append(sheet);sheet.showModal();
  }
- function draw(detail,day,label){
+ function draw(detail,day,label,programRef){
   // Stage a local form. Only Start or a valid check-in makes it the active draft.
   detail.replaceChildren();
-  renderJournalForm(detail,{day,label},buildJournalDraft(day));
+  renderJournalForm(detail,{day,label},{...buildJournalDraft(day),programRef});
  }
+ draw.thumbnail=e=>{
+  const pic=node('div','thumb');
+  pic.exercise=e;pic.tabIndex=0;pic.setAttribute('role','button');
+  pic.setAttribute('aria-label','Удерживай для анимации · '+e.name);
+  pic.append(figure(e));bindPreview(pic);return pic;
+ };
  draw.bodyweight=name=>/вес тела/i.test(lookup(name)?.equipment||'');
  draw.live=(form,preview,draft,exercises,tracker)=>{
   const hero=node('div','hero'),total=node('strong','count');
@@ -223,7 +233,7 @@ const programView=(()=>{
    toggle.setAttribute('aria-label','Настройки упражнения');
    extra.append(toggle);
    while(box.firstChild!==rows)extra.append(box.firstChild);
-   extra.open=!name.value;
+   extra.open=!name.value||!!source.pending;
    extra.addEventListener('invalid',()=>extra.open=true,true);
    const title=node('strong','name'),picture=node('div','picture');
    bindPreview(picture);
@@ -234,6 +244,37 @@ const programView=(()=>{
    },'undo');
    const technique=button('Техника и результаты',()=>open({name:name.value,sets:sets.length,reps:source.target??sets[0]?.reps.value,weight:null},lookup(name.value)),'tech');
    extra.append(technique);
+   if(!name.value||source.pending){
+    source.pending=true;
+    const msg=node('div','feedback');
+    msg.setAttribute('role','status');
+    const save=button(draft.programRef?'Добавить в программу':'Добавить в тренировку',async()=>{
+     const q=name.value.trim(),item=lookup(q);
+     if(!q){msg.textContent='Введи название упражнения';name.focus();return}
+     if(!item&&typeof findExercises==='function'&&findExercises(q,'all',true).length){
+      msg.textContent='Выбери подходящий вариант из базы выше.';return;
+     }
+     if(item&&name.value!==item.name){
+      name.value=item.name;name.dispatchEvent(new Event('change',{bubbles:true}));
+      name.dispatchEvent(new Event('input',{bubbles:true}));
+     }
+     const first=sets[0];
+     if(!count.checkValidity()||!first.reps.value||!first.reps.checkValidity()||!first.weight.checkValidity()){
+      msg.textContent='Проверь подходы, повторения и вес.';return;
+     }
+     const exercise={name:name.value.trim(),sets:sets.length,reps:Number(first.reps.value),weight:first.weight.value===''?null:Number(first.weight.value)};
+     if(draft.programRef){
+      msg.textContent='Сохраняем…';
+      if(!await journalRequest('ai_program_append',{...draft.programRef,exercise})){
+       msg.textContent=$('journal-status').textContent||'Не удалось добавить. Попробуй ещё раз.';return;
+      }
+     }
+     source.pending=false;save.remove();msg.remove();extra.open=false;
+     tracker.refresh();tracker.notice(draft.programRef?'Добавлено в программу':'Добавлено в тренировку');
+     form.dispatchEvent(new Event('change',{bubbles:true}));
+    },'append');
+    extra.append(msg,save);
+   }
    box.replaceChildren(picture,title,count,node('span','times','×'),rows,undo,extra);
    const resize=()=>{
     const n=Number(count.value),min=Math.max(1,sets.filter(s=>s.done).length);
@@ -370,7 +411,7 @@ const programView=(()=>{
    if(!available)return;
    if(p.id==='ai')journalAIDay=i;else if(p.id==='coach')journalPlanDay=i;
    const preview=p.id==='ai'?adjustedAIDay(day):day;
-   draw(detail,preview,'Начать тренировку');
+   draw(detail,preview,'Начать тренировку',p.id==='ai'?{generatedAt:p.plan.generatedAt,day:i}:null);
    if(preview!==day)detail.append(button('Начать без прибавки',()=>startJournal(day,false),'return'));
   }
   board.append(cal,info,tabs,choices,detail);

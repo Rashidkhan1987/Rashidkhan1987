@@ -59,7 +59,7 @@ function trainingFields(container,initial,planMode,tracker=null){
     }
 
    };
-   (Array.isArray(x.sets)?x.sets:[{}]).forEach(addSet);box.append(jbutton('＋ Подход',()=>{
+   (Array.isArray(x.sets)?x.sets:[tracker?.decorateSet?{reps:8}:{}]).forEach(addSet);box.append(jbutton('＋ Подход',()=>{
     const prev=field.sets.at(-1);addSet(prev?{manual:true,reps:prev.reps.value,weight:prev.weight.value}:{});tracker?.refresh();
    },'text-button'));
    if(tracker){
@@ -79,7 +79,7 @@ function trainingFields(container,initial,planMode,tracker=null){
      if(x.progress)for(const set of field.sets)if(Number(set.reps.value)===x.target)set.reps.value=x.baseReps;
      x.target=null;delete x.progress;delete x.baseReps;
      const prev=tracker.previous(original);
-     field.sets.forEach((s,i)=>{if(s.manual)return;s.weight.value=(prev[i]||prev.at(-1))?.weight??''});
+     field.sets.forEach((s,i)=>{if(s.manual||(!x.name&&s.weight.value!==''))return;s.weight.value=(prev[i]||prev.at(-1))?.weight??''});
     };
     exercise.input.addEventListener('change',replace);
     exercise.input.addEventListener('input',()=>{if(field.sets.some(s=>s.done&&!s.manual))exercise.input.value=original});
@@ -92,23 +92,13 @@ function trainingFields(container,initial,planMode,tracker=null){
     };
     exercise.input.addEventListener('input',update);exercise.input.addEventListener('change',update);
     update();box.insertBefore(hint,rows);box.insertBefore(last,rows);
-    if(typeof exerciseCatalog!=='undefined'){
-     const alternatives=el('div');box.insertBefore(alternatives,rows);
-     const suggest=()=>{
-      alternatives.replaceChildren();
-      const item=exerciseCatalog.find(e=>e.name===exercise.input.value&&e.strength);
-      if(!item)return;
-      for(const e of exerciseCatalog.filter(e=>e.strength&&e.id!==item.id&&[['squat','legpress'],['rdl','rdl-db'],['bench','pushup'],['pullup','lat']].some(pair=>pair.includes(item.id)&&pair.includes(e.id))).slice(0,2)){
-       alternatives.append(jbutton('Заменить на «'+e.name+'»',()=>{exercise.input.value=e.name;exercise.input.dispatchEvent(new Event('change',{bubbles:true}));exercise.input.dispatchEvent(new Event('input',{bubbles:true}))},'text-button'));
-      }
-     };exercise.input.addEventListener('change',suggest);suggest();
-    }box.insertBefore(fill,rows);
+    box.insertBefore(fill,rows);
     tracker.decorateExercise?.(field,rows,fields.length-1,addSet);
    }
   }
   container.insertBefore(box,add);
  }
- if(tracker)tracker.snapshot=()=>fields.map(f=>({name:f.name.value,target:f.source.target,fixed:f.source.fixed,progress:f.source.progress,baseReps:f.source.baseReps,sets:f.sets.map(s=>({weight:s.weight.value,reps:s.reps.value,done:s.done,manual:s.manual}))}));
+ if(tracker)tracker.snapshot=()=>fields.map(f=>({name:f.name.value,pending:f.source.pending,target:f.source.target,fixed:f.source.fixed,progress:f.source.progress,baseReps:f.source.baseReps,sets:f.sets.map(s=>({weight:s.weight.value,reps:s.reps.value,done:s.done,manual:s.manual}))}));
  const add=jbutton('＋ Упражнение',()=>{addExercise();tracker?.refresh()},'secondary');container.append(add);
  (initial?.length?initial:[{}]).forEach(addExercise);
  return ()=>fields.map(f=>planMode?{name:f.name.value,sets:Number(f.count.value),reps:Number(f.reps.value),weight:f.weight.value===''?null:Number(f.weight.value)}:{name:f.name.value,sets:f.sets.filter(s=>!tracker||s.done).map(s=>({reps:Number(s.reps.value),weight:s.weight.value===''?null:Number(s.weight.value)}))});
@@ -241,6 +231,8 @@ function buildJournalDraft(plan){
 function startJournal(plan,adapt=true){
  if(journalBusy)return;
  journalDraft=buildJournalDraft(adapt?adjustedAIDay(plan):plan);
+ const day=planDays(journalData?.aiPlan).indexOf(plan);
+ if(day>=0)journalDraft.programRef={generatedAt:journalData.aiPlan.generatedAt,day};
  renderJournal();window.scrollTo(0,0);
 }
 function workoutTotals(exercises){
@@ -274,7 +266,7 @@ function renderJournalForm(root,preview=null,draft=journalDraft){
   wrap.append(auto,document.createTextNode('Автосохранение на этом устройстве на 24 часа'));form.append(wrap);
   const persist=()=>{
    if(journalDraft!==draft||!auto.checked)return;
-   try{localStorage.setItem(draftKey(),JSON.stringify({cards:!!draft.cards,id:draft.id,title:title.input.value,date:dateInput.input.value,exercises:tracker.snapshot(),until:Date.now()+86400000}))}
+   try{localStorage.setItem(draftKey(),JSON.stringify({programRef:draft.programRef,cards:!!draft.cards,id:draft.id,title:title.input.value,date:dateInput.input.value,exercises:tracker.snapshot(),until:Date.now()+86400000}))}
    catch{auto.checked=false;clearStrengthDraft();tracker.notice('Не удалось сохранить черновик на устройстве.')}
   };
   auto.addEventListener('change',()=>auto.checked?persist():clearStrengthDraft());

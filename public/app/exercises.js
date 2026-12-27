@@ -27,16 +27,42 @@ const exerciseCatalog=[
  ['rowerg','RowErg','hyrox','Гребной эргометр','Ноги, спина, руки','row rowing гребля','Concept2',yt('4zWu1yuJ0_g'),'При тяге начинай ногами, затем подключай корпус и руки. Возврат выполняй в обратном порядке.',false],
  ['carry','Фермерская прогулка','hyrox','Гири или гантели','Хват, корпус, ноги','farmer carry farmers walk','PureGym',yt('8OtwXwrJizk'),'Сохраняй ровную стойку и одинаковый темп шагов. Разворачивайся без резкого скручивания корпуса.',false],
  ['sandbag','Выпады с сэндбэгом','hyrox','Мешок с песком','Ноги, ягодицы, корпус','sandbag lunges мешок','Fitnesse Training Club','https://www.teamfitnesse.com/hyroxvideos/v/station-7-sandbag-lunges','Расположи мешок устойчиво, контролируй шаг и положение колена. Сначала освой выпады без веса.',false],
- ['wallball','Wall Balls','hyrox','Медбол, мишень','Ноги, плечи, корпус','wall ball броски мяча','Fitnesse Training Club','https://www.teamfitnesse.com/hyroxvideos/v/station-8-wall-balls','Сохраняй устойчивость в приседе и используй разгибание ног для броска. Лови мяч подготовленными руками.',true]
+ ['wallball','Wall Balls','hyrox','Медбол, мишень','Ноги, плечи, корпус','wall ball броски мяча','Fitnesse Training Club','https://www.teamfitnesse.com/hyroxvideos/v/station-8-wall-balls','Сохраняй устойчивость в приседе и используй разгибание ног для броска. Лови мяч подготовленными руками.',true],
+ ["incline","Жим штанги на наклонной скамье","chest","Штанга, скамья","Грудные, трицепсы","наклонный жим в наклоне под углом incline barbell bench press","Gsport Fitness",null,"Опускай гриф к верхней части груди. Используй страховку.",true],
+ ["incline-db","Жим гантелей на наклонной скамье","chest","Гантели, скамья","Грудные, трицепсы","наклонный жим в наклоне под углом incline dumbbell bench press","Gsport Fitness",null,"Поднимай обе гантели одновременно, плавно возвращай их к груди.",true],
+ ["goblet","Присед с гантелью","legs","Гантель","Квадрицепсы, ягодицы","гоблет кубковый goblet squat","Gsport Fitness",null,"Держи гантель у груди, опирайся на всю стопу.",true],
+ ["dbrow","Тяга гантели в наклоне","back","Гантель, скамья","Широчайшие, бицепсы","тяга одной рукой dumbbell row","Gsport Fitness",null,"Веди локоть к поясу, сохраняя корпус неподвижным.",true],
+ ["dbpress","Жим гантелей лёжа на полу","chest","Гантели","Грудные, трицепсы","floor press","Gsport Fitness",null,"Плавно опускай руки до касания пола локтями.",true],
+ ["wallpushup","Отжимания от стены","chest","Вес тела","Грудные, трицепсы","wall pushup","Gsport Fitness",null,"Сгибай руки, сохраняя корпус прямым.",true],
+ ["airsquat","Приседания без веса","legs","Вес тела","Квадрицепсы, ягодицы","воздушные air squat","Gsport Fitness",null,"Сохраняй опору на всю стопу.",true],
+ ["bridge","Ягодичный мост на полу","legs","Вес тела","Ягодицы","мостик glute bridge","Gsport Fitness",null,"Поднимай таз, сохраняя плечи на полу.",true],
+ ["birddog","Птица-собака","core","Вес тела","Корпус, ягодицы","bird dog","Gsport Fitness",null,"Вытягивай противоположные руку и ногу, удерживая таз ровно.",true],
+ ["deadbug","Мёртвый жук","core","Вес тела","Мышцы корпуса","dead bug","Gsport Fitness",null,"Поочерёдно вытягивай противоположные руку и ногу.",true],
+ ["calf","Подъём на носки","legs","Вес тела","Икры","икры calf raise","Gsport Fitness",null,"Поднимай пятки и плавно опускай их.",true]
 ].map(([id,name,group,equipment,muscles,aliases,publisher,url,tip,strength])=>({id,name,group,equipment,muscles,aliases,publisher,url,tip,strength}));
 const normalizeExercise=s=>String(s||'').toLocaleLowerCase('ru').replace(/ё/g,'е').trim();
+const exerciseAliases={'приседания со штангой':'squat','жим лежа':'bench','жим штанги лежа на скамье':'bench','отжимания':'pushup','жим ногами':'legpress','тяга горизонтального блока сидя':'row','махи гантелями в стороны':'lateral','выпады в движении':'lunge','подтягивания на турнике':'pullup'};
+function exerciseWords(q){
+ return normalizeExercise(q).split(/[^а-яa-z0-9]+/).filter(t=>t&&!['на','в','с','со','под','и','от'].includes(t))
+  .map(t=>t.replace(/^(наклон|гантел|штанг|присед|скамь|отжиман|угл|подтягиван|блок)[а-я]*$/,'$1'));
+}
 function findExercises(query='',group='all',strengthOnly=false){
- const terms=normalizeExercise(query).split(/\s+/).filter(Boolean);
- return exerciseCatalog.filter(e=>(group==='all'||e.group===group)&&(!strengthOnly||e.strength&&e.group!=='hyrox')&&terms.every(t=>normalizeExercise([e.name,e.aliases,e.equipment,e.muscles,exerciseGroups[e.group]].join(' ')).includes(t)));
+ const terms=exerciseWords(query),key=normalizeExercise(query);
+ return exerciseCatalog.filter(e=>(group==='all'||e.group===group)&&(!strengthOnly||e.strength&&e.group!=='hyrox')&&
+  (exerciseAliases[key]===e.id||terms.every(t=>exerciseWords([e.name,e.aliases,e.equipment,e.muscles,exerciseGroups[e.group]].join(' ')).some(w=>w.startsWith(t)))))
+  .sort((a,b)=>Number(normalizeExercise(b.name)===key||exerciseAliases[key]===b.id)-Number(normalizeExercise(a.name)===key||exerciseAliases[key]===a.id));
+}
+function resolveExercise(q){
+ const key=normalizeExercise(q);
+ if(!key)return null;
+ const exact=exerciseCatalog.find(e=>normalizeExercise(e.name)===key||exerciseAliases[key]===e.id);
+ if(exact)return exact;
+ const matches=findExercises(q,'all',true);
+ return matches.length===1&&exerciseWords(q).every(t=>t.length>=2&&exerciseWords(matches[0].name+' '+matches[0].aliases).includes(t))?matches[0]:null;
 }
 function exerciseVideo(e){
  // Curated HTTPS links only; no client IDs, initData, health or fitness logs are attached.
- if(!exerciseCatalog.includes(e))return;
+ if(!exerciseCatalog.includes(e)||!e.url)return;
  if(tg?.openLink){try{tg.openLink(e.url);return}catch{}}
  window.open(e.url,'_blank','noopener,noreferrer');
 }
@@ -58,29 +84,39 @@ function renderExerciseCatalog(){
  for(const e of items){
   const card=el('article',undefined,'exercise-card'),top=el('div',undefined,'exercise-top'),body=el('div',undefined,'exercise-meta');
   body.append(el('span',exerciseGroups[e.group],'exercise-category'),el('h3',e.name),el('p',e.equipment+' · '+e.muscles));top.append(body);
-  const video=el('button','▶','exercise-play');video.type='button';video.setAttribute('aria-label','Видео: '+e.name);video.addEventListener('click',()=>exerciseVideo(e));top.append(video);
+  const video=el('button','▶','exercise-play');video.type='button';video.setAttribute('aria-label','Видео: '+e.name);video.addEventListener('click',()=>exerciseVideo(e));if(e.url)top.append(video);else if(typeof programView==="function")top.append(programView.thumbnail(e));
   const details=el('details',undefined,'exercise-detail');details.append(el('summary','Подсказка по технике'),el('p',e.tip));
-  const source=el('button','Смотреть видео · '+e.publisher+' ↗','text-button');source.type='button';source.addEventListener('click',()=>exerciseVideo(e));details.append(source);
+  const source=el('button','Смотреть видео · '+e.publisher+' ↗','text-button');source.type='button';source.addEventListener('click',()=>exerciseVideo(e));if(e.url)details.append(source);
   card.append(top,details);root.append(card);
  }
 }
 function exercisePicker(input){
- const wrap=el('div',undefined,'exercise-picker'),label=el('label','Выбрать из каталога'),select=el('select');
- const option=el('option','Свой вариант / выбрать');option.value='';select.append(option);
- for(const [group,title] of Object.entries(exerciseGroups)){
-  const items=findExercises('',group,true);if(!items.length)continue;
-  const optgroup=el('optgroup');optgroup.label=title;
-  for(const e of items){const o=el('option',e.name);o.value=e.id;optgroup.append(o)}select.append(optgroup);
+ const wrap=el('div',undefined,'exercise-picker'),list=el('div',undefined,'ex-results'),video=el('button','▶ Видео техники','text-button'),browse=el('button','Выбрать из базы','text-button');
+ video.type=browse.type='button';wrap.append(browse,video,list);
+ function match(all=false){
+  list.replaceChildren();
+  const q=input.value.trim(),current=resolveExercise(q);
+  video.hidden=!current?.url;
+  const exact=current&&normalizeExercise(current.name)===normalizeExercise(q);
+  browse.textContent=exact?'Другие варианты':'Выбрать из базы';
+  if(!all&&(!q||exact))return;
+  const items=findExercises(all?'':q,all&&current?current.group:'all',true);
+  if(!items.length)list.append(el('small','Нет в базе. Можно оставить своё название без анимации.'));
+  for(const e of items){
+   const row=el('div',undefined,'ex-result'),pick=el('button',e.name);
+   pick.type='button';
+   if(typeof programView==='function'&&programView.thumbnail)row.append(programView.thumbnail(e));
+   pick.addEventListener('click',()=>{
+    input.value=e.name;
+    for(const type of ['change','input'])input.dispatchEvent?.(new Event(type,{bubbles:true}));
+    match();
+   });
+   row.append(pick);list.append(row);
+  }
  }
- label.append(select);wrap.append(label);
- const video=el('button','▶ Видео техники','text-button');video.type='button';video.hidden=true;wrap.append(video);
- let current=null;
- function match(){
-  current=exerciseCatalog.find(e=>e.strength&&normalizeExercise(e.name)===normalizeExercise(input.value))||null;
-  select.value=current?.id||'';video.hidden=!current;
- }
- select.addEventListener('change',()=>{const e=exerciseCatalog.find(x=>x.id===select.value&&x.strength);if(e){input.value=e.name;input.dispatchEvent?.(new Event('change',{bubbles:true}));match()}else{current=null;video.hidden=true}});
- input.addEventListener('input',match);video.addEventListener('click',()=>{if(current)exerciseVideo(current)});match();return wrap;
+ browse.addEventListener('click',()=>match(true));
+ video.addEventListener('click',()=>{const item=resolveExercise(input.value);if(item?.url)exerciseVideo(item)});
+ input.addEventListener('input',()=>match());match();return wrap;
 }
 $('exercise-training').addEventListener('click',()=>openExerciseCatalog('all','profile'));
 $('exercise-hyrox').addEventListener('click',()=>openExerciseCatalog('hyrox','hyrox'));
