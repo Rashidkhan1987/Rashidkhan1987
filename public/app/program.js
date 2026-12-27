@@ -96,14 +96,94 @@ const programView=(()=>{
   hero.append(node('h3','heading',day.title),node('span','equipment',equipment.join(' · ')||'Силовая тренировка'));
   const list=node('div','list');
   items.forEach(([x,e],i)=>{
-   const b=button('',()=>open(x,e),'card'),copy=node('span','copy');
+   const b=button('',()=>b.liveOpen?b.liveOpen():open(x,e),'card'),copy=node('span','copy');
    copy.append(node('strong','name',x.name),node('span','amount',x.baseReps?progressLabel(x):target(x)));
    b.append(e?figure(e):node('span','num',String(i+1).padStart(2,'0')),copy);
    list.append(b);
   });
   const wrap=node('div','plan');
-  wrap.append(hero,node('strong','count','Упражнения · '+items.length),list,button(label,start,'start'));
+  wrap.append(hero,node('strong','count','Упражнения · '+items.length),list,button(label,()=>start(wrap),'start'));
   detail.replaceChildren(wrap);
  }
+ draw.bodyweight=name=>/вес тела/i.test(lookup(name)?.equipment||'');
+ draw.live=(form,preview,draft,exercises,tracker)=>{
+  const prior=preview?[...preview.querySelectorAll('.pv-card')]:[];
+  const hero=preview?.querySelector('.pv-hero')||node('div','hero');
+  if(!hero.children.length)hero.append(node('h3','heading',draft.title));
+  const meta=form.querySelector('details'),rest=form.querySelector('.rest-tracker');
+  const total=node('strong','count'),helper=node('p','help','Отмечай выполненные подходы галочкой. Без отягощения укажи 0 кг.');
+  form.classList.add('pv-session');
+  form.replaceChildren(hero,total,rest,exercises,helper,meta);
+  const baseRefresh=tracker.refresh;
+  tracker.refresh=()=>{
+   baseRefresh();
+   const boxes=exercises.querySelectorAll('.journal-exercise');
+   let completed=0;
+   boxes.forEach((box,i)=>{if(box.updateProgress?.(i))completed++});
+   total.textContent='Упражнения · '+completed+' из '+boxes.length;
+  };
+  tracker.decorateSet=(line,set,mark)=>{
+   const {reps,weight}=set;
+   const step=(label,delta)=>{
+    const control=button(label,()=>{
+     const value=Math.max(1,Math.min(100,(parseInt(reps.value,10)||0)+delta));
+     if(String(value)===reps.value)return;
+     reps.value=String(value);
+     reps.dispatchEvent(new Event('input',{bubbles:true}));
+    },'step');
+    control.setAttribute('aria-label',delta>0?'Добавить повторение':'Убрать повторение');
+    return control;
+   };
+   const remove=line.querySelector('.journal-remove');
+   const adjust=node('div','adjust'),num=node('span','number');
+   reps.inputMode='numeric';weight.inputMode='decimal';weight.placeholder='кг';
+   adjust.append(step('−',-1),reps,step('+',1));
+   line.replaceChildren(num,adjust,weight,mark,remove);
+   line.numberRow=(i,name)=>{
+    const desc=name+', подход '+(i+1);
+    num.textContent=i+1;
+    reps.setAttribute('aria-label','Повторы, '+desc);
+    weight.setAttribute('aria-label','Вес в кг, '+desc);
+    mark.setAttribute('aria-label',(set.done?'Снять отметку, ':'Выполнено, ')+desc);
+    remove.setAttribute('aria-label','Удалить, '+desc);
+   };
+  };
+  tracker.decorateExercise=({box,name,sets,source},rows,index)=>{
+   const extra=el('details',undefined,'pv-edit');
+   extra.append(el('summary','Изменить'));
+   while(box.firstChild!==rows)extra.append(box.firstChild);
+   extra.open=!name.value;
+   extra.addEventListener('invalid',()=>extra.open=true,true);
+   const header=prior.shift()||button('',()=>header.liveOpen(),'card');
+   header.originalImage=header.querySelector('.pv-figure');
+   const badge=node('span','badge'),caption=node('span','amount'),copy=node('span','copy'),title=node('strong','name');
+   copy.append(title,caption);
+   const describe=()=>({name:name.value,sets:sets.length,reps:source.target??sets[0]?.reps.value,weight:source.fixed?source.sets?.[0]?.weight:null});
+   header.liveOpen=()=>open(describe(),lookup(name.value));
+   let lastName;
+   const labels=node('div','labels');
+   labels.append(el('span','№'),el('span','Повторы'),el('span','Вес, кг'),el('span','Готово'));
+   box.prepend(header,labels);
+   box.append(extra);
+   box.updateProgress=i=>{
+    if(lastName!==name.value){
+     lastName=name.value;
+     const e=lookup(lastName);
+     const image=index===i&&lastName===source.name&&header.originalImage;
+     header.replaceChildren(e?(image||figure(e)):node('span','num',String(i+1).padStart(2,'0')),copy,badge);
+     title.textContent=lastName||'Новое упражнение';
+    }
+    const done=sets.filter(s=>s.done).length,all=done>0&&done===sets.length;
+    caption.textContent='Подходы '+done+' / '+sets.length+(source.target?' · '+source.target+' повт.':'');
+    badge.textContent=all?'✓':'';
+    badge.setAttribute('aria-label',all?'Упражнение выполнено':'');
+    box.classList.toggle('pv-finished',all);
+    [...rows.children].forEach((row,n)=>row.numberRow(n,lastName));
+    return all;
+   };
+   name.addEventListener('change',tracker.refresh);
+   name.addEventListener('input',tracker.refresh);
+  };
+ };
  return draw;
 })();

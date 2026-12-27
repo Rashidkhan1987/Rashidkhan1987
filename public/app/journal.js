@@ -31,20 +31,22 @@ function trainingFields(container,initial,planMode,tracker=null){
      reps.input.required=false;weight.input.required=false;
      // Blank rows and rows added by the athlete may auto-complete on input.
      // Prefilled programs, repeated sessions and legacy drafts require confirmation.
-     set.manual=s.manual===true||(s.reps===undefined&&s.weight===undefined);
+     set.manual=!tracker.decorateSet&&(s.manual===true||(s.reps===undefined&&s.weight===undefined));
      const valid=()=>!!reps.input.value&&weight.input.value!==''&&reps.input.checkValidity()&&weight.input.checkValidity();
      const paint=done=>{
       set.done=done;
-      mark.textContent=done?'✓ Выполнено':'✓ Подход';
+      mark.textContent=tracker.decorateSet?'✓':done?'✓ Выполнено':'✓ Подход';
       line.classList.toggle('done',done);
       mark.setAttribute('aria-pressed',String(done));
      };
      const mark=jbutton('✓ Подход',()=>{
       if(set.done){paint(false);tracker.undo(mark);return}
-      if(!valid()){tracker.notice('Укажи фактические повторения и вес (0 кг без отягощения).');return}
+      if(!valid()){if(tracker.decorateSet)(!reps.input.value||!reps.input.checkValidity()?reps.input:weight.input).focus();tracker.notice('Укажи фактические повторения и вес (0 кг без отягощения).');return}
       paint(true);tracker.complete(mark);
      },'set-mark');
-     line.append(mark);paint(s.done===true&&valid());
+     line.append(mark);
+     tracker.decorateSet?.(line,set,mark);
+     paint(s.done===true&&valid());
      const edit=()=>{
       const wasDone=set.done;
       paint(set.manual&&valid());
@@ -100,6 +102,7 @@ function trainingFields(container,initial,planMode,tracker=null){
       }
      };exercise.input.addEventListener('change',suggest);suggest();
     }box.insertBefore(fill,rows);
+    tracker.decorateExercise?.(field,rows,fields.length-1);
    }
   }
   container.insertBefore(box,add);
@@ -181,7 +184,7 @@ function renderPlanChoices(panel,plan,source='coach',onPick){
  function show(i){chosen=i;if(ai)journalAIDay=i;else journalPlanDay=i;for(const [j,b] of [...choices.children].entries()){b.classList.toggle('active',i===j);b.setAttribute('aria-pressed',String(i===j))}
   const d=days[i],preview=ai?adjustedAIDay(d):d;
   if(typeof programView==='function'){
-   programView(detail,preview,()=>startJournal(d),days.length>1?'Начать день '+(i+1):'Начать тренировку');
+   programView(detail,preview,view=>startJournal(d,true,view),days.length>1?'Начать день '+(i+1):'Начать тренировку');
   }else{
   detail.replaceChildren();detail.append(el('h3',d.title));
   for(const x of preview.exercises){
@@ -224,16 +227,25 @@ async function loadJournal(){
  journalDraft=journalDraft||restoreStrengthDraft();renderJournal();
  if(journalDraft)jstatus('Восстановлена незавершённая тренировка.');
  }}
-function startJournal(plan,adapt=true){
+function startJournal(plan,adapt=true,preview=null){
  if(journalBusy)return;
  if(adapt)plan=adjustedAIDay(plan);
  const exercises=(plan?.exercises||[]).map(x=>{
   const past=previousStrengthSets(journalData?.sessions||[],x.name);
+  const bodyweight=typeof programView==='function'&&programView.bodyweight?.(x.name);
   const sets=Array.isArray(x.sets)?x.sets.map(({reps,weight})=>({reps,weight})):
-   Array.from({length:x.sets},(_,i)=>({reps:x.reps,weight:x.progressWeight??x.weight??(past[i]||past.at(-1))?.weight??''}));
+   Array.from({length:x.sets},(_,i)=>({reps:x.reps,weight:x.progressWeight??x.weight??(past[i]||past.at(-1))?.weight??(bodyweight?0:'')}));
   return {name:x.name,sets,...(x.baseReps?{progress:progressLabel(x),baseReps:x.baseReps}:{}),...(!Array.isArray(x.sets)?{target:x.reps,fixed:x.weight!=null}:{})};
  });
- journalDraft={id:nonce(),title:plan?.title||'Силовая тренировка',date:dayKey(Date.now()),exercises};
+ journalDraft={cards:exercises.length>0,id:nonce(),title:plan?.title||'Силовая тренировка',date:dayKey(Date.now()),exercises};
+ if(preview?.isConnected&&typeof programView==='function'&&programView.live){
+  const root=journalRoot(),top=preview.getBoundingClientRect().top;
+  const form=renderJournalForm(root,preview);
+  root.replaceChildren(form);
+  const delta=form.getBoundingClientRect().top-Math.max(8,Math.min(top,100));
+  window.scrollBy(0,delta);
+  return;
+ }
  renderJournal();window.scrollTo(0,0);
 }
 function workoutTotals(exercises){
@@ -249,18 +261,19 @@ function showWorkoutResult(root,completed,records){
  summary.append(jbutton('Готово',()=>summary.remove(),'primary'));
  root.prepend(summary);window.scrollTo(0,0);
 }
-function renderJournalForm(root){
+function renderJournalForm(root,preview=null){
  const draft=journalDraft,form=el('form',undefined,'panel hy-form');
  form.append(el('h2',draft.title),el('p','Введи повторы и вес (без отягощения — 0 кг). Ручной подход отметится сам. Готовые и скопированные значения подтверди кнопкой «✓ Подход».','muted'));const tracker=restTracker(form,draft);
  const title=jfield('Название','text',draft.title,{maxLength:80,placeholder:'Например, Спина'}),dateInput=jfield('Дата','date',draft.date,{max:dayKey(Date.now()),min:'2000-01-01'});const meta=el('details');meta.append(el('summary','Название и дата · '+draft.date),title.wrap,dateInput.wrap);
  meta.addEventListener('invalid',()=>meta.open=true,true);form.append(meta);
- const exercises=el('div',undefined,'journal-exercises');form.append(exercises);const read=trainingFields(exercises,draft.exercises,false,tracker);tracker.refresh();
+ const exercises=el('div',undefined,'journal-exercises');form.append(exercises);if(draft.cards&&typeof programView==='function'&&programView.live)programView.live(form,preview,draft,exercises,tracker);
+ const read=trainingFields(exercises,draft.exercises,false,tracker);tracker.refresh();
  if(draftKey()){
   const auto=el('input'),wrap=el('label',undefined,'check');auto.type='checkbox';auto.checked=!!draft.until;
   wrap.append(auto,document.createTextNode('Автосохранение на этом устройстве на 24 часа'));form.append(wrap);
   const persist=()=>{
    if(journalDraft!==draft||!auto.checked)return;
-   try{localStorage.setItem(draftKey(),JSON.stringify({id:draft.id,title:title.input.value,date:dateInput.input.value,exercises:tracker.snapshot(),until:Date.now()+86400000}))}
+   try{localStorage.setItem(draftKey(),JSON.stringify({cards:!!draft.cards,id:draft.id,title:title.input.value,date:dateInput.input.value,exercises:tracker.snapshot(),until:Date.now()+86400000}))}
    catch{auto.checked=false;clearStrengthDraft();tracker.notice('Не удалось сохранить черновик на устройстве.')}
   };
   auto.addEventListener('change',()=>auto.checked?persist():clearStrengthDraft());
@@ -280,12 +293,12 @@ function renderJournalForm(root){
    tracker.stop();clearStrengthDraft();journalDraft=null;renderJournal();
    showWorkoutResult(root,exercises,personalRecords(before,exercises));
   });
-  root.append(form);return;
+  root.append(form);return form;
  }
  const consent=el('input');consent.type='checkbox';consent.required=true;const label=el('label',undefined,'check');label.append(consent,document.createTextNode('Согласен сохранять личные результаты до 90 дней после последнего изменения. Доступ к сводкам для тренера и ИИ даю отдельно.'));form.append(label);
  const save=el('button','Завершить и сохранить','primary');save.type='submit';form.append(save,jbutton('Отменить тренировку',()=>journalConfirm('Выйти без сохранения подходов?',()=>{tracker.stop();clearStrengthDraft();journalDraft=null;renderJournal()})));
  form.addEventListener('submit',async e=>{e.preventDefault();const completed=read().filter(x=>x.sets.length);if(!completed.length){tracker.notice('Отметь хотя бы один выполненный подход. Введи повторы и вес или нажми «✓ Подход» под готовыми значениями.');return}const pr=personalRecords(journalData?.sessions||[],completed);if(await journalRequest('journal_save',{id:draft.id,title:title.input.value,date:dateInput.input.value,exercises:completed,consent:consent.checked})){tracker.stop();clearStrengthDraft();journalDraft=null;journalPlanDay=nextStrengthDay(journalData.plan,journalData.sessions);journalAIDay=nextStrengthDay(journalData.aiPlan,journalData.sessions);renderJournal();showWorkoutResult(root,completed,pr)}});
- root.append(form);
+ root.append(form);return form;
 }
 function journalConfirm(message,fn){try{if(tg?.showConfirm){tg.showConfirm(message,ok=>{if(ok)fn()});return}}catch{}if(window.confirm(message))fn()}
 function openJournalAI(){
@@ -332,7 +345,7 @@ function renderAIProgramForm(root,single=false){
   if(ok&&single){
    journalAIEditing=false;
    if(typeof programView!=='function'){startJournal(ok);return}
-   programView(root,ok,()=>startJournal(ok),'Начать тренировку');
+   programView(root,ok,view=>startJournal(ok,true,view),'Начать тренировку');
    root.append(jbutton('К программам',renderJournal,'text-button'));
    window.scrollTo(0,0);return
   }
@@ -486,7 +499,7 @@ function restTracker(form,draft){
  const manual=jbutton('Отдых',()=>start(null),'text-button');
  bar.append(count,clock,seconds,manual,skip);
  panel.append(bar,note);form.append(panel);
- return {stop,refresh,complete(mark){refresh();start(mark)},undo(mark){if(mark===current)stop();refresh()},
+ return {stop,refresh,complete(mark){this.refresh();start(mark)},undo(mark){if(mark===current)stop();this.refresh()},
   notice:t=>{note.textContent=t},previous:name=>previousStrengthSets(journalData?.sessions||[],name)};
 }
 function periodTotals(sessions,days,now=Date.now()){
@@ -587,7 +600,7 @@ function renderDevicePlan(root){
  function choose(i){
   index=i;title.textContent=plan.days[i].title;
   [...tabs.children].forEach((b,j)=>{b.classList.toggle('active',j===i);b.setAttribute('aria-pressed',String(j===i))});
-  if(typeof programView==='function'){programView(list,plan.days[i],()=>startJournal(plan.days[i]),'Начать тренировку');return}
+  if(typeof programView==='function'){programView(list,plan.days[i],view=>startJournal(plan.days[i],true,view),'Начать тренировку');return}
   list.replaceChildren(...plan.days[i].exercises.map(x=>el('p',x.name+' · '+x.sets+' × '+x.reps)));
  }
  plan.days.forEach((d,i)=>tabs.append(jbutton('День '+(i+1),()=>choose(i),'program-day-button')));
