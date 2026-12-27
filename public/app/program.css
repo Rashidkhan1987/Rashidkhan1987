@@ -90,3 +90,58 @@ dialog.pv-sheet[open]{display:flex;flex-direction:column;gap:12px}
  #journal .pv-session .pv-labels{font-size:10px}
  #journal .pv-session .rest-line button{font-size:11px}
 }
+
+/* Compact weekly strength overview */
+#journal>.garmin-heading{margin:0 0 4px}
+#journal>.garmin-heading h1{font-size:19px;line-height:1.2}
+#journal .pv-board{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:0 0 9px}
+#journal .pv-board :is(.pv-infoDay,.pv-choices,.pv-tabsDay,.pv-detail):empty{display:none}
+#journal .pv-weekbar,#journal .pv-weekdays,#journal .pv-actions,#journal .pv-tabsDay,#journal .pv-choices{display:flex;align-items:center;gap:4px}
+#journal .pv-weekbar button,#journal .pv-weekdays button,#journal .pv-board .pv-source,#journal .pv-board .pv-choice{padding:0;min-width:0;min-height:36px;border:none;background:transparent;font:600 13px system-ui;color:#c2c2c7;border-radius:12px}
+#journal .pv-weekbar .pv-arrowWeek{width:36px;color:#eee;font-size:24px;line-height:1}
+#journal .pv-weekbar .pv-range{flex:1;font-size:14px}
+#journal .pv-weekbar .pv-today{padding:0 8px;color:var(--lime)}
+#journal .pv-weekdays{gap:0}
+#journal .pv-weekdays .pv-date{position:relative;flex:1;display:grid;place-items:center;gap:2px;padding-bottom:8px;font-variant-numeric:tabular-nums}
+#journal .pv-weekday{font-size:11px;color:#b3b3b8}
+#journal .pv-daynum{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;font-size:15px;color:#fff}
+#journal .pv-date[aria-current] .pv-daynum{box-shadow:inset 0 0 0 1px #f9d432}
+#journal .pv-date[aria-pressed=true] .pv-daynum{background:var(--lime);color:#141414}
+#journal .pv-date:is(.planned,.logged)::after{content:"";position:absolute;bottom:0;left:calc(50% - 2.5px);width:5px;height:5px;border-radius:50%;background:var(--lime)}
+#journal .pv-date.logged::after{background:#70dba3}
+#journal .pv-board .pv-log{padding:6px 10px;border-radius:12px;color:#89e3ae;background:#1b2820;font-size:13px}
+#journal .pv-log summary,#journal .pv-more summary{cursor:pointer;overflow-wrap:anywhere}
+#journal .pv-board .pv-log p{font-size:13px;color:white}
+#journal .pv-board :is(.pv-source,.pv-choice){flex:1;background:#222325;font-size:12px}
+#journal .pv-board :is(.pv-source,.pv-choice)[aria-pressed=true]{background:#37352a;color:var(--lime)}
+#journal .pv-board .pv-single{font-size:12px;font-weight:650;color:#c1c1c5;padding:2px 4px}
+#journal .pv-choices{flex-wrap:wrap}
+#journal .pv-board .pv-choice{min-width:44px}
+#journal .pv-return{padding:8px 14px;border-radius:12px;background:#292a2c;color:var(--lime);width:100%}
+#journal .pv-plan{background:#f7f7f8;border-radius:19px;padding:8px;gap:6px}
+#journal .pv-plan .pv-hero{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:1fr auto;align-items:end;gap:5px 8px;text-align:left;padding:13px;min-height:clamp(94px,14vh,128px);border-radius:14px;background:linear-gradient(100deg,#060606c9,#06060630),linear-gradient(0deg,#090909bb,transparent),#222 url(images/strength.webp) center 41%/cover}
+#journal .pv-plan .pv-hero .pv-heading{font-size:clamp(17px,4.6vw,21px);line-height:1.15}
+#journal .pv-plan .pv-equipment{font-size:11px;margin:0;color:#eee;line-height:1.25}
+#journal .pv-plan .pv-hero button.pv-start{grid-area:1/2/3/3;background:var(--lime);color:#151515;font-size:14px;min-height:40px;width:auto;padding:0 14px;margin:0}
+#journal .pv-plan .pv-count{display:flex;justify-content:space-between;align-items:center;padding:2px 6px;font-size:14px}
+#journal .pv-sets{color:#595a62;font-size:12px;font-weight:500}
+#journal .pv-plan .pv-list{display:grid;gap:0;border-radius:13px;overflow:hidden;background:white}
+#journal .pv-plan .pv-list button.pv-card{min-height:61px;grid-template-columns:52px minmax(0,1fr) 10px;gap:8px;padding:5px 9px;box-shadow:none;border-radius:0}
+#journal .pv-plan .pv-card+.pv-card{border-top:1px solid #eaeaec}
+#journal .pv-plan .pv-card:after{content:'›';color:#828389;font-size:21px}
+#journal .pv-plan .pv-list .pv-figure>svg{height:49px}
+#journal .pv-plan .pv-card .pv-name{font-size:14px;line-height:1.22}
+#journal .pv-plan .pv-copy{gap:2px}
+#journal .pv-plan .pv-amount{font-size:12px}
+#journal .pv-actions{gap:8px;margin:8px 0}
+#journal .pv-actions button.secondary{font-size:13px;min-height:42px;padding:5px;flex:1}
+#journal .pv-more{margin:8px 0 14px;border-radius:13px;background:#1e1f21;padding:0 13px}
+#journal .pv-more>summary{padding:12px 0;font-weight:600;font-size:14px}
+#journal .pv-more[open]{padding-bottom:10px}
+#journal .pv-more p{font-size:13px}
+#journal .pv-session .pv-hero{min-height:78px;padding:12px}
+#journal .pv-session .pv-hero .pv-heading{font-size:18px}
+#journal .pv-session .pv-hero .pv-equipment{margin-top:3px}
+#journal form.pv-session{gap:8px}
+#journal .pv-session button.pv-card{min-height:60px}
+#journal .pv-session .pv-card .pv-figure>svg{height:56px}

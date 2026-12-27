@@ -102,13 +102,20 @@ const programView=(()=>{
    list.append(b);
   });
   const wrap=node('div','plan');
-  wrap.append(hero,node('strong','count','Упражнения · '+items.length),list,button(label,()=>start(wrap),'start'));
+  const launch=button('▶ Старт',()=>start(wrap),'start');
+  launch.setAttribute('aria-label',label+' · '+day.title);
+  hero.append(launch);
+  const count=node('strong','count','Упражнения · '+items.length);
+  const sets=items.reduce((sum,[x])=>sum+Number(x.sets),0);
+  if(sets)count.append(node('span','sets','Подходы · '+sets));
+  wrap.append(hero,count,list);
   detail.replaceChildren(wrap);
  }
  draw.bodyweight=name=>/вес тела/i.test(lookup(name)?.equipment||'');
  draw.live=(form,preview,draft,exercises,tracker)=>{
   const prior=preview?[...preview.querySelectorAll('.pv-card')]:[];
   const hero=preview?.querySelector('.pv-hero')||node('div','hero');
+  hero.querySelector('.pv-start')?.remove();
   if(!hero.children.length)hero.append(node('h3','heading',draft.title));
   const meta=form.querySelector('details'),rest=form.querySelector('.rest-tracker');
   const total=node('strong','count'),helper=node('p','help','Отмечай выполненные подходы галочкой. Без отягощения укажи 0 кг.');
@@ -184,6 +191,90 @@ const programView=(()=>{
    name.addEventListener('change',tracker.refresh);
    name.addEventListener('input',tracker.refresh);
   };
+ };
+ // Plan dates and saved session dates are already calendar keys in the club timezone.
+ draw.week=(root,plans,sessions,preferAI=false)=>{
+  const today=dayKey(Date.now()),names=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+  const shift=(d,n)=>new Date(Date.parse(d)+86400000*n).toISOString().slice(0,10);
+  const monday=d=>shift(d,-((new Date(d).getUTCDay()+6)%7));
+  const fmt=(key,options)=>new Intl.DateTimeFormat('ru-RU',{timeZone:'UTC',...options}).format(new Date(key));
+  const board=node('div','board'),cal=node('div','week'),info=node('div','infoDay'),tabs=node('div','tabsDay'),choices=node('div','choices'),detail=node('div','detail');
+  const sources=plans.filter(p=>planDays(p.plan).length).map(p=>({...p,days:planDays(p.plan)}));
+  const dates=p=>p?.plan.dates||[];
+  const matching=key=>sources.find(p=>dates(p).includes(key));
+  let current=(preferAI&&sources.find(p=>p.id==='ai'))||matching(today)||sources[0];
+  const focused=p=>p?Math.max(0,Math.min(p.days.length-1,p.index||0)):0;
+  let selected=dates(current)[focused(current)]||today;
+  if(!preferAI&&dates(current).includes(today))selected=today;
+  const records=key=>sessions.filter(s=>s.date===key);
+  function pick(p,i){
+   current=p;p.index=i;selected=dates(p)[i]||today;render();
+  }
+  function pickDate(key){
+   selected=key;
+   const p=dates(current).includes(key)?current:matching(key);
+   if(p){current=p;p.index=dates(p).indexOf(key)}
+   render();
+  }
+  function render(){
+   const first=monday(selected),last=shift(first,6);
+   const range=fmt(first,{day:'numeric',...(first.slice(0,7)!==last.slice(0,7)?{month:'short'}:{})})+' – '+fmt(last,{day:'numeric',month:'short'});
+   const bar=node('div','weekbar'),days=node('div','weekdays');
+   const prev=button('‹',()=>pickDate(shift(selected,-7)),'arrowWeek'),next=button('›',()=>pickDate(shift(selected,7)),'arrowWeek');
+   prev.setAttribute('aria-label','Предыдущая неделя');next.setAttribute('aria-label','Следующая неделя');
+   bar.append(prev,node('strong','range',range),button('Сегодня',()=>pickDate(today),'today'),next);
+   for(let i=0;i<7;i++){
+    const key=shift(first,i),planned=!!matching(key),done=records(key).length>0;
+    const b=button('',()=>pickDate(key),'date');
+    b.append(node('span','weekday',names[i]),node('strong','daynum',String(Number(key.slice(-2)))));
+    b.classList.toggle('planned',planned);b.classList.toggle('logged',done);
+    b.setAttribute('aria-label',fmt(key,{weekday:'long',day:'numeric',month:'long',year:'numeric'})+(planned?' · по плану':'')+(done?' · выполнено':''));
+    b.setAttribute('aria-pressed',String(key===selected));
+    if(key===today)b.setAttribute('aria-current','date');
+    days.append(b);
+   }
+   cal.replaceChildren(bar,days);
+   info.replaceChildren();tabs.replaceChildren();choices.replaceChildren();detail.replaceChildren();
+   const logged=records(selected);
+   if(!logged.length&&typeof balancedDay==='function'&&typeof data!=='undefined'&&data?.activity){
+    const slot=balancedDay(selected);
+    if(!['free','ai'].includes(slot.kind))info.append(el('small',slot.label,'muted'));
+   }
+   for(const session of logged){
+    const item=el('details',undefined,'pv-log');
+    item.append(el('summary','✓ '+session.title+' · '+workoutTotals(session.exercises).sets+' подх.'));
+    for(const x of session.exercises)item.append(el('p',x.name+' · '+x.sets.map(s=>s.reps+' × '+s.weight+' кг').join(', ')));
+    info.append(item);
+   }
+   if(!current){if(!logged.length&&selected!==today)info.append(el('small','На эту дату записей нет.'));return}
+   for(const p of sources){
+    if(sources.length===1){tabs.append(node('span','single',p.label));continue}
+    const b=button(p.label,()=>pick(p,focused(p)),'source');
+    b.setAttribute('aria-pressed',String(p===current));tabs.append(b);
+   }
+   const p=current,i=focused(p),day=p.days[i],key=dates(p)[i];
+   const dated=dates(p).length===p.days.length&&dates(p).every(Boolean);
+   const available=!dated||selected===key;
+   if(!dated&&selected!==today&&!logged.length)info.append(el('small','Записей нет · программа без привязки к датам'));
+   if(!available){
+    if(!logged.length)detail.append(el('p','На эту дату силовая тренировка не назначена.','muted'));
+    detail.append(button('К программе · '+day.title,()=>pick(p,i),'return'));
+   }
+   if(p.days.length>1&&(!dated||dates(p).some(d=>monday(d)!==first))){
+    p.days.forEach((d,n)=>{
+     const b=button(dated?fmt(dates(p)[n],{day:'numeric',month:'short'}):'День '+(n+1),()=>pick(p,n),'choice');
+     b.setAttribute('aria-pressed',String(available&&n===i));b.setAttribute('aria-label',b.textContent+' · '+d.title);choices.append(b);
+    });
+   }
+   if(!available)return;
+   if(p.id==='ai')journalAIDay=i;else if(p.id==='coach')journalPlanDay=i;
+   const preview=p.id==='ai'?adjustedAIDay(day):day;
+   draw(detail,preview,view=>startJournal(day,true,view),'Начать тренировку');
+   if(preview!==day)detail.append(button('Начать без прибавки',()=>startJournal(day,false),'return'));
+  }
+  board.append(cal,info,tabs,choices,detail);
+  root.prepend(board);render();
+  return board;
  };
  return draw;
 })();
