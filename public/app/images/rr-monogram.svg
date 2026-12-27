@@ -1,0 +1,8 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254" width="48" height="48">
+  <title>RR — Gsport Fitness</title>
+  <g fill="#ffd500">
+    <path id="wing" d="M535 313H410C283 313 231 355 231 445V476C231 566 286 619 414 633C248 675 300 770 112 899L218 891C407 878 385 653 568 635V623C435 629 368 578 368 469C368 379 424 326 535 326Z"/>
+    <use xlink:href="#wing" transform="translate(1254 0) scale(-1 1)"/>
+    <path d="M546 313H708V326Q672 331 672 376V812C672 864 686 879 727 897H527C568 879 582 864 582 812V376Q582 331 546 326Z"/>
+  </g>
+</svg>
