@@ -596,7 +596,7 @@ function refineProgramDay(root,index){
 }
 function renderAIProgramForm(root,single=false){
  const form=el('form',undefined,'panel hy-form ai-program-form');
- form.append(el('h2',single?'Тренировка на сегодня':'ИИ-помощник'),el('p',single?'Укажи цель. В тренировке будет минимум 5 упражнений. Недельный план останется без изменений.':'Опиши цель — получишь программу на неделю минимум с 5 упражнениями в каждый тренировочный день.'));
+ form.append(el('h2',single?'Тренировка на сегодня':'Программа на неделю'),el('p',single?'Укажи цель. В тренировке будет минимум 5 упражнений. Недельный план останется без изменений.':'Опиши цель — получишь программу на неделю минимум с 5 упражнениями в каждый тренировочный день.'));
  const goalWrap=el('label','Твоя цель'),goal=el('textarea');goal.required=true;goal.minLength=3;goal.maxLength=500;goal.rows=3;goal.placeholder='Например: набрать мышечную массу, акцент на спину и ноги';goalWrap.append(goal);form.append(goalWrap);
  const days=aiSelect('Дней в неделю',[[1,'1 день'],[2,'2 дня'],[3,'3 дня'],[4,'4 дня'],[5,'5 дней']],3);
  const level=aiSelect('Опыт',[['beginner','Новичок'],['intermediate','Средний'],['advanced','Опытный']], 'beginner');
@@ -638,14 +638,14 @@ function renderAIProgramForm(root,single=false){
 }
 function renderAIProgram(root,member,plan,onPick,settingsOnly=false){
  const panel=el('div',undefined,'panel ai-program-panel');
- panel.append(el('h2','ИИ-помощник'));
+ panel.append(el('h2',settingsOnly?'Настройки плана':'ИИ-помощник'));
  if(plan){
   if(member){panel.append(el('p','План создан '+dayKey(plan.generatedAt)+'. Выполняй в удобные дни с отдыхом между нагрузками на одну группу.','muted'));if(!settingsOnly)renderPlanChoices(panel,plan,'ai',onPick);
    panel.append(el('p','Разомнись 5–10 минут, выбирай посильный вес, оставляй запас 2–3 повторения. При боли или головокружении прекрати тренировку. Программа ИИ — ориентир, а не индивидуальное назначение тренера.','muted'))}
   else panel.append(el('p','Программа сохранена. Подключи участие в клубе, чтобы начать тренировку.'));
   panel.append(jbutton('Удалить программу ИИ',()=>journalConfirm('Удалить только программу ИИ? История и план тренера останутся.',async()=>{if(await journalRequest('ai_program_delete',{confirm:true})){journalAIDay=0;renderJournal()}}),'text-button'));
  }else panel.append(el('p','Персональный план на 1–5 тренировочных дней по твоей цели.'));
- if(member)panel.append(jbutton(plan?'Составить новый план':'✦ Составить программу на неделю',()=>{journalAIEditing=true;renderJournal()},'primary'));
+ if(member)panel.append(jbutton(plan?'Создать новый план на неделю':'✦ Составить программу на неделю',()=>{journalAIEditing=true;renderJournal()},'primary'));
  if(member||plan)root.append(panel);
 }
 let journalLibrary;
@@ -669,21 +669,28 @@ function renderJournal(preferAI=false){
   if(planDays(plan).length)sources.push({id:'coach',label:'План тренера',plan,index:journalPlanDay});
   if(planDays(aiPlan).length)sources.push({id:'ai',label:'План ИИ',plan:aiPlan,index:journalAIDay});
 
+  const hasAI=sources.some(p=>p.id==='ai');
+  const openWeekly=()=>{
+   if(journalBusy||journalDraft)return;
+   journalAIEditing=!hasAI;
+   renderJournal(hasAI);
+   window.scrollTo(0,0);
+  };
   const actions=el('div',undefined,'pv-actions');
   const create=()=>{root.replaceChildren();renderAIProgramForm(root,true);window.scrollTo(0,0)};
   const manual=()=>startJournal();
   programView.week(root,sources,sessions,preferAI===true,(add,staged)=>{
    const refine=()=>{if(!journalBusy&&!journalDraft&&staged.canRefine())refineProgramDay(root,journalAIDay)};
-   actions.replaceChildren(jbutton(add?'＋ Упражнение':'＋ Вручную',add||manual),add&&staged?jbutton('✦ Доработать с ИИ',refine):jbutton('✦ Составить с ИИ',create));
+   actions.replaceChildren(jbutton(add?'＋ Упражнение':'＋ Вручную',add||manual),add&&staged?jbutton('✦ Доработать с ИИ',refine):jbutton(hasAI?'К плану ИИ':'✦ План на неделю с ИИ',openWeekly));
   });
   root.append(actions);
   const more=el('details',undefined,'pv-more');
-  more.append(el('summary',sources.length?'Мои программы и настройки':'Программа на неделю'));
-  if(!sources.length)more.open=true;
-  if(sources.some(p=>p.id==='ai'))more.append(jbutton('Отдельная тренировка вручную',manual),jbutton('Отдельная тренировка с ИИ',create));
+  more.append(el('summary',sources.length?'Мои программы и настройки':'Другие действия'));
+  if(hasAI)more.append(jbutton('Отдельная тренировка вручную',manual));
+  more.append(jbutton('Отдельная тренировка с ИИ',create));
   for(const p of sources)if(p.plan.title)more.append(el('p',p.label+' · '+p.plan.title));
   if(sessions.length)more.append(jbutton('Повторить · '+sessions[0].title,()=>startJournal(sessions[0])));
-  renderAIProgram(more,member,aiPlan,null,true);
+  if(hasAI)renderAIProgram(more,member,aiPlan,null,true);
   root.append(more);
  }else if(member){
   const quick=el('div',undefined,'workout-launch');
