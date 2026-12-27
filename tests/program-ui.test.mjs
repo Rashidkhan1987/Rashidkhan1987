@@ -319,3 +319,25 @@ test('rest dial accepts an exact interval, rejects zero, preserves cancellation 
  edit.click();assert.deepEqual(all(body,n=>n.tag==='input').map(n=>n.value),['02','07']);
  submit();now+=127000;tick();assert.ok(find(form,'Отдых завершён'));
 });
+test('one exercise check records all visible targets, starts one rest and undoes the whole exercise',()=>{
+ const {ctx,run}=setup(),form=new Node('form'),container=new Node('div');
+ Object.assign(ctx,{form,container,clearInterval(){},starts:0});
+ ctx.setInterval=()=>++ctx.starts;
+ form.isConnected=true;form.contains=()=>true;
+ form.querySelectorAll=selector=>all(container,x=>x.attributes['aria-pressed']!==undefined&&(!selector.includes('true')||x.attributes['aria-pressed']==='true'));
+ ctx.el=(tag,text)=>Object.assign(new Node(tag,text),{checkValidity:()=>true,focus(){}});
+ run(`const tracker=restTracker(form,{});tracker.wholeExercise=true;tracker.decorateSet=()=>{};
+ const read=trainingFields(container,[
+ {name:'Жим',sets:[{reps:10,weight:50},{reps:8,weight:''},{reps:8,weight:25}]},
+ {name:'Отжимания',sets:[{reps:8,weight:0,done:true},{reps:9,weight:0}]}
+ ],false,tracker)`);
+ const marks=all(container,n=>n.textContent==='✓');
+ marks[0].click();
+ assert.equal(ctx.starts,1);assert.ok(find(form,'4 / 5'));
+ assert.deepEqual(JSON.parse(run('JSON.stringify(read()[0].sets)')),Array(3).fill({reps:10,weight:50}));
+ assert.equal(run('tracker.snapshot()[0].sets.every(s=>s.done)'),true);
+ marks[2].click();assert.ok(find(form,'1 / 5'));assert.ok(find(form,'00:00'));
+ assert.equal(run('read()[0].sets.length'),0);
+ marks[4].click();assert.ok(find(form,'2 / 5'));assert.equal(ctx.starts,2);
+ assert.equal(run('read()[1].sets.map(s=>s.reps).join()'),'8,9');
+});

@@ -248,6 +248,7 @@ const programView=(()=>{
    equipment.textContent=[...new Set(names.flatMap(value=>value?.split(', ')||[]))].join(' · ')||'Силовая тренировка';
    total.replaceChildren(node('span','summary','Упражнения · '+(completed?completed+'/':'')+boxes.length),node('span','sets','Подходы · '+planned));
   };
+  tracker.wholeExercise=true;
   tracker.decorateSet=(line,set,mark)=>{
    set.reps.inputMode='numeric';set.weight.inputMode='decimal';set.weight.placeholder='кг';
    const score=node('small','score');
@@ -352,11 +353,11 @@ const programView=(()=>{
      current.weight.value=box.lastSet.weight.value;
     }
     box.lastSet=current;
-    count.min=Math.max(1,done);
+    count.readOnly=all;count.min=Math.max(1,done);
     if(document.activeElement!==count)count.value=sets.length;
     count.setAttribute('aria-label','Количество подходов · '+lastName);
     undo.hidden=!done||all;
-    undo.setAttribute('aria-label','Отменить последний подход · '+lastName);
+    undo.setAttribute('aria-label','Снять отметку с упражнения · '+lastName);
     box.classList.toggle('pv-finished',all);
     for(const [n,set] of sets.entries()){
      set.line.hidden=set!==current;
@@ -365,7 +366,7 @@ const programView=(()=>{
      set.reps.readOnly=set.weight.readOnly=all;
      set.reps.setAttribute('aria-label','Повторения · '+desc);
      set.weight.setAttribute('aria-label','Вес в кг · '+desc);
-     set.mark.setAttribute('aria-label',(all?'Отменить последний подход · ':'Завершить · ')+desc);
+     set.mark.setAttribute('aria-label',(all?'Снять отметку с упражнения · ':'Завершить упражнение · ')+lastName);
      set.line.querySelector('.pv-score').textContent=done+'/'+sets.length;
     }
     return all;

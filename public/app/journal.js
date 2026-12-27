@@ -151,12 +151,26 @@ function trainingFields(container,initial,planMode,tracker=null){
       mark.setAttribute('aria-pressed',String(done));
      };
      const mark=jbutton('✓ Подход',()=>{
-      if(set.done&&!tracker.manualEntry){paint(false);tracker.undo(mark);return}
+      if(set.done&&!tracker.manualEntry){
+       if(tracker.wholeExercise){
+        for(const row of field.sets)row.paint(false);
+        tracker.undo(box);
+       }else{paint(false);tracker.undo(mark)}
+       return;
+      }
       if(!valid()){if(tracker.decorateSet)(!reps.input.value||!reps.input.checkValidity()?reps.input:weight.input).focus();tracker.notice('Укажи фактические повторения и вес (0 кг без отягощения).');return}
-      paint(true);tracker.complete(mark);
+      if(tracker.wholeExercise){
+       // The card shows one pair of inputs. Keep already logged sets from older drafts.
+       for(const row of field.sets){
+        if(row.done)continue;
+        row.reps.value=set.reps.value;row.weight.value=set.weight.value;
+        row.paint(true);
+       }
+       tracker.complete(box);
+      }else{paint(true);tracker.complete(mark)}
      },'set-mark');
      line.append(mark);
-     set.mark=mark;set.line=line;
+     set.mark=mark;set.line=line;set.paint=paint;
      tracker.decorateSet?.(line,set,mark);
      set.syncManual=()=>{if(tracker.manualEntry)paint(valid())};
      paint((tracker.manualEntry||s.done===true)&&valid());
