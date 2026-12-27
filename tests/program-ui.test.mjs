@@ -231,3 +231,20 @@ test('swipe removal updates only the selected saved day, preserves the last exer
  assert.equal(await run("removePreviewExercise(ref,'Жим',day)"),false);
  assert.deepEqual(ctx.calls,['ai_program_save_day']);assert.equal(run('journalDraft'),null);
 });
+test('saved strength days stay marked in the upper calendar across weeks without a second activity grid',()=>{
+ const {ctx,root,run}=setup();
+ ctx.dayms=86400000;ctx.dayKey=at=>new Date(at).toISOString().slice(0,10);
+ ctx.sessions=['2026-12-27','2026-12-27','2026-12-15'].map(date=>({date,title:'Ноги',exercises:[]}));
+ assert.equal(find(run('trainingAnalytics(sessions)'),'Активность · последние 28 дней'),undefined);
+ ctx.dayKey=()=> '2026-12-27';
+ ctx.el=(tag,text)=>{const n=new Node(tag,text);n.classList.toggle=(key,on)=>n[key]=on;return n};
+ root.prepend=node=>root.children.unshift(node);
+ run(readFileSync(new URL('../public/app/program.js',import.meta.url),'utf8'));
+ run('programView.week($(),[],sessions)');
+ const logged=()=>all(root,n=>n.logged);
+ assert.equal(logged().length,1);assert.equal(logged()[0].attributes['aria-pressed'],'true');
+ assert.ok(find(logged()[0],'27'));
+ find(root,'‹').click();assert.ok(find(logged()[0],'15'));
+ logged()[0].click();assert.equal(logged()[0].attributes['aria-pressed'],'true');
+ find(root,'Сегодня').click();assert.ok(find(logged()[0],'27'));
+});
