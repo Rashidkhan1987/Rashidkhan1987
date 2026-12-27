@@ -20,9 +20,15 @@ const programView=(()=>{
    back(/плечи|дельт/i,'M759 322 Q742 242 805 223 Q827 215 850 234 Q869 266 814 289 Q781 301 759 322Z'),
    front(/бицепс/i,'M187 309 Q207 362 143 433 Q121 454 133 373 Q141 332 187 309Z'),
    back(/трицепс/i,'M739 410 Q726 326 809 296 Q792 356 771 368 Q750 376 739 410Z M814 300 Q827 400 774 434 L780 366 Q801 343 814 300Z'),
-   front(/корпус/i,'M215 349 L247 359 L258 443 L285 573 Q270 536 218 509Z M257 357 L308 342 L308 592 Q257 558 257 357Z'),
-   back(/широчайш|спин/i,'M819 337 Q850 356 905 326 L929 386 Q899 456 908 518 L891 503 Q892 463 846 421 Q820 392 819 337Z'),
-   back(/спин/i,'M836 282 Q861 257 857 239 Q889 238 905 319 Q859 334 836 282Z M876 238 Q919 223 936 184 L935 379 Q893 310 899 279Z M936 397 Q898 469 914 522 L936 553Z'),
+   front(/предплеч/i,'M120 420 Q65 448 60 581 L86 592 Q121 505 120 420Z'),
+   back(/трапец/i,'M934 176 Q900 213 837 229 Q889 246 934 375Z'),
+   back(/разгибатели спины/i,'M934 375 Q896 428 910 520 L934 551Z'),
+   back(/икры/i,'M838 867 Q761 991 818 1018 Q851 1010 838 867 Z M845 870 Q916 927 875 1016 Q845 1024 845 870Z'),
+   front(/приводящ/i,'M259 568 L302 604 L278 740 Q271 657 259 568Z'),
+   front(/косые/i,'M220 351 L247 366 L278 538 L214 491Z'),
+   front(/корпус|пресс/i,'M215 349 L247 359 L258 443 L285 573 Q270 536 218 509Z M257 357 L308 342 L308 592 Q257 558 257 357Z'),
+   back(/широчайш|середина спины|^спина/i,'M819 337 Q850 356 905 326 L929 386 Q899 456 908 518 L891 503 Q892 463 846 421 Q820 392 819 337Z'),
+   back(/середина спины|^спина/i,'M836 282 Q861 257 857 239 Q889 238 905 319 Q859 334 836 282Z M876 238 Q919 223 936 184 L935 379 Q893 310 899 279Z M936 397 Q898 469 914 522 L936 553Z'),
    back(/ягодиц/i,'M832 583 Q848 515 897 519 Q938 537 936 590 Q944 645 872 652 Q820 656 832 583Z M831 568 Q829 475 891 513 Q852 516 831 568Z'),
    back(/задняя поверхность|ноги/i,'M839 649 Q811 700 824 858 L874 772 876 657Z M880 657 Q882 750 880 873 Q936 735 897 654Z'),
    front(/квадрицепс|ноги/i,'M195 600 L216 532 Q240 565 205 645 L207 810 Q160 743 195 600Z M238 551 Q284 685 234 766 Q191 676 238 551Z M266 646 Q304 734 259 827 Q223 846 253 723Z')
@@ -63,7 +69,7 @@ const programView=(()=>{
   if(h.anchor.hasPointerCapture?.(h.pointer))h.anchor.releasePointerCapture(h.pointer);
  }
  function beginPreview(anchor,e,pointer,x,y){
-  if(held||!e||!plates[e.id])return;
+  if(held||!e)return;
   const h={anchor,pointer,x,y};
   held=h;
   h.timer=setTimeout(()=>{
@@ -73,12 +79,12 @@ const programView=(()=>{
    h.overlay=overlay;
    overlay.setAttribute('aria-hidden','true');
    const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-   if(e.id==='plank'||reduced){
+   if(!plates[e.id]||e.id==='plank'||reduced){
     stage.append(figure(e,true));stage.classList.add('still');
    }else{
     stage.append(figure(e,false,0),figure(e,false,1));
    }
-   card.append(node('strong','motion-title',e.name),stage,node('span','motion-tip',e.tip));
+   card.append(node('strong','motion-title',e.name),stage,node('span','motion-tip',plates[e.id]?e.tip:e.muscles+' · '+e.equipment+'\n'+e.tip));
    overlay.append(card);
    overlay.classList.add(y>window.innerHeight/2?'above':'below');
    anchor.setAttribute('aria-expanded','true');
@@ -167,7 +173,7 @@ const programView=(()=>{
  draw.thumbnail=e=>{
   const pic=node('div','thumb');
   pic.exercise=e;pic.tabIndex=0;pic.setAttribute('role','button');
-  pic.setAttribute('aria-label','Удерживай для анимации · '+e.name);
+  pic.setAttribute('aria-label',(plates[e.id]?'Удерживай для показа техники · ':'Удерживай для показа мышц и подсказки · ')+e.name);
   pic.append(figure(e));bindPreview(pic);return pic;
  };
  draw.bodyweight=name=>/вес тела/i.test(lookup(name)?.equipment||'');
@@ -301,7 +307,7 @@ const programView=(()=>{
      lastName=name.value;
      const e=lookup(lastName);
      if(held?.anchor===picture)releasePreview();
-     picture.exercise=e&&plates[e.id]?e:null;
+     picture.exercise=e||null;
      picture.tabIndex=picture.exercise?0:-1;
      picture.setAttribute('role',picture.exercise?'button':'presentation');
      picture.setAttribute('aria-label',picture.exercise?'Удерживайте для показа техники: '+e.name:'');

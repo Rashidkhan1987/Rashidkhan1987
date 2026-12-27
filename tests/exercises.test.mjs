@@ -19,27 +19,27 @@ function setup(){
  vm.runInContext(src,context);return {context,$,opened,tabs,run:code=>vm.runInContext(code,context)}
 }
 test('catalog has unique ids, real HTTPS publisher links and all eight HYROX stations',()=>{
- const {run}=setup(),items=run('exerciseCatalog');assert.equal(items.length,37);assert.equal(items.filter(x=>x.url).length,25);
+ const {run}=setup(),items=run('exerciseCatalog');assert.equal(items.length,171);assert.equal(items.filter(x=>x.url).length,25);
  assert.equal(new Set(items.map(x=>x.id)).size,items.length);assert.equal(run("findExercises('','hyrox').length"),8);
  for(const x of items){assert.ok(x.name&&x.tip&&x.publisher&&x.equipment);if(x.url===null){assert.equal(x.publisher,'Gsport Fitness');continue}const u=new URL(x.url);assert.equal(u.protocol,'https:');assert.ok(['www.youtube.com','www.crossfit.com','www.puregym.com','barbend.com','nl.esn.com','www.esn.com','www.teamfitnesse.com'].includes(u.hostname));assert.equal(u.username,'');assert.equal(u.password,'');if(u.hostname==='www.youtube.com')assert.match(u.searchParams.get('v'),/^[\w-]{11}$/)}
 });
 test('case-insensitive Russian and English search, group filters and strength-only picker',()=>{
- const {run}=setup();assert.equal(run("findExercises('ЖИМ ЛЕЖА').map(x=>x.id).join(',')"),'bench,smith-bench,dbpress');
- assert.equal(run("findExercises('Жим в наклоне').map(x=>x.id).join(',')"),'incline,incline-db');
+ const {run}=setup();assert.equal(run("findExercises('ЖИМ ЛЕЖА').map(x=>x.id).join(',')"),'bench,smith-bench,dbpress,chest-1,triceps-2');
+ assert.equal(run("findExercises('Жим в наклоне').map(x=>x.id).join(',')"),'incline,incline-db,chest-2');
  assert.equal(run("resolveExercise('Жим в наклоне')"),null);
  assert.equal(run("resolveExercise('наклонный жим с гантелями').id"),'incline-db');
  assert.equal(run("findExercises('ski erg','hyrox')[0].id"),'ski');
- assert.equal(run("findExercises('','core',true).length"),2);
+ assert.equal(run("findExercises('','core',true).length"),17);
  assert.equal(run("findExercises('','hyrox',true).length"),0);
  assert.equal(run("findExercises('zzzz').length"),0);
 });
 test('navigation, catalog cards and selected videos use exact curated links; custom names remain possible',()=>{
  const {run,$,tabs,opened,context}=setup();
- $('exercise-hyrox').click();assert.equal(tabs.at(-1),'exercises');run('renderExerciseCatalog()');assert.equal($('exercise-list').children.length,8);assert.equal($('exercise-count').textContent,'8 из 37');
+ $('exercise-hyrox').click();assert.equal(tabs.at(-1),'exercises');run('renderExerciseCatalog()');assert.equal($('exercise-list').children.length,8);assert.equal($('exercise-count').textContent,'8 из 171');
  const first=$('exercise-list').children[0];first.children[0].children[1].click();assert.equal(opened.at(-1),'https://www.youtube.com/watch?v=B0lIgT5PHc8');
  $('exercise-back').click();assert.equal(tabs.at(-1),'hyrox');
  const input=new Element('input');input.value='Своя тяга';context.testInput=input;const picker=run('exercisePicker(testInput)');const list=picker.children[3],video=picker.children[1];assert.equal(video.hidden,true);
- input.value='Жим в наклоне';input.listeners.input();assert.equal(list.children.length,2);
+ input.value='Жим в наклоне';input.listeners.input();assert.equal(list.children.length,3);
  list.children[1].children[0].click();assert.equal(input.value,'Жим гантелей на наклонной скамье');
  input.value='жим лежа';input.listeners.input();list.children[0].children[0].click();assert.equal(input.value,'Жим штанги лёжа');assert.equal(video.hidden,false);video.click();assert.equal(opened.at(-1),'https://www.youtube.com/watch?v=CjHIKDQ4RQo');
  input.value='Своя тяга';input.listeners.input();assert.equal(video.hidden,true);assert.equal(input.value,'Своя тяга');
@@ -63,7 +63,7 @@ test('browse by muscle group without changing the active exercise until selectio
  const [browse,,groups,list]=run('exercisePicker(input)').children;
  assert.equal(groups.hidden,true);browse.click();
  assert.equal(groups.hidden,false);
- const names=()=>list.children.map(row=>row.children[0].textContent);
+ const names=()=>list.children.map(row=>row.children[0]?.textContent);
  assert.ok(names().includes('Жим гантелей на наклонной скамье'));
  assert.ok(!names().includes('Подтягивания'));
  const back=groups.children.find(b=>b.textContent==='Спина');back.click();
@@ -81,5 +81,25 @@ test('saved Smith shorthand, typo and machine queries resolve to the flat press 
  }
  assert.equal(run("resolveExercise('жим лёжа').id"),'bench');
  assert.equal(run("resolveExercise('жим в Смите сидя')"),null);
- assert.equal(run("resolveExercise('жим в Смите в наклоне')"),null);
+ assert.equal(run("resolveExercise('жим в Смите в наклоне').id"),'chest-2');
+});
+test('strength groups include focused filters, searchable variants and unique canonical names',()=>{
+ const {run}=setup();
+ assert.equal(run("findExercises('','all',true).length"),162);
+ assert.equal(run("Object.keys(exerciseGroups).filter(g=>findExercises('',g,true).length).length"),20);
+ assert.equal(run("findExercises('','back',true).length"),36);
+ assert.equal(run("exerciseCatalog.every(e=>resolveExercise(e.name)?.id===e.id)"),true);
+ for(const [group,q] of [['traps','шраги'],['forearms','кисти'],['lats','гравитрон'],['midback','тяга т грифа'],['calves','носки сидя'],['biceps','молотки'],['triceps','французский'],['hamstrings','сгибание ног'],['glutes','ягодичный мост в смите'],['abs','молитва']]){
+  assert.ok(run("findExercises('"+q+"','"+group+"',true).length"),q);
+ }
+});
+test('manual picker pages through the catalog and selects a new item from the muscle menu',()=>{
+ const {run,context}=setup();context.input=new Element('input');
+ const [browse,,,list,menu]=run('exercisePicker(input)').children;
+ browse.click();assert.equal(menu.children.length,21);
+ assert.equal(list.children.length,21);list.children.at(-1).click();
+ assert.ok(list.children.length>35);
+ menu.value='traps';menu.change();assert.equal(list.children.length,4);
+ list.children[0].children[0].click();
+ assert.equal(context.input.value,'Шраги со штангой');assert.equal(menu.hidden,true);
 });

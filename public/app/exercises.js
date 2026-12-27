@@ -1,6 +1,6 @@
 'use strict';
 // Each link was checked against the named publisher's exercise/video page.
-const exerciseGroups={legs:'Ноги и ягодицы',chest:'Грудь',back:'Спина',shoulders:'Плечи',arms:'Руки',core:'Корпус',hyrox:'HYROX'};
+const exerciseGroups={"chest": "Грудь", "back": "Спина", "lats": "Широчайшие", "midback": "Середина спины", "traps": "Трапеции", "lowerback": "Поясница", "shoulders": "Плечи", "arms": "Руки", "biceps": "Бицепс", "triceps": "Трицепс", "forearms": "Предплечья", "legs": "Ноги и ягодицы", "quads": "Квадрицепсы", "hamstrings": "Бицепс бедра", "glutes": "Ягодицы", "adductors": "Приводящие", "calves": "Икры", "core": "Корпус", "abs": "Пресс", "obliques": "Косые мышцы", "hyrox": "HYROX"};
 const yt=id=>'https://www.youtube.com/watch?v='+id;
 const exerciseCatalog=[
  ['squat','Присед со штангой','legs','Штанга','Квадрицепсы, ягодицы','back squat приседания','CrossFit',yt('ultWZbUMPL8'),'Стопы устойчивы, колени направлены вслед за носками. Сохраняй контролируемую глубину и не спеши при подъёме.',true],
@@ -41,19 +41,167 @@ const exerciseCatalog=[
  ["deadbug","Мёртвый жук","core","Вес тела","Мышцы корпуса","dead bug","Gsport Fitness",null,"Поочерёдно вытягивай противоположные руку и ногу.",true],
  ["calf","Подъём на носки","legs","Вес тела","Икры","икры calf raise","Gsport Fitness",null,"Поднимай пятки и плавно опускай их.",true]
 ].map(([id,name,group,equipment,muscles,aliases,publisher,url,tip,strength])=>({id,name,group,equipment,muscles,aliases,publisher,url,tip,strength}));
+// Stable IDs are used by the picker. The diary retains the displayed exercise name.
+const primaryMuscles={"chest": "Грудные", "back": "Спина", "lats": "Широчайшие", "midback": "Середина спины", "traps": "Трапеции", "lowerback": "Разгибатели спины", "shoulders": "Дельты", "arms": "Руки", "biceps": "Бицепсы", "triceps": "Трицепсы", "forearms": "Предплечья", "legs": "Ноги", "quads": "Квадрицепсы", "hamstrings": "Задняя поверхность бедра", "glutes": "Ягодицы", "adductors": "Приводящие мышцы бедра", "calves": "Икры", "core": "Корпус", "abs": "Пресс", "obliques": "Косые мышцы живота", "hyrox": "Корпус"};
+const groupParents={lats:'back',midback:'back',traps:'back',lowerback:'back',biceps:'arms',triceps:'arms',forearms:'arms',quads:'legs',hamstrings:'legs',glutes:'legs',adductors:'legs',calves:'legs',abs:'core',obliques:'core'};
+const subgroups={lat:'lats',pullup:'lats',row:'midback',dbrow:'midback',deadlift:'lowerback hamstrings glutes',curl:'biceps',triceps:'triceps',squat:'quads glutes',airsquat:'quads glutes',legpress:'quads',goblet:'quads glutes',lunge:'quads glutes',rdl:'hamstrings glutes','rdl-db':'hamstrings glutes',hipthrust:'glutes',bridge:'glutes',calf:'calves',deadbug:'abs',plank:'abs',birddog:'lowerback'};
+for(const [id,group,name,equipment,aliases,tip] of [
+ ["lats-1", "lats", "Подтягивания широким хватом", "Турник", "wide grip pull up", "Тянись грудью к перекладине без раскачки."],
+ ["lats-2", "lats", "Подтягивания обратным хватом", "Турник", "chin up", "Поверни ладони к себе и веди локти вниз."],
+ ["lats-3", "lats", "Подтягивания нейтральным хватом", "Параллельные рукояти", "neutral grip", "Держи ладони друг к другу и опускайся плавно."],
+ ["lats-4", "lats", "Подтягивания в гравитроне", "Гравитрон", "ассистированные", "Начни с опоры на платформу и подтянись без толчка."],
+ ["lats-5", "lats", "Тяга верхнего блока узким хватом", "Блочный тренажёр", "вертикальная тяга", "Тяни узкую рукоять к верхней части груди."],
+ ["lats-6", "lats", "Тяга верхнего блока обратным хватом", "Блочный тренажёр", "вертикальная тяга", "Разверни ладони к себе, веди локти вдоль тела."],
+ ["lats-7", "lats", "Тяга верхнего блока одной рукой", "Блочный тренажёр", "одноручная", "Веди локоть к боку без разворота корпуса."],
+ ["lats-8", "lats", "Тяга прямыми руками на блоке", "Блочный тренажёр", "пуловер стоя кроссовер", "Сохраняй небольшой сгиб локтей и веди гриф к бёдрам."],
+ ["lats-9", "lats", "Пуловер с гантелью", "Гантель, скамья", "pullover", "Опускай гантель за голову в комфортной амплитуде."],
+ ["lats-10", "lats", "Пуловер в тренажёре", "Тренажёр", "pullover", "Веди локти к рёбрам, сохраняя опору спины."],
+ ["lats-11", "lats", "Вертикальная тяга в Хаммере", "Рычажный тренажёр", "hammer хамер", "Опускай рукояти без рывка, плечи держи внизу."],
+ ["midback-1", "midback", "Тяга штанги в наклоне", "Штанга", "barbell row", "Зафиксируй наклон корпуса и тяни гриф к поясу."],
+ ["midback-2", "midback", "Тяга штанги обратным хватом", "Штанга", "ейтса", "В наклоне тяни гриф к животу, локти близко к телу."],
+ ["midback-3", "midback", "Тяга Т-грифа", "Т-гриф", "т гриф t bar row", "Веди рукоять к животу без разгибания корпуса."],
+ ["midback-4", "midback", "Тяга Т-грифа с упором грудью", "Тренажёр", "т гриф", "Сохраняй контакт груди с подушкой до конца тяги."],
+ ["midback-5", "midback", "Тяга двух гантелей в наклоне", "Гантели", "dumbbell row", "Удерживай корпус неподвижно, отводи оба локтя назад."],
+ ["midback-6", "midback", "Тяга гантелей лёжа на скамье", "Гантели, наклонная скамья", "с упором грудью", "Прижми грудь к спинке и сведи лопатки вверху."],
+ ["midback-7", "midback", "Горизонтальная тяга в Хаммере", "Рычажный тренажёр", "хамер hammer", "Тяни рукояти к корпусу, не отрывая грудь от опоры."],
+ ["midback-8", "midback", "Тяга нижнего блока одной рукой", "Блочный тренажёр", "горизонтальная тяга", "Держи плечи на одном уровне, тяни рукоять к поясу."],
+ ["midback-9", "midback", "Тяга нижнего блока широким хватом", "Блочный тренажёр", "горизонтальная", "Веди локти назад и тяни гриф к нижней части груди."],
+ ["midback-10", "midback", "Австралийские подтягивания", "Низкая перекладина, вес тела", "обратная тяга", "Удерживай тело прямым и подтягивай грудь к перекладине."],
+ ["midback-11", "midback", "Тяга в петлях TRX", "Петли TRX, вес тела", "трх", "Отклонись назад и подтяни корпус к рукоятям."],
+ ["midback-12", "midback", "Тяга в Смите в наклоне", "Тренажёр Смита", "smith row", "Сохраняй наклон и веди гриф к поясу."],
+ ["traps-1", "traps", "Шраги со штангой", "Штанга", "shrug", "Поднимай плечи вертикально, без вращения."],
+ ["traps-2", "traps", "Шраги с гантелями", "Гантели", "shrug", "Поднимай оба плеча одновременно, не сгибая локти."],
+ ["traps-3", "traps", "Шраги в Смите", "Тренажёр Смита", "shrug", "Веди плечи вверх по вертикали, затем плавно опускай."],
+ ["traps-4", "traps", "Шраги на нижнем блоке", "Блочный тренажёр", "кроссовер", "Держи руки прямыми, поднимай и опускай плечи."],
+ ["lowerback-1", "lowerback", "Гиперэкстензия", "Римский стул", "гиперэкстензии гиперэкстензация hyperextension", "Разгибайся до прямой линии тела без переразгибания."],
+ ["lowerback-2", "lowerback", "Обратная гиперэкстензия", "Тренажёр", "reverse hyper", "Поднимай ноги до линии корпуса без маха."],
+ ["lowerback-3", "lowerback", "Разгибание спины в тренажёре", "Тренажёр", "поясница", "Сохраняй таз у опоры и медленно выпрямляй корпус."],
+ ["chest-1", "chest", "Жим гантелей лёжа", "Гантели, скамья", "горизонтальный dumbbell bench press", "На горизонтальной скамье поднимай гантели над грудью."],
+ ["chest-2", "chest", "Жим в Смите на наклонной скамье", "Тренажёр Смита, скамья", "наклонный жим под углом в наклоне", "Установи ограничители и опускай гриф к верхней части груди."],
+ ["chest-3", "chest", "Жим в Хаммере сидя", "Рычажный тренажёр", "хамер chest press", "Выставь рукояти на уровне груди и сохраняй опору спины."],
+ ["chest-4", "chest", "Жим от груди в тренажёре", "Тренажёр", "жим сидя chest press", "Выжимай рукояти вперёд, не поднимая плечи."],
+ ["chest-5", "chest", "Жим штанги на скамье с отрицательным наклоном", "Штанга, скамья", "головой вниз decline", "Зафиксируй ноги и работай со страховкой."],
+ ["chest-6", "chest", "Разводка гантелей лёжа", "Гантели, скамья", "разведение разводки fly", "Своди руки по дуге с небольшим сгибом локтей."],
+ ["chest-7", "chest", "Разводка гантелей на наклонной скамье", "Гантели, скамья", "разведение", "Сохраняй угол в локтях, своди руки над грудью."],
+ ["chest-8", "chest", "Сведение рук в тренажёре", "Тренажёр бабочка", "бабочка пек дек pec deck", "Своди рукояти на уровне груди и медленно возвращай."],
+ ["chest-9", "chest", "Сведение рук в кроссовере сверху", "Блочный тренажёр", "кроссовер", "Направляй рукояти от верхних блоков вниз и к центру."],
+ ["chest-10", "chest", "Сведение рук в кроссовере снизу", "Блочный тренажёр", "кроссовер", "Своди руки снизу вверх к центру груди."],
+ ["chest-11", "chest", "Отжимания на брусьях с наклоном", "Брусья, вес тела", "dips", "Слегка наклони корпус вперёд, опускайся без рывка."],
+ ["chest-12", "chest", "Отжимания с ногами на возвышении", "Скамья, вес тела", "наклонные", "Поставь стопы на скамью и сохраняй корпус прямым."],
+ ["chest-13", "chest", "Отжимания от скамьи", "Скамья, вес тела", "от опоры", "Поставь ладони на устойчивую опору и опусти грудь к ней."],
+ ["shoulders-1", "shoulders", "Жим штанги стоя", "Штанга", "военный military press", "Веди гриф вверх перед лицом, удерживая корпус ровно."],
+ ["shoulders-2", "shoulders", "Жим штанги сидя", "Штанга, скамья", "армейский", "Поднимай гриф от верхней части груди без прогиба."],
+ ["shoulders-3", "shoulders", "Жим гантелей сидя", "Гантели, скамья", "shoulder press", "Поднимай гантели над плечами с опорой на спинку."],
+ ["shoulders-4", "shoulders", "Жим Арнольда", "Гантели", "arnold press", "Плавно разворачивай ладони вперёд во время жима."],
+ ["shoulders-5", "shoulders", "Жим на плечи в тренажёре", "Тренажёр", "жим вверх", "Настрой сиденье, чтобы рукояти начинали движение у плеч."],
+ ["shoulders-6", "shoulders", "Подъём гантелей перед собой", "Гантели", "передняя дельта махи", "Подними руки до уровня плеч без раскачки."],
+ ["shoulders-7", "shoulders", "Подъём диска перед собой", "Блин", "блин", "Держи диск двумя руками и поднимай до уровня плеч."],
+ ["shoulders-8", "shoulders", "Отведение руки на нижнем блоке", "Блочный тренажёр", "махи в кроссовере", "Веди локоть в сторону без подъёма плеча."],
+ ["shoulders-9", "shoulders", "Разведение рук в тренажёре на плечи", "Тренажёр", "средняя дельта", "Поднимай локти в стороны до комфортной высоты."],
+ ["shoulders-10", "shoulders", "Разведение гантелей в наклоне", "Гантели", "задняя дельта махи", "Разводи локти в стороны, сохраняя наклон корпуса."],
+ ["shoulders-11", "shoulders", "Обратная бабочка", "Тренажёр", "задняя дельта обратные разведения", "Прижми грудь к опоре и разведи руки назад."],
+ ["shoulders-12", "shoulders", "Тяга каната к лицу", "Блочный тренажёр", "face pull фейс пул задняя дельта", "Тяни канат ко лбу, разводя концы в стороны."],
+ ["shoulders-13", "shoulders", "Наружная ротация плеча с резинкой", "Резинка", "ротаторы", "Прижми локоть к боку и плавно поверни предплечье наружу."],
+ ["biceps-1", "biceps", "Подъём штанги на бицепс", "Штанга", "сгибание рук стоя", "Удерживай локти у корпуса, опускай штангу плавно."],
+ ["biceps-2", "biceps", "Подъём EZ-грифа на бицепс", "EZ-гриф", "изогнутая штанга", "Возьмись за изгибы грифа и сохраняй кисти ровными."],
+ ["biceps-3", "biceps", "Молотковые сгибания", "Гантели", "молотки молот hammer curl", "Держи ладони обращёнными друг к другу."],
+ ["biceps-4", "biceps", "Сгибания на скамье Скотта", "EZ-гриф, скамья Скотта", "бицепс скотт preacher", "Сохраняй плечи на подушке и не бросай гриф вниз."],
+ ["biceps-5", "biceps", "Сгибания с гантелями на наклонной скамье", "Гантели, скамья", "бицепс", "Опусти руки по сторонам и сгибай их без выноса локтей."],
+ ["biceps-6", "biceps", "Концентрированный подъём на бицепс", "Гантель", "сидя", "Упрись плечом во внутреннюю часть бедра и согни руку."],
+ ["biceps-7", "biceps", "Сгибание рук на нижнем блоке", "Блочный тренажёр", "бицепс кроссовер", "Тяни рукоять к плечам без отклонения назад."],
+ ["biceps-8", "biceps", "Сгибание рук в тренажёре", "Тренажёр", "бицепс машина", "Совмести локти с осью вращения рычага."],
+ ["biceps-9", "biceps", "Сгибания Зоттмана", "Гантели", "zottman", "Поднимай ладонями вверх, опускай ладонями вниз."],
+ ["triceps-1", "triceps", "Жим штанги узким хватом", "Штанга, скамья", "узкий жим", "Веди локти ближе к корпусу и используй страховку."],
+ ["triceps-2", "triceps", "Французский жим лёжа", "EZ-гриф, скамья", "skull crusher", "Сгибай руки в локтях, удерживая плечи неподвижно."],
+ ["triceps-3", "triceps", "Французский жим с гантелью сидя", "Гантель", "из за головы", "Удерживай гантель двумя руками и разгибай локти над головой."],
+ ["triceps-4", "triceps", "Разгибание рук с канатом", "Блочный тренажёр", "трицепс верёвка верхний блок", "Разводи концы каната внизу, удерживая локти у боков."],
+ ["triceps-5", "triceps", "Разгибание рук из-за головы в кроссовере", "Блочный тренажёр", "канат", "Разгибай локти, не меняя положение плеч."],
+ ["triceps-6", "triceps", "Разгибание одной руки на блоке", "Блочный тренажёр", "трицепс", "Прижми локоть к боку и плавно разогни руку."],
+ ["triceps-7", "triceps", "Разгибание руки с гантелью в наклоне", "Гантель", "кикбэк", "Зафиксируй плечо вдоль корпуса и выпрями локоть."],
+ ["triceps-8", "triceps", "Отжимания на брусьях на трицепс", "Брусья, вес тела", "dips", "Сохраняй вертикальный корпус и веди локти назад."],
+ ["triceps-9", "triceps", "Алмазные отжимания", "Вес тела", "узкие", "Расположи ладони близко друг к другу под грудью."],
+ ["forearms-1", "forearms", "Сгибания кистей со штангой", "Штанга", "запястья", "Положи предплечья на опору ладонями вверх и сгибай кисти."],
+ ["forearms-2", "forearms", "Разгибания кистей с гантелями", "Гантели", "запястья", "Положи предплечья на опору ладонями вниз и подними кисти."],
+ ["forearms-3", "forearms", "Сгибания рук обратным хватом", "Штанга", "обратный бицепс", "Удерживай гриф ладонями вниз, кисти на линии предплечий."],
+ ["forearms-4", "forearms", "Сжатие кистевого эспандера", "Эспандер", "хват", "Сожми рукояти и медленно отпусти их."],
+ ["quads-1", "quads", "Фронтальный присед", "Штанга", "приседания со штангой на груди", "Удерживай гриф на передней части плеч, локти направь вперёд."],
+ ["quads-2", "quads", "Приседания в Смите", "Тренажёр Смита", "smith squat", "Настрой ограничители, сохраняй опору на всю стопу."],
+ ["quads-3", "quads", "Гакк-приседания", "Гакк-машина", "гак гакк присед hack squat", "Удерживай спину и таз у опоры при движении платформы."],
+ ["quads-4", "quads", "Приседания в маятниковом тренажёре", "Маятниковый тренажёр", "маятник", "Контролируй опускание, не отрывай пятки."],
+ ["quads-5", "quads", "Жим ногами под углом 45 градусов", "Тренажёр", "наклонный жим платформы", "Опускай платформу до сохранения контакта таза со спинкой."],
+ ["quads-6", "quads", "Жим одной ногой", "Тренажёр", "жим ногами поочередно", "Расположи стопу на платформе, удерживай таз ровно."],
+ ["quads-7", "quads", "Разгибание ног сидя", "Тренажёр", "разгибания ног в тренажёре", "Совмести колени с осью тренажёра и плавно выпрями ноги."],
+ ["quads-8", "quads", "Разгибание одной ноги сидя", "Тренажёр", "квадрицепс", "Разгибай одну ногу без отрыва таза от сиденья."],
+ ["quads-9", "quads", "Болгарские выпады с гантелями", "Гантели, скамья", "болгарский сплит присед", "Поставь заднюю стопу на опору, опускай таз вниз."],
+ ["quads-10", "quads", "Выпады вперёд", "Вес тела", "выпад", "Шагни вперёд и вернись за счёт передней ноги."],
+ ["quads-11", "quads", "Сплит-присед с гантелями", "Гантели", "выпады на месте", "Сохраняй положение стоп в разножке на протяжении подхода."],
+ ["quads-12", "quads", "Зашагивания на тумбу", "Тумба, вес тела", "степ ап шаги", "Поставь всю стопу на опору и поднимись без прыжка."],
+ ["hamstrings-1", "hamstrings", "Сгибание ног лёжа", "Тренажёр", "сгибания в тренажере бицепс бедра", "Удерживай таз на подушке, веди пятки к ягодицам."],
+ ["hamstrings-2", "hamstrings", "Сгибание ног сидя", "Тренажёр", "сгибания в тренажере", "Зафиксируй бёдра под валиком и плавно согни колени."],
+ ["hamstrings-3", "hamstrings", "Сгибание ноги стоя", "Тренажёр", "по одной", "Сгибай одну ногу, сохраняя бёдра параллельными."],
+ ["hamstrings-4", "hamstrings", "Румынская тяга на одной ноге", "Гантели", "одноногая", "Отводи свободную ногу назад, сохраняя таз ровным."],
+ ["hamstrings-5", "hamstrings", "Румынская тяга в Смите", "Тренажёр Смита", "smith rdl", "Отводи таз назад, сохраняя гриф близко к ногам."],
+ ["hamstrings-6", "hamstrings", "Наклоны со штангой", "Штанга", "гуд морнинг good morning", "Слегка согни колени и отведи таз назад, сохраняя спину ровной."],
+ ["hamstrings-7", "hamstrings", "Сгибание ног на фитболе", "Фитбол, вес тела", "мяч", "Подтяни мяч пятками к тазу, сохраняя таз на весу."],
+ ["hamstrings-8", "hamstrings", "Сгибание ног со слайдерами", "Слайдеры, вес тела", "скольжение", "Из мостика подтягивай пятки к себе по полу."],
+ ["glutes-1", "glutes", "Ягодичный мост со штангой", "Штанга, скамья", "хип траст hip thrust", "Обопрись лопатками на скамью, поднимай таз без прогиба."],
+ ["glutes-2", "glutes", "Ягодичный мост в Смите", "Тренажёр Смита, скамья", "хип траст smith", "Настрой ограничители и поднимай таз до линии корпуса."],
+ ["glutes-3", "glutes", "Ягодичный мост в тренажёре", "Тренажёр", "хип траст", "Расположи ремень на тазу, надавливай стопами в платформу."],
+ ["glutes-4", "glutes", "Ягодичный мост на одной ноге", "Вес тела", "мостик", "Опирайся на одну стопу и поднимай таз без перекоса."],
+ ["glutes-5", "glutes", "Отведение ноги назад в кроссовере", "Блочный тренажёр, манжета", "махи кикбэк", "Веди ногу назад без прогиба в пояснице."],
+ ["glutes-6", "glutes", "Отведение ноги назад на четвереньках", "Вес тела", "ослиный удар donkey kick glute kickback", "Направь пятку вверх, сохраняя таз ровным."],
+ ["glutes-7", "glutes", "Отведение ноги в сторону в кроссовере", "Блочный тренажёр, манжета", "махи", "Веди ногу вбок без наклона корпуса."],
+ ["glutes-8", "glutes", "Разведение ног сидя", "Тренажёр", "разведения бёдер в тренажёре", "Разведи колени в стороны и медленно верни их."],
+ ["glutes-9", "glutes", "Ракушка с резинкой", "Резинка", "clamshell", "Лёжа на боку разведи колени, сохраняя стопы вместе."],
+ ["glutes-10", "glutes", "Выпады назад с гантелями", "Гантели", "обратные", "Шагни назад и вернись с опорой на переднюю стопу."],
+ ["glutes-11", "glutes", "Присед сумо с гирей", "Гиря", "плие", "Разверни колени по направлению носков, опускай гирю между ног."],
+ ["glutes-12", "glutes", "Тяга каната между ног", "Блочный тренажёр", "pull through", "Разгибай таз, направляя канат между ног вперёд."],
+ ["adductors-1", "adductors", "Сведение ног сидя", "Тренажёр", "сведения ног в тренажере", "Плавно своди бёдра, опираясь спиной на спинку."],
+ ["adductors-2", "adductors", "Приведение ноги в кроссовере", "Блочный тренажёр, манжета", "внутренняя часть бедра", "Веди ногу к средней линии без разворота таза."],
+ ["adductors-3", "adductors", "Боковые выпады", "Вес тела", "выпад в сторону", "Шагни в сторону и отведи таз назад над опорной ногой."],
+ ["adductors-4", "adductors", "Приседания плие с гантелью", "Гантель", "широкий присед", "Удерживай гантель между ног, колени направь по носкам."],
+ ["calves-1", "calves", "Подъём на носки сидя", "Тренажёр", "камбаловидная", "Поднимай пятки с согнутыми коленями, не пружинь."],
+ ["calves-2", "calves", "Подъём на носки в Смите", "Тренажёр Смита", "икры стоя", "Настрой ограничители, поднимайся на носки без раскачки."],
+ ["calves-3", "calves", "Подъём на носки одной ногой", "Вес тела", "икры", "Придерживайся за опору и поднимай пятку одной ноги."],
+ ["calves-4", "calves", "Жим носками в тренажёре", "Тренажёр для жима ногами", "икры платформа", "Сохраняй упор передней части стоп, двигай голеностопами."],
+ ["calves-5", "calves", "Подъём на носки с гантелями", "Гантели", "икры стоя", "Удерживай гантели по бокам и медленно опускай пятки."],
+ ["abs-1", "abs", "Скручивания на полу", "Вес тела", "пресс кранчи crunch", "Поднимай лопатки от пола без тяги за шею."],
+ ["abs-2", "abs", "Обратные скручивания", "Вес тела", "нижний пресс", "Подкручивай таз к рёбрам без маха ногами."],
+ ["abs-3", "abs", "Скручивания на верхнем блоке", "Блочный тренажёр", "молитва кроссовер", "На коленях приближай рёбра к тазу, удерживая канат."],
+ ["abs-4", "abs", "Скручивания в тренажёре", "Тренажёр", "пресс", "Сгибай корпус, сохраняя таз на сиденье."],
+ ["abs-5", "abs", "Подъём коленей в висе", "Турник, вес тела", "пресс", "Подтягивай колени без раскачки корпуса."],
+ ["abs-6", "abs", "Подъём ног в висе", "Турник, вес тела", "пресс", "Поднимай ноги контролируемо, избегая раскачки."],
+ ["abs-7", "abs", "Подъём ног лёжа", "Вес тела", "нижний пресс", "Опускай ноги лишь пока сохраняется опора поясницы."],
+ ["abs-8", "abs", "Выкаты с роликом", "Ролик для пресса", "колесо", "Из положения на коленях выкатывай ролик без прогиба спины."],
+ ["abs-9", "abs", "Складка", "Вес тела", "v up", "Одновременно подними ноги и корпус навстречу друг другу."],
+ ["obliques-1", "obliques", "Русский твист", "Вес тела", "русские скручивания", "Поворачивай грудную клетку в стороны без рывков."],
+ ["obliques-2", "obliques", "Велосипед лёжа", "Вес тела", "пресс", "Направляй плечо к противоположному колену."],
+ ["obliques-3", "obliques", "Дровосек в кроссовере", "Блочный тренажёр", "woodchop", "Веди рукоять по диагонали сверху вниз с поворотом корпуса."],
+ ["obliques-4", "obliques", "Жим Паллофа", "Блочный тренажёр", "pallof press", "Выжимай рукоять перед собой, удерживая корпус от поворота."],
+ ["obliques-5", "obliques", "Боковые наклоны с гантелью", "Гантель", "косые", "Удерживай гантель в одной руке и медленно наклоняйся в сторону."],
+ ["obliques-6", "obliques", "Касания пяток лёжа", "Вес тела", "косые", "Поочерёдно тянись ладонью к одноимённой пятке."]
+])exerciseCatalog.push({id,group,name,equipment,muscles:primaryMuscles[group],aliases,tip,publisher:'Gsport Fitness',url:null,strength:true});
+for(const e of exerciseCatalog){
+ const ids=[e.group,...(subgroups[e.id]?.split(' ')||[])];
+ e.groups=[...new Set([...ids,...ids.map(id=>groupParents[id]).filter(Boolean)])];
+}
 const normalizeExercise=s=>String(s||'').toLocaleLowerCase('ru').replace(/ё/g,'е').trim();
 const exerciseAliases={'приседания со штангой':'squat','жим лежа':'bench','жим штанги лежа на скамье':'bench','отжимания':'pushup','жим ногами':'legpress','тяга горизонтального блока сидя':'row','махи гантелями в стороны':'lateral','выпады в движении':'lunge','подтягивания на турнике':'pullup'};
 function exerciseWords(q){
  return normalizeExercise(q).split(/[^а-яa-z0-9]+/).filter(t=>t&&!['на','в','с','со','под','и','от'].includes(t))
-  .map(t=>t.replace(/^смитт?(а|е|у|ом)?$/,'смит').replace(/^(тренажер|машин|наклон|гантел|штанг|присед|скамь|отжиман|угл|подтягиван|блок)[а-я]*$/,'$1'));
+  .map(t=>t.replace(/^смитт?(а|е|у|ом)?$/,'смит').replace(/^(кист|гриф|сгибан|разгибан|сведен|разведен|подъем|отведен|бицепс|трицепс|тренажер|машин|наклон|гантел|штанг|присед|скамь|отжиман|угл|подтягиван|блок)[а-я]*$/,'$1'));
 }
 // Build the search index once, including the labels used by the group filters.
-const exerciseTerms=new Map(exerciseCatalog.map(e=>[e,exerciseWords([e.name,e.aliases,e.equipment,e.muscles,exerciseGroups[e.group]].join(' '))]));
+const nameTerms=new Map(exerciseCatalog.map(e=>[e,exerciseWords(e.name)]));
+const exerciseTerms=new Map(exerciseCatalog.map(e=>[e,exerciseWords([e.name,e.aliases,e.equipment,e.muscles,...e.groups.map(id=>exerciseGroups[id])].join(' '))]));
 function findExercises(query='',group='all',strengthOnly=false){
  const terms=exerciseWords(query),key=normalizeExercise(query);
- return exerciseCatalog.filter(e=>(group==='all'||e.group===group)&&(!strengthOnly||e.strength&&e.group!=='hyrox')&&
+ const inclined=terms.length===2&&terms.includes('жим')&&terms.includes('наклон');
+ const rank=e=>normalizeExercise(e.name)===key||exerciseAliases[key]===e.id?0:
+  terms.every(t=>nameTerms.get(e).includes(t))?1:2;
+ return exerciseCatalog.filter(e=>(!inclined||(e.group==='chest'&&!e.name.includes('отрицательным')))&&(group==='all'||e.groups.includes(group))&&(!strengthOnly||e.strength&&e.group!=='hyrox')&&
   (exerciseAliases[key]===e.id||terms.every(t=>exerciseTerms.get(e).some(w=>w.startsWith(t)))))
-  .sort((a,b)=>Number(normalizeExercise(b.name)===key||exerciseAliases[key]===b.id)-Number(normalizeExercise(a.name)===key||exerciseAliases[key]===a.id));
+  .sort((a,b)=>rank(a)-rank(b));
 }
 function resolveExercise(q){
  const key=normalizeExercise(q);
@@ -86,30 +234,47 @@ function renderExerciseCatalog(){
  $('exercise-count').textContent=items.length+' из '+exerciseCatalog.length;
  root.replaceChildren();
  if(!items.length){root.append(el('div','Упражнений не найдено. Попробуй другое название или группу.','empty'));return}
- for(const e of items){
+ let offset=0;
+ const more=el('button','Показать ещё','secondary');more.type='button';
+ function page(){
+  more.remove?.();
+  for(const e of items.slice(offset,offset+20)){
   const card=el('article',undefined,'exercise-card'),top=el('div',undefined,'exercise-top'),body=el('div',undefined,'exercise-meta');
   body.append(el('span',exerciseGroups[e.group],'exercise-category'),el('h3',e.name),el('p',e.equipment+' · '+e.muscles));top.append(body);
   const video=el('button','▶','exercise-play');video.type='button';video.setAttribute('aria-label','Видео: '+e.name);video.addEventListener('click',()=>exerciseVideo(e));if(e.url)top.append(video);else if(typeof programView==="function")top.append(programView.thumbnail(e));
   const details=el('details',undefined,'exercise-detail');details.append(el('summary','Подсказка по технике'),el('p',e.tip));
   const source=el('button','Смотреть видео · '+e.publisher+' ↗','text-button');source.type='button';source.addEventListener('click',()=>exerciseVideo(e));if(e.url)details.append(source);
   card.append(top,details);root.append(card);
+  }
+  offset+=20;
+  if(offset<items.length)root.append(more);
  }
+ more.addEventListener('click',page);page();
 }
 function exercisePicker(input){
  const wrap=el('div',undefined,'exercise-picker'),list=el('div',undefined,'ex-results'),video=el('button','▶ Видео техники','text-button'),browse=el('button','Выбрать из базы','text-button');
  const groups=el('div',undefined,'ex-groups');
  groups.setAttribute('role','group');groups.setAttribute('aria-label','Группа мышц');
- const filters=new Map();
+ const filters=new Map(),menu=el('select');
+ menu.setAttribute('aria-label','Все группы мышц');
+ menu.className='ex-menu';menu.hidden=true;
+ menu.addEventListener('change',()=>showGroup(menu.value));
  let browsing=false;
- video.type=browse.type='button';wrap.append(browse,video,groups,list);
+ video.type=browse.type='button';wrap.append(browse,video,groups,list,menu);
  function showGroup(id){
+  menu.value=id;
   for(const [key,b] of filters)b.setAttribute('aria-pressed',String(key===id));
   renderItems(findExercises('',id,true));
+  const active=filters.get(id);
+  if(active)groups.scrollLeft=Math.max(0,active.offsetLeft-groups.offsetLeft-8);
  }
  function initGroups(){
   if(filters.size)return;
   for(const [id,title] of [['all','Все'],...Object.entries(exerciseGroups)]){
-   if(id!=='all'&&!findExercises('',id,true).length)continue;
+   const count=findExercises('',id,true).length;
+   if(!count)continue;
+   const option=el('option',title+' · '+count);
+   option.value=id;menu.append(option);
    const chip=el('button',title);chip.type='button';
    chip.addEventListener('click',()=>showGroup(id));
    filters.set(id,chip);groups.append(chip);
@@ -120,12 +285,12 @@ function exercisePicker(input){
   const q=input.value.trim(),current=resolveExercise(q);
   video.hidden=!current?.url;
   const exact=current&&normalizeExercise(current.name)===normalizeExercise(q);
-  browsing=all;groups.hidden=!all;
+  browsing=all;groups.hidden=menu.hidden=!all;
   browse.setAttribute('aria-expanded',String(all));
   browse.textContent=all?'Свернуть базу':exact?'Другие варианты':'Выбрать из базы';
   if(all){
    initGroups();showGroup(filters.has(current?.group)?current.group:'all');
-   groups.querySelector?.('[aria-pressed=true]')?.scrollIntoView?.({block:'nearest',inline:'nearest'});
+
    return;
   }
   if(!all&&(!q||exact))return;
@@ -134,7 +299,11 @@ function exercisePicker(input){
  function renderItems(items){
   list.replaceChildren();list.scrollTop=0;
   if(!items.length)list.append(el('small','Нет в базе. Можно оставить своё название без анимации.'));
-  for(const e of items){
+  const more=el('button','Показать ещё','text-button');more.type='button';
+  let offset=0;
+  function page(){
+   more.remove?.();
+   for(const e of items.slice(offset,offset+20)){
    const row=el('div',undefined,'ex-result'),pick=el('button',e.name);
    pick.type='button';
    if(typeof programView==='function'&&programView.thumbnail)row.append(programView.thumbnail(e));
@@ -144,7 +313,11 @@ function exercisePicker(input){
     match();
    });
    row.append(pick);list.append(row);
+   }
+   offset+=20;
+   if(offset<items.length)list.append(more);
   }
+  more.addEventListener('click',page);page();
  }
  browse.addEventListener('click',()=>match(!browsing));
  video.addEventListener('click',()=>{const item=resolveExercise(input.value);if(item?.url)exerciseVideo(item)});
