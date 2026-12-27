@@ -248,3 +248,35 @@ test('saved strength days stay marked in the upper calendar across weeks without
  logged()[0].click();assert.equal(logged()[0].attributes['aria-pressed'],'true');
  find(root,'Сегодня').click();assert.ok(find(logged()[0],'27'));
 });
+test('manual 3 × 10 at 50 kg saves copied sets, supports a retry and never silently drops a partial set',async()=>{
+ const {ctx,root,run}=setup();
+ ctx.el=(tag,text)=>Object.assign(new Node(tag,text),{checkValidity:()=>true,contains:()=>true,isConnected:true,querySelectorAll:()=>[]});
+ ctx.document={createTextNode:t=>new Node('text',t)};ctx.window={scrollTo(){}};
+ ctx.setInterval=()=>1;ctx.clearInterval=()=>{};
+ const sent=[];ctx.capture=(a,b)=>{sent.push([a,b]);return sent.length>1};
+ run("journalData={member:true,sessions:[]};journalDraft=buildJournalDraft();renderJournalForm(journalRoot());journalRequest=capture;renderJournal=()=>{};showWorkoutResult=()=>{}");
+ const form=root.children[0],inputs=()=>all(form,n=>n.tag==='input'),submit=()=>form.listeners.submit({preventDefault(){}});
+ const [, ,name,reps,weight,consent]=inputs();
+ name.value='Жим лёжа';consent.checked=true;
+ reps.value='10';weight.value='50';weight.listeners.input();
+ find(form,'＋ Подход').click();find(form,'＋ Подход').click();
+ assert.ok(find(form,'Завершить и сохранить · 3 подхода'));
+ find(form,'✓ Учтён · начать отдых').click();
+ const last=inputs().at(-2);last.value='';last.listeners.input();await submit();
+ assert.equal(sent.length,0);
+ last.value='50';last.listeners.input();await submit();
+ assert.ok(run('journalDraft'));assert.equal(sent[0][0],'journal_save');
+ assert.equal(sent[0][1].consent,true);
+ assert.deepEqual(JSON.parse(JSON.stringify(sent[0][1].exercises)),[{name:'Жим лёжа',sets:Array.from({length:3},()=>({reps:10,weight:50}))}]);
+ await submit();assert.equal(sent[0][1].id,sent[1][1].id);assert.equal(run('journalDraft'),null);
+});
+test('restored manual draft includes full unchecked rows and zero weights while a planned set remains unchecked',()=>{
+ const {ctx,run}=setup();
+ ctx.el=(tag,text)=>Object.assign(new Node(tag,text),{checkValidity:()=>true});
+ ctx.rows=[{name:'Отжимания',sets:[{reps:'10',weight:'0',done:false,manual:true},{reps:'',weight:'',done:false,manual:true}]}];
+ ctx.t={manualEntry:true,previous:()=>[],refresh(){}};ctx.container=new Node('div');
+ run('const manual=trainingFields(container,rows,false,t)');
+ assert.equal(run('manual()[0].sets.length'),1);assert.equal(run('manual()[0].sets[0].weight'),0);
+ ctx.t.manualEntry=false;
+ assert.equal(run('trainingFields(container,rows,false,t)()[0].sets.length'),0);
+});
