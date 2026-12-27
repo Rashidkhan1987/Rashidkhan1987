@@ -153,13 +153,17 @@ function renderPlanChoices(panel,plan,source='coach',onPick){
  const detail=el('div',undefined,'program-day-detail');
  function show(i){chosen=i;if(ai)journalAIDay=i;else journalPlanDay=i;for(const [j,b] of [...choices.children].entries()){b.classList.toggle('active',i===j);b.setAttribute('aria-pressed',String(i===j))}
   const d=days[i],preview=ai?adjustedAIDay(d):d;
+  if(typeof programView==='function'){
+   programView(detail,preview,()=>startJournal(d),days.length>1?'Начать день '+(i+1):'Начать тренировку');
+  }else{
   detail.replaceChildren();detail.append(el('h3',d.title));
   for(const x of preview.exercises){
    detail.append(el('p',x.baseReps?x.name:planExerciseText(x)));
    if(x.baseReps)detail.append(el('small',progressLabel(x),'muted'));
   }
+  }
   if(preview!==d)detail.append(el('p','Цель выполнена в двух тренировках с одинаковым весом. Добавляй повторения только при уверенной технике и запасе сил.','muted'));
-  detail.append(jbutton(days.length>1?'Начать день '+(i+1):'Начать по плану',()=>startJournal(d),'primary'));
+  if(typeof programView!=='function')detail.append(jbutton(days.length>1?'Начать день '+(i+1):'Начать по плану',()=>startJournal(d),'primary'));
   if(preview!==d)detail.append(jbutton('Начать без прибавки',()=>startJournal(d,false),'text-button'));
  }
  if(days.length>1){for(let i=0;i<days.length;i++)choices.append(jbutton('День '+(i+1),()=>{show(i);onPick?.(days[i],source)},'program-day-button'));panel.append(choices)}
@@ -298,7 +302,13 @@ function renderAIProgramForm(root,single=false){
   submit.textContent='Составляем программу…';notice.textContent='Это может занять до 30 секунд.';
   const ok=await journalRequest('ai_program_generate',{...mix,goal:goal.value.replace(/\s+/g,' ').trim(),single,days:single?1:Number(days.input.value),level:level.input.value,equipment:equip.input.value,
    age:age.input.value?Number(age.input.value):undefined,bodyKg:mass.input.value?Number(mass.input.value):undefined,useHistory:history.checked,adult:adult.checked,consent:consent.checked});
-  if(ok&&single){journalAIEditing=false;startJournal(ok);return}
+  if(ok&&single){
+   journalAIEditing=false;
+   if(typeof programView!=='function'){startJournal(ok);return}
+   programView(root,ok,()=>startJournal(ok),'Начать тренировку');
+   root.append(jbutton('К программам',renderJournal,'text-button'));
+   window.scrollTo(0,0);return
+  }
   if(ok){journalAIEditing=false;journalAIDay=0;renderJournal();journalRoot().querySelector?.('.ai-program-panel')?.scrollIntoView?.({block:'start'})}else{submit.textContent=submitLabel;notice.textContent=$('journal-status').textContent||'Не удалось составить программу.'}
  });
  root.append(form);
@@ -550,10 +560,11 @@ function renderDevicePlan(root){
  function choose(i){
   index=i;title.textContent=plan.days[i].title;
   [...tabs.children].forEach((b,j)=>{b.classList.toggle('active',j===i);b.setAttribute('aria-pressed',String(j===i))});
+  if(typeof programView==='function'){programView(list,plan.days[i],()=>startJournal(plan.days[i]),'Начать тренировку');return}
   list.replaceChildren(...plan.days[i].exercises.map(x=>el('p',x.name+' · '+x.sets+' × '+x.reps)));
  }
  plan.days.forEach((d,i)=>tabs.append(jbutton('День '+(i+1),()=>choose(i),'program-day-button')));
  choose(index);
- panel.append(el('small','Временная программа · 3 дня. План ИИ недоступен.'),tabs,title,jbutton('Начать тренировку',()=>startJournal(plan.days[index]),'primary'),list,el('small','Разомнись и выбери посильный вес. Оставь запас в 2–3 повторения. Между занятиями отдыхай.'),jbutton('Начать вручную',()=>startJournal()),jbutton('Библиотека упражнений',()=>openExerciseCatalog('all','journal'),'text-button'));
+ panel.append(el('small','Временная программа · 3 дня. План ИИ недоступен.'),tabs,...(typeof programView==='function'?[]:[title,jbutton('Начать тренировку',()=>startJournal(plan.days[index]),'primary')]),list,el('small','Разомнись и выбери посильный вес. Оставь запас в 2–3 повторения. Между занятиями отдыхай.'),jbutton('Начать вручную',()=>startJournal()),jbutton('Библиотека упражнений',()=>openExerciseCatalog('all','journal'),'text-button'));
  root.append(panel);deviceHistory(root,journalData.draftKey);
 }
