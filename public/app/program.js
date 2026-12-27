@@ -194,7 +194,7 @@ const programView=(()=>{
  function draw(detail,day,label,programRef,originalDay){
   // Stage a local form. Only Start or a valid check-in makes it the active draft.
   detail.replaceChildren();
-  renderJournalForm(detail,{day,label,originalDay},{...buildJournalDraft(day),programRef});
+  return renderJournalForm(detail,{day,label,originalDay},{...buildJournalDraft(day),programRef});
  }
  draw.thumbnail=e=>{
   const pic=node('div','thumb');
@@ -303,7 +303,10 @@ const programView=(()=>{
       if(!await journalRequest('ai_program_append',{...draft.programRef,exercise})){
        msg.textContent=$('journal-status').textContent||'Не удалось добавить. Попробуй ещё раз.';return;
       }
-      draft.programRef.revision=journalData.aiPlan.days[draft.programRef.day].revision??0;
+      const saved=journalData.aiPlan.days[draft.programRef.day];
+      draft.programRef.revision=saved.revision??0;
+      if(preview?.originalDay)Object.assign(preview.originalDay,saved);
+      source.name=exercise.name;
      }
      source.pending=false;save.remove();msg.remove();extra.open=false;
      tracker.refresh();tracker.notice(draft.programRef?'Добавлено в программу':'Добавлено в тренировку');
@@ -372,7 +375,7 @@ const programView=(()=>{
   };
  };
  // Plan dates and saved session dates are already calendar keys in the club timezone.
- draw.week=(root,plans,sessions,preferAI=false)=>{
+ draw.week=(root,plans,sessions,preferAI=false,onAction)=>{
   const today=dayKey(Date.now()),names=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
   const shift=(d,n)=>new Date(Date.parse(d)+86400000*n).toISOString().slice(0,10);
   const monday=d=>shift(d,-((new Date(d).getUTCDay()+6)%7));
@@ -425,6 +428,7 @@ const programView=(()=>{
     for(const x of session.exercises)item.append(el('p',x.name+' · '+x.sets.map(s=>s.reps+' × '+s.weight+' кг').join(', ')));
     info.append(item);
    }
+   onAction?.(null);
    if(!current){if(!logged.length&&selected!==today)info.append(el('small','На эту дату записей нет.'));return}
    for(const p of sources){
     if(sources.length===1){tabs.append(node('span','single',p.label));continue}
@@ -448,7 +452,8 @@ const programView=(()=>{
    if(!available)return;
    if(p.id==='ai')journalAIDay=i;else if(p.id==='coach')journalPlanDay=i;
    const preview=p.id==='ai'?adjustedAIDay(day):day;
-   draw(detail,preview,'Начать тренировку',p.id==='ai'?{generatedAt:p.plan.generatedAt,day:i,revision:day.revision??0}:null,day);
+   const staged=draw(detail,preview,'Начать тренировку',p.id==='ai'?{generatedAt:p.plan.generatedAt,day:i,revision:day.revision??0}:null,day);
+   if(p.id==='ai')onAction?.(staged.addProgramExercise);
    if(preview!==day)detail.append(button('Начать без прибавки',()=>startJournal(p.id==='ai'?journalData.aiPlan.days[i]:day,false),'return'));
   }
   board.append(cal,info,tabs,choices,detail);

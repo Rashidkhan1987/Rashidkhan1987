@@ -226,7 +226,7 @@ function trainingFields(container,initial,planMode,tracker=null){
  };
  if(tracker)tracker.snapshot=()=>fields.map(f=>({name:f.name.value,pending:f.source.pending,initial:f.source.initial,target:f.source.target,fixed:f.source.fixed,progress:f.source.progress,baseReps:f.source.baseReps,sets:f.sets.map(s=>({weight:s.weight.value,reps:s.reps.value,done:s.done,manual:s.manual}))}));
  const add=jbutton('＋ Упражнение',()=>{
-  const blank=tracker&&fields.find(f=>!f.name.value.trim());
+  const blank=tracker&&fields.find(f=>!f.name.value.trim()||(!journalDraft&&f.source.pending));
   const target=blank||addExercise();
   tracker?.refresh();
   if(!target||!tracker)return;
@@ -234,6 +234,7 @@ function trainingFields(container,initial,planMode,tracker=null){
   if(tools)tools.open=true;
   target.name.focus?.();
  },'secondary');container.append(add);
+ if(tracker)tracker.openExercise=()=>add.click();
  (initial?.length?initial:[{}]).forEach(addExercise);
  return ()=>fields.map(f=>planMode?{name:f.name.value,sets:Number(f.count.value),reps:Number(f.reps.value),weight:f.weight.value===''?null:Number(f.weight.value)}:{name:f.name.value,sets:f.sets.filter(s=>!tracker||s.done).map(s=>({reps:Number(s.reps.value),weight:s.weight.value===''?null:Number(s.weight.value)}))});
 }
@@ -409,12 +410,19 @@ function renderJournalForm(root,preview=null,draft=journalDraft){
  meta.addEventListener('invalid',()=>meta.open=true,true);form.append(meta);
  const exercises=el('div',undefined,'journal-exercises');form.append(exercises);if(draft.cards&&typeof programView==='function'&&programView.live)programView.live(form,preview,draft,exercises,tracker);
  const ref=draft.programRef;
- if(ref&&preview)tracker.beforeRemove=field=>journalDraft===draft||
+ if(ref&&preview)tracker.beforeRemove=field=>field.source.pending||journalDraft===draft||
   removePreviewExercise(ref,field.source.name,preview.originalDay);
  if(ref&&!draft.until)for(const x of draft.exercises){
   x.initial={name:x.name,reps:x.sets[0]?.reps,weight:x.sets[0]?.weight??''};
  }
  const read=trainingFields(exercises,draft.exercises,false,tracker);tracker.refresh();
+ if(ref&&preview)form.addProgramExercise=()=>{
+  if(journalBusy||journalDraft||!form.isConnected)return;
+  if(tracker.snapshot().length>=12&&!tracker.snapshot().some(x=>x.pending)){
+   jstatus('В программе на день может быть до 12 упражнений.');return;
+  }
+  tracker.openExercise();
+ };
  if(draftKey()){
   const auto=el('input'),wrap=el('label',undefined,'check');auto.type='checkbox';auto.checked=!!draft.until;
   wrap.append(auto,document.createTextNode('Автосохранение на этом устройстве на 24 часа'));form.append(wrap);
@@ -597,14 +605,18 @@ function renderJournal(preferAI=false){
   const sources=[];
   if(planDays(plan).length)sources.push({id:'coach',label:'План тренера',plan,index:journalPlanDay});
   if(planDays(aiPlan).length)sources.push({id:'ai',label:'План ИИ',plan:aiPlan,index:journalAIDay});
-  programView.week(root,sources,sessions,preferAI===true);
+
   const actions=el('div',undefined,'pv-actions');
   const create=()=>{root.replaceChildren();renderAIProgramForm(root,true);window.scrollTo(0,0)};
-  actions.append(jbutton('＋ Вручную',()=>startJournal()),jbutton('✦ Составить с ИИ',create));
+  const manual=()=>startJournal();
+  programView.week(root,sources,sessions,preferAI===true,add=>{
+   actions.replaceChildren(jbutton(add?'＋ Упражнение':'＋ Вручную',add||manual),jbutton('✦ Составить с ИИ',create));
+  });
   root.append(actions);
   const more=el('details',undefined,'pv-more');
   more.append(el('summary',sources.length?'Мои программы и настройки':'Программа на неделю'));
   if(!sources.length)more.open=true;
+  if(sources.some(p=>p.id==='ai'))more.append(jbutton('Отдельная тренировка вручную',manual));
   for(const p of sources)if(p.plan.title)more.append(el('p',p.label+' · '+p.plan.title));
   if(sessions.length)more.append(jbutton('Повторить · '+sessions[0].title,()=>startJournal(sessions[0])));
   renderAIProgram(more,member,aiPlan,null,true);

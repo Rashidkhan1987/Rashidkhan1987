@@ -280,3 +280,22 @@ test('restored manual draft includes full unchecked rows and zero weights while 
  ctx.t.manualEntry=false;
  assert.equal(run('trainingFields(container,rows,false,t)()[0].sets.length'),0);
 });
+test('plus below the AI plan opens an inline row on the selected day without starting a session',()=>{
+ const {ctx,run,root}=setup();
+ ctx.el=(tag,text,cls)=>Object.assign(new Node(tag,text),{cls,checkValidity:()=>true,isConnected:true,querySelectorAll:()=>[]});
+ ctx.document={createTextNode:t=>new Node('text',t)};
+ ctx.setInterval=()=>1;ctx.clearInterval=()=>{};
+ ctx.dayms=86400000;ctx.exerciseCatalog=[];
+ root.prepend=n=>root.children.unshift(n);
+ ctx.fixture={member:true,aiPlan:{title:'ИИ',generatedAt:123,days:days.slice(0,2)},sessions:[]};
+ run(readFileSync(new URL('../public/app/program.js',import.meta.url),'utf8'));
+ run('programView.live=(form,preview,draft,exercises,tracker)=>{form.ref=draft.programRef;tracker.decorateExercise=field=>{field.source.pending=!field.name.value}};journalData=fixture;renderJournal()');
+ find(root,'День 2').click();
+ const action=all(root,n=>n.cls==='pv-actions')[0];
+ find(action,'＋ Упражнение').click();
+ const form=all(root,n=>n.tag==='form')[0];
+ assert.equal(form.ref.day,1);
+ assert.equal(all(form,n=>n.cls==='journal-exercise').length,2);
+ assert.equal(run('journalDraft'),null);
+ assert.ok(find(root,'Отдельная тренировка вручную'));
+});
