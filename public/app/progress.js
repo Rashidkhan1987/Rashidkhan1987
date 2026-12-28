@@ -92,7 +92,7 @@ function leaveStrengthProgress(){
 function renderStrengthProgress(root,sessions,{local=false,coachView=false,today=dayKey(Date.now())}={}){
  const filters=el('div',undefined,'sp-filters'),range=el('p',undefined,'sp-range'),metrics=el('div',undefined,'sp-metrics');
  const chart=el('article',undefined,'sp-card sp-chart'),activity=el('article',undefined,'sp-card sp-activity'),records=el('article',undefined,'sp-card sp-records'),note=el('p',local?'Только сохранённые на этом устройстве тренировки (до 30 записей).':'По сохранённому дневнику (до 60 тренировок). Год может быть неполным.','sp-note');
- let period=30,selected=null,model,showAll=false;
+ let period=30,selected=null,model,showAll=false,view='strength';
  const metric=(title,value,unit='')=>{
   const item=el('div',undefined,'sp-metric'),number=el('strong',value);
   if(unit)number.append(el('small',unit));item.append(el('span',title),number);return item;
@@ -173,9 +173,24 @@ function renderStrengthProgress(root,sessions,{local=false,coachView=false,today
   paintChart();paintActivity();paintRecords();
  };
  for(const [days,label] of strengthPeriods){const b=jbutton(label,()=>{period=days;paint()},'sp-filter');b.dataset.days=String(days);filters.append(b)}
- root.replaceChildren(filters,range,metrics,chart,activity,records,note);paint();
- if(typeof muscleLoadView==='function')root.append(muscleLoadView(sessions,today));
- if(!coachView&&typeof trainingAchievementsView==='function')root.append(trainingAchievementsView(sessions,today,local));
+ const sections=el('div',undefined,'sp-sections'),load=el('div',undefined,'sp-load-section'),awards=el('div',undefined,'sp-awards-section');
+ const hasMap=typeof muscleLoadView==='function',hasAwards=!coachView&&typeof trainingAchievementsView==='function';
+ const choices=[['strength','Сила'],['volume','Объём'],...(hasMap?[['load','Мышцы']]:[]),...(hasAwards?[['awards','Награды']]:[])];
+ const buttons=new Map();
+ function showView(next){
+  view=next;
+  for(const [key,b] of buttons){b.setAttribute('aria-pressed',String(key===view));b.classList.toggle('active',key===view)}
+  const isPeriod=view==='strength'||view==='volume';
+  filters.hidden=range.hidden=metrics.hidden=!isPeriod;
+  chart.hidden=records.hidden=view!=='strength';
+  activity.hidden=view!=='volume';
+  note.hidden=!isPeriod;
+  load.hidden=view!=='load';awards.hidden=view!=='awards';
+  if(view==='load'&&!load.children.length&&hasMap)load.append(muscleLoadView(sessions,today));
+  if(view==='awards'&&!awards.children.length&&hasAwards)awards.append(trainingAchievementsView(sessions,today,local));
+ }
+ for(const [id,label] of choices){const b=jbutton(label,()=>showView(id),'sp-section');buttons.set(id,b);sections.append(b)}
+ root.replaceChildren(sections,filters,range,metrics,chart,records,activity,note,load,awards);paint();showView(view);
 }
 async function loadStrengthProgress(){
  const generation=++strengthProgressGeneration,root=$('progress-content'),state=$('progress-status');

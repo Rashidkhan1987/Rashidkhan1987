@@ -1,0 +1,93 @@
+/* Shared internal design tokens. No selectors target the approved home or its header. */
+.shell>.screen:not(#home,#outside){
+ --ui-surface:#1c1d1f;--ui-raised:#242527;--ui-line:#343538;--ui-gold:#ffd500;
+ --ui-secondary:#b6b7bb;--ui-success:#9ae1ad;--ui-warn:#ffcf59;--ui-danger:#ff9c93;
+ --ui-radius:13px;
+}
+.shell>.screen:not(#home,#outside)>:is(.garmin-heading,.social-title){
+ min-height:54px;border-radius:var(--ui-radius);margin-bottom:10px;
+}
+.shell>.screen:not(#home,#outside) :is(.panel,.coach-card,.exercise-card,.profile-action,.profile-membership,.profile-disclosure,.sp-card){
+ border-radius:var(--ui-radius);border-color:var(--ui-line);
+}
+.shell>.screen:not(#home,#outside) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){
+ font-size:max(16px,1em);
+}
+.shell>.screen:not(#home,#outside) :is(button,summary){-webkit-tap-highlight-color:transparent}
+.shell>.screen:not(#home,#outside) :is(button,summary):focus-visible{outline-offset:2px}
+.shell>.screen:not(#home,#outside) button:not(.pv-mark):not(.pv-undo){transition:background-color 130ms ease,border-color 130ms ease,color 130ms ease}
+.shell>.screen:not(#home,#outside) :is(.section-title h2,.coach-card h2,.coach-card h3){letter-spacing:-.025em}
+.shell>.screen:not(#home,#outside) .section-title{gap:8px}
+.shell>.screen:not(#home,#outside) .muted{color:var(--ui-secondary)}
+/* A compact catalog: the same images, names, video and technique affordances. */
+#exercises #exercise-search{margin:0 0 6px;min-height:46px;background:var(--ui-surface);border-color:var(--ui-line);border-radius:var(--ui-radius)}
+#exercises #exercise-ai{min-height:44px;border-radius:var(--ui-radius)}
+#exercises .exercise-filters,.exercise-batch-dialog .exercise-filters{gap:6px;margin:5px 0 6px}
+.exercise-modes{padding:3px;background:#222326;border:1px solid #37383a;border-radius:12px;gap:3px}
+.exercise-modes button{border:0;background:transparent;min-height:40px;border-radius:9px;font-size:12px}
+.exercise-modes button[aria-pressed=true]{background:#ffd500;color:#111}
+.exercise-main-groups button{min-height:42px;background:#222326;border-color:#38393b;border-radius:10px}
+.exercise-main-groups button[aria-pressed=true]{background:#322d15;border-color:#8b782a;color:#ffe063}
+.exercise-equipment,.exercise-subgroups{display:block;width:100%;min-height:44px;padding:8px 12px;border:1px solid #424346;border-radius:11px;background:#242527;color:#f2f2f3;font:inherit}
+#exercises .exercise-top{gap:9px}
+#exercises .exercise-top>.pv-thumb{order:-1;min-width:60px;width:60px;height:66px}
+#exercises .exercise-meta{flex:1;min-width:0}
+#exercises .exercise-meta h3{font-size:15px;line-height:1.22;overflow-wrap:anywhere}
+#exercises .exercise-meta p{color:#b9bbbf;font-size:11px;line-height:1.3}
+#exercises .exercise-category{color:#e6c84a}
+#exercises .exercise-play,#exercises .exercise-star,.exercise-batch-dialog .exercise-star{width:42px;min-width:42px;min-height:44px}
+#exercises .exercise-card{padding:8px;background:var(--ui-surface)}
+#exercises .exercise-detail{margin:5px 0 0;padding-top:4px;border-top:1px solid var(--ui-line)}
+#exercises .exercise-detail summary{min-height:36px;display:list-item;padding:8px 2px;color:#d0d1d3}
+#exercises .exercise-list>.secondary,.exercise-batch-list>.secondary{min-height:44px}
+.pv-thumb-pending{background:#292a2c!important;border:1px solid #414245;color:transparent}
+.pv-thumb-pending::after{content:'';width:20px;height:20px;margin:auto;display:block;border:2px solid #555;border-top-color:#ffd500;border-radius:50%;animation:ui-thumb-spin .9s linear infinite}
+@keyframes ui-thumb-spin{to{transform:rotate(360deg)}}
+/* One compact switch between four distinct kinds of progress. */
+:is(#strength-progress,.coach-strength-progress) .sp-sections{display:flex;gap:4px;padding:4px;background:#202123;border:1px solid #38393c;border-radius:12px;margin:0 0 9px}
+:is(#strength-progress,.coach-strength-progress) .sp-section{flex:1;min-width:0;min-height:43px;background:transparent;color:#c4c5c7;border-radius:8px;font-size:clamp(11px,3.5vw,14px);font-weight:700;padding:6px 4px}
+:is(#strength-progress,.coach-strength-progress) .sp-section.active{background:#ffd500;color:#111}
+:is(#strength-progress,.coach-strength-progress) .sp-card{padding:13px 12px;margin-bottom:8px;gap:8px;background:#1c1d1f}
+:is(#strength-progress,.coach-strength-progress) .sp-metric{padding:11px 9px;border-radius:12px}
+:is(#strength-progress,.coach-strength-progress) .sp-metrics{gap:6px}
+:is(#strength-progress,.coach-strength-progress) .sp-range{font-size:12px;margin:5px 0 7px}
+:is(#strength-progress,.coach-strength-progress) .sp-load-section,.sp-awards-section{min-width:0}
+:is(#strength-progress,.coach-strength-progress) .sp-load-section>.ti-muscle-card,.sp-awards-section>.ti-achievements{margin-top:0}
+#strength-progress .sp-record-row{min-height:55px}
+/* Tighten the coach list with labels as well as colors, no changes to attendance/billing. */
+#coach #coach-content{gap:9px}
+#coach .coach-client-tools{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#coach .coach-client-sort{max-width:62%;min-width:0;min-height:42px;border:1px solid var(--ui-line);border-radius:10px;padding:6px 8px;background:var(--ui-surface);color:#eee;font-size:13px}
+#coach .coach-list-count{margin:0;white-space:nowrap;color:var(--ui-secondary)}
+#coach .coach-client-row{gap:8px;padding:9px 8px;border-radius:13px;background:var(--ui-surface);min-height:78px;border-color:var(--ui-line)}
+#coach .coach-client-main{gap:3px}
+#coach .coach-client-main strong{font-size:15px;line-height:1.2}
+#coach .coach-client-right{gap:4px;align-items:center;justify-items:end}
+#coach .coach-membership-state{padding:3px 6px;border:1px solid;border-radius:6px;font-size:10px;font-weight:700;line-height:1.16}
+#coach .coach-membership-state.ok{background:#1d3428;border-color:#375b43;color:var(--ui-success)}
+#coach .coach-membership-state.low{background:#352e15;border-color:#645522;color:var(--ui-warn)}
+#coach .coach-membership-state.empty{background:#392526;border-color:#684045;color:var(--ui-danger)}
+#coach .coach-debt-state{color:var(--ui-danger);font-weight:700}
+#coach .coach-client-right>strong{font-size:16px;font-variant-numeric:tabular-nums}
+#coach .coach-today-stats article{background:var(--ui-surface);border-radius:13px;padding:10px}
+#coach .coach-today-stats strong{font-size:26px}
+#coach .coach-quick button{min-height:44px}
+#profile .profile-links>button{min-height:46px}
+#profile .profile-links,#profile .home-progress{border-radius:var(--ui-radius)}
+/* Small transitions; respect reduced-motion, never animate the home. */
+#journal .pv-finished .set-mark{transition:background-color 160ms ease,color 160ms ease}
+#journal .workout-result .wr-check{animation:ui-check-in 260ms cubic-bezier(.2,.85,.3,1) both}
+@keyframes ui-check-in{from{opacity:.35;transform:scale(.88)}to{opacity:1;transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){
+ .shell>.screen:not(#home,#outside) *,dialog.exercise-batch-dialog *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+@media(max-width:360px){
+ #exercises .exercise-top>.pv-thumb{width:48px;min-width:48px;height:57px}
+ #exercises .exercise-top{gap:5px}
+ #exercises .exercise-meta h3{font-size:14px}
+ #exercises .exercise-play,#exercises .exercise-star{width:38px;min-width:38px}
+ #coach .coach-client-avatar{width:31px;height:31px;font-size:15px}
+}
+.shell>.screen:not(#home,#outside):not([hidden]){animation:ui-screen-in 140ms ease-out both}
+@keyframes ui-screen-in{from{opacity:.85}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.shell>.screen:not(#home,#outside):not([hidden]){animation:none!important}}

@@ -177,3 +177,10 @@ test('confirmed no-shows appear separately, and both marking and undo use the ex
  assert.equal(find(slotRow(root,'past'),'Отметить посещение'),undefined);find(slotRow(root,'past'),'Снять пропуск').click();assert.equal(actions[1].op,'missed_clear');
  run("coachOpenTab('today')");assert.ok(has(root,'Подтверждённые пропуски · 1'));
 });
+
+test('membership labels do not confuse low balance with debt, and keep true balance',()=>{
+ const {run}=fixture();
+ assert.equal(run("coachMembershipStatus({units:3,debt:900}).kind"),'ok');
+ assert.equal(run("coachMembershipStatus({units:1,debt:0}).kind"),'low');
+ assert.equal(run("coachMembershipStatus({units:0,debt:0}).kind"),'empty');
+});

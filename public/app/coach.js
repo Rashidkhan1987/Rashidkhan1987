@@ -1,5 +1,5 @@
 'use strict';
-let coachData=null,coachBusy=false,coachTab='today',coachClient=null,coachClientTab='overview',coachScheduleDay=null,coachClientReturn=null,coachPendingOpen=false,coachQuery='',coachFilter='all',coachEditor=null,coachProgressGeneration=0;
+let coachData=null,coachBusy=false,coachTab='today',coachClient=null,coachClientTab='overview',coachScheduleDay=null,coachClientReturn=null,coachPendingOpen=false,coachQuery='',coachFilter='all',coachClientSort='default',coachEditor=null,coachProgressGeneration=0;
 const rootCoach=()=>$('coach-content');
 const cs=t=>{$('coach-status').textContent=t||''};
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
@@ -9,7 +9,7 @@ const empty=text=>el('div',text,'empty');
 const nonce=()=>{if(crypto.randomUUID)return crypto.randomUUID();return Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5')};
 const cdate=at=>date(at,{day:'numeric',month:'short',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const clientName=code=>coachData?.clients.find(c=>c.code===code)?.name||'Клиент';
-function clearCoach(){coachProgressGeneration++;coachData=null;coachClient=null;coachClientTab='overview';coachEditor=null;coachTab='today';coachScheduleDay=null;coachClientReturn=null;coachPendingOpen=false;rootCoach().replaceChildren()}
+function clearCoach(){coachProgressGeneration++;coachData=null;coachClient=null;coachClientTab='overview';coachEditor=null;coachTab='today';coachScheduleDay=null;coachClientReturn=null;coachPendingOpen=false;coachClientSort='default';rootCoach().replaceChildren()}
 async function coachRequest(action,extra={}){
  if(coachBusy||!data?.isOwner)return false;
  coachBusy=true;cs('Загрузка…');const controls=[...$('coach').querySelectorAll('button,input,select,textarea')].map(b=>[b,b.disabled]);for(const [b] of controls)b.disabled=true;
@@ -344,25 +344,39 @@ function visitFilter(c,filter,today){
  const elapsed=(Date.parse(today)-Date.parse(c.lastVisit))/86400000;
  return filter==='recent'?elapsed>=0&&elapsed<7:filter==='inactive'&&elapsed>=7;
 }
+function coachMembershipStatus(c){
+ if(c.units<=0)return {text:'Нет занятий',kind:'empty'};
+ if(c.units<=1)return {text:'Заканчивается',kind:'low'};
+ return {text:'Есть занятия',kind:'ok'};
+}
 function renderClients(root){
  const c=coachData.clients.find(c=>c.code===coachClient);if(c){renderClient(c,root);return}
  if(coachEditor){root.append(editor());return}
  root.append(btn('＋ Добавить клиента',addCoachClient,'primary'));
  const search=el('input',undefined,'coach-search');search.type='search';search.setAttribute('aria-label','Поиск клиента');search.placeholder='Имя или код клиента';search.value=coachQuery;root.append(search);
  const filters=el('div',undefined,'coach-filters'),list=el('div',undefined,'coach-stack'),count=el('p',undefined,'muted coach-list-count');
+ const sort=el('select',undefined,'coach-client-sort');sort.setAttribute('aria-label','Сортировка клиентов');
+ for(const [key,label] of [['default','Порядок списка'],['name','По имени'],['units','Меньше занятий'],['debt','Сначала с долгом']]){const o=el('option',label);o.value=key;sort.append(o)}
+ sort.value=coachClientSort;
+ let limit=24;
  const choices=[['all','Все'],['recent','За 7 дней'],['inactive','Пауза 7+ дней'],['unmarked','Без отметок'],['low','Заканчивается'],['debt','К оплате']];
  const update=()=>{
   list.replaceChildren();const today=dayKey(Date.now()),query=coachQuery.trim().toLowerCase(),filtered=coachData.clients.filter(c=>(c.name+' '+c.code).toLowerCase().includes(query)&&(coachFilter==='all'||visitFilter(c,coachFilter,today)||coachFilter==='low'&&c.units<=1||coachFilter==='debt'&&c.debt>0));
+  if(sort.value==='name')filtered.sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+  if(sort.value==='units')filtered.sort((a,b)=>a.units-b.units||a.name.localeCompare(b.name,'ru'));
+  if(sort.value==='debt')filtered.sort((a,b)=>(b.debt||0)-(a.debt||0)||a.name.localeCompare(b.name,'ru'));
   count.textContent='Клиентов: '+filtered.length;
-  for(const c of filtered){
+  for(const c of filtered.slice(0,limit)){
    const item=btn(undefined,()=>openCoachClient(c.code),'coach-client-row'),initial=el('span',(c.name||'К').trim().slice(0,1).toUpperCase(),'coach-client-avatar'),main=el('span',undefined,'coach-client-main'),right=el('span',undefined,'coach-client-right');
-   initial.setAttribute('aria-hidden','true');main.append(el('strong',c.name),el('small',(c.manual?'Ручная карточка':'Telegram')+' · '+c.code.slice(0,8)),el('small',visitLabel(c)));right.append(el('strong',String(c.units)+' зан.',c.units<=1?'coach-warning':''),el('small',c.debt>0?'Долг '+rub(c.debt):'Нет долга',c.debt>0?'coach-warning':''));item.append(initial,main,right,el('span','›','coach-client-arrow'));list.append(item)
+   initial.setAttribute('aria-hidden','true');main.append(el('strong',c.name),el('small',(c.manual?'Ручная карточка':'Telegram')+' · '+c.code.slice(0,8)),el('small',visitLabel(c)));const membership=coachMembershipStatus(c);right.append(el('strong',String(c.units)+' зан.'),el('small',membership.text,'coach-membership-state '+membership.kind),el('small',c.debt>0?'Долг '+rub(c.debt):'Нет долга',c.debt>0?'coach-debt-state':''));item.append(initial,main,right,el('span','›','coach-client-arrow'));list.append(item)
   }
   if(!filtered.length)list.append(empty('Клиентов не найдено.'));
+  if(filtered.length>limit)list.append(btn('Показать ещё · '+(filtered.length-limit),()=>{limit+=24;update()},'secondary'));
   for(const b of filters.children){const active=b.dataset.filter===coachFilter;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))}
  };
- for(const [id,label] of choices){const b=btn(label,()=>{coachFilter=id;update()},'coach-filter');b.dataset.filter=id;filters.append(b)}
- search.addEventListener('input',()=>{coachQuery=search.value;update()});root.append(filters,count,list);update();
+ for(const [id,label] of choices){const b=btn(label,()=>{coachFilter=id;limit=24;update()},'coach-filter');b.dataset.filter=id;filters.append(b)}
+ search.addEventListener('input',()=>{coachQuery=search.value;limit=24;update()});sort.addEventListener('change',()=>{coachClientSort=sort.value;limit=24;update()});
+ const tools=el('div',undefined,'coach-client-tools');tools.append(count,sort);root.append(filters,tools,list);update();
  if(coachData.templates?.length){
   const archive=el('details',undefined,'profile-disclosure coach-template-list');archive.append(el('summary','Шаблоны программ · '+coachData.templates.length));
   for(const t of coachData.templates){const x=card();x.append(el('h3',t.name),el('p',t.kind==='hyrox'?'Шаблон HYROX':'Силовой шаблон'),action('Удалить шаблон','Удалить только шаблон? Назначенные программы останутся.','template_delete',{kind:t.kind,templateId:t.id}));archive.append(x)}root.append(archive);

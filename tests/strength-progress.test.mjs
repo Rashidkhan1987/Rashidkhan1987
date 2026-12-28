@@ -116,3 +116,19 @@ test('bodyweight-only workouts count as activity without inventing external load
  assert.ok(all(context.root,n=>n.textContent==='Сохранены тренировки без внешнего отягощения.').length);
  assert.ok(all(context.root,n=>n.className==='sp-volume-fill').every(n=>n.attrs.style==='height:0%'));
 });
+
+test('strength, volume, muscle map and achievements switch in place, with lazy insights and no extra read',()=>{
+ const {context,$,run,all}=setup();context.rows=fixture;context.root=$('progress-content');
+ let maps=0,awards=0;context.muscleLoadView=()=>{maps++;return context.el('div','Карта')};context.trainingAchievementsView=()=>{awards++;return context.el('div','Награды')};
+ run("renderStrengthProgress(root,rows,{today:'2026-12-28'})");
+ const button=label=>all(context.root,n=>n.className==='sp-section'&&n.textContent===label)[0];
+ const section=cls=>all(context.root,n=>n.className===cls)[0];
+ assert.equal(maps,0);assert.equal(awards,0);
+ assert.equal(section('sp-card sp-chart').hidden,false);assert.equal(section('sp-card sp-activity').hidden,true);
+ button('Объём').click();assert.equal(section('sp-card sp-chart').hidden,true);assert.equal(section('sp-card sp-activity').hidden,false);
+ button('Мышцы').click();assert.equal(maps,1);assert.equal(section('sp-load-section').hidden,false);
+ button('Награды').click();assert.equal(awards,1);assert.equal(section('sp-load-section').hidden,true);
+ button('Мышцы').click();assert.equal(maps,1);
+ run("renderStrengthProgress(root,rows,{today:'2026-12-28',coachView:true})");
+ assert.equal(button('Награды'),undefined);
+});

@@ -1,7 +1,32 @@
 'use strict';
 // Shared request lifecycle for all Mini App screens. Do not retry mutations
 // automatically: a timed-out save can have succeeded on the server.
+const pendingAppReads=new Map();
+const concurrentReadActions=new Set(['dashboard','journal_dashboard']);
+function appReadKey(url,options,timeoutMs){
+ if(url!=='/api/miniapp'||options.method!=='POST'||typeof options.body!=='string'||options.signal)return null;
+ try{
+  const body=JSON.parse(options.body);
+  if(!concurrentReadActions.has(body.action)||typeof body.initData!=='string'||!body.initData||Object.keys(body).length!==2)return null;
+  return JSON.stringify([body.action,body.initData,timeoutMs]);
+ }catch{return null}
+}
 async function appFetch(url,options={},timeoutMs=65000){
+ const key=appReadKey(url,options,timeoutMs);
+ // Every other request invalidates in-flight sharing. A mutation is never coalesced,
+ // retried or satisfied from a previous read.
+ if(!key){pendingAppReads.clear();return appFetchOnce(url,options,timeoutMs)}
+ let pending=pendingAppReads.get(key);
+ if(!pending){
+  pending=appFetchOnce(url,options,timeoutMs);
+  pendingAppReads.set(key,pending);
+ }
+ try{
+  const response=await pending,body=await response.json();
+  return {ok:response.ok,status:response.status,json:async()=>JSON.parse(JSON.stringify(body))};
+ }finally{if(pendingAppReads.get(key)===pending)pendingAppReads.delete(key)}
+}
+async function appFetchOnce(url,options={},timeoutMs=65000){
  if(typeof navigator!=='undefined'&&navigator.onLine===false)throw Error('Нет интернета. Подключись к сети и попробуй снова.');
  const controller=new AbortController();
  const timeout=setTimeout(()=>controller.abort(),timeoutMs);

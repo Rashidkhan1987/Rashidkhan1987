@@ -246,14 +246,26 @@ function exerciseFavorite(e,refresh){
   prefs.favorites=prefs.favorites.includes(e.id)?prefs.favorites.filter(id=>id!==e.id):[...prefs.favorites,e.id];saveExercisePreferences(prefs);paint();refresh?.();
  });paint();return button;
 }
-function filteredExercises(query,group,mode,strengthOnly=false){
- const items=findExercises(query,group,strengthOnly);
+// Filter against catalog equipment labels, not the exercise name. Multi-equipment
+// entries may appear in more than one group; bodyweight is not "no equipment".
+const exerciseEquipmentGroups=[
+ ['all','Любое оборудование'],['barbell','Штанга / гриф'],['dumbbell','Гантели'],['machine','Тренажёры'],['cable','Блочные тренажёры'],['body','Вес тела'],['kettlebell','Гири'],['bands','Резинки / эспандер'],['bars','Турник / брусья'],['hybrid','Оборудование HYROX'],['other','Другое оборудование']
+];
+function exerciseEquipmentMatches(entry,group){
+ const value=normalizeExercise(entry.equipment);
+ const types={barbell:/штанг|(?:ez|т)-гриф/,dumbbell:/гантел/,machine:/тренажер|машина|гравитрон|римский стул/,cable:/блочный|кроссовер/,body:/вес тела/,kettlebell:/гир[яиь]/,bands:/резинк|эспандер/,bars:/турник|брусь|перекладин/,hybrid:/эргометр|сани|мешок с песком|медбол/};
+ if(group==='all')return true;
+ if(group==='other')return /фитбол|ролик|слайдер|петли trx|блин|тумба|параллельные рукояти/.test(value)||!Object.values(types).some(rule=>rule.test(value));
+ return !!types[group]?.test(value);
+}
+function filteredExercises(query,group,mode,strengthOnly=false,equipment='all'){
+ const items=findExercises(query,group,strengthOnly).filter(e=>exerciseEquipmentMatches(e,equipment));
  const prefs=exercisePreferences();
  if(mode==='favorites')return items.filter(e=>prefs.favorites.includes(e.id));
  if(mode==='recent')return prefs.recent.map(id=>items.find(e=>e.id===id)).filter(Boolean);
  return items;
 }
-function exerciseGroupControls(root,group,mode,choose,strengthOnly=false){
+function exerciseGroupControls(root,group,mode,choose,strengthOnly=false,equipment='all'){
  root.replaceChildren();
  const tabs=el('div',undefined,'exercise-modes');
  for(const [id,title] of [['catalog','Каталог'],['favorites','★ Избранное'],['recent','Недавние']]){
@@ -271,18 +283,21 @@ function exerciseGroupControls(root,group,mode,choose,strengthOnly=false){
   for(const id of [parent,...children]){const o=el('option',id===parent?'Вся группа · '+exerciseGroups[id]:exerciseGroups[id]);o.value=id;sub.append(o)}
   sub.value=group;sub.addEventListener('change',()=>choose(sub.value,mode));root.append(sub);
  }
+ const equip=el('select',undefined,'exercise-equipment');equip.setAttribute('aria-label','Оборудование');
+ for(const [id,label] of exerciseEquipmentGroups){const o=el('option',label);o.value=id;equip.append(o)}
+ equip.value=equipment;equip.addEventListener('change',()=>choose(group,mode,equip.value));root.append(equip);
 }
-let exerciseFilter='all',exerciseMode='catalog',exerciseBack='home';
+let exerciseFilter='all',exerciseMode='catalog',exerciseEquipment='all',exerciseBack='home';
 function openExerciseCatalog(group='all',back='home'){
- exerciseFilter=Object.hasOwn(exerciseGroups,group)?group:'all';exerciseMode='catalog';exerciseBack=back;$('exercise-search').value='';selectTab('exercises');
+ exerciseFilter=Object.hasOwn(exerciseGroups,group)?group:'all';exerciseMode='catalog';exerciseEquipment='all';exerciseBack=back;$('exercise-search').value='';selectTab('exercises');
 }
-function renderExerciseCatalog(){
+function renderExerciseCatalog(refreshFilters=true){
  $('exercise-ai').hidden=exerciseBack==='hyrox';
- const root=$('exercise-list'),filters=$('exercise-filters'),items=filteredExercises($('exercise-search').value,exerciseFilter,exerciseMode);
- exerciseGroupControls(filters,exerciseFilter,exerciseMode,(group,mode)=>{exerciseFilter=group;exerciseMode=mode;renderExerciseCatalog()});
+ const root=$('exercise-list'),filters=$('exercise-filters'),items=filteredExercises($('exercise-search').value,exerciseFilter,exerciseMode,false,exerciseEquipment);
+ if(refreshFilters)exerciseGroupControls(filters,exerciseFilter,exerciseMode,(group,mode,equipment=exerciseEquipment)=>{exerciseFilter=group;exerciseMode=mode;exerciseEquipment=equipment;renderExerciseCatalog()},false,exerciseEquipment);
  $('exercise-count').textContent=items.length+' из '+exerciseCatalog.length;
  root.replaceChildren();
- if(!items.length){root.append(el('div',exerciseMode==='favorites'?'Нажми ★ рядом с упражнением, чтобы добавить его в избранное.':exerciseMode==='recent'?'Здесь появятся упражнения, выбранные при составлении тренировок.':'Упражнений не найдено. Попробуй другое название или группу.','empty'));return}
+ if(!items.length){root.append(el('div',exerciseEquipment!=='all'?'Нет упражнений с выбранным оборудованием. Измени фильтр.':exerciseMode==='favorites'?'Нажми ★ рядом с упражнением, чтобы добавить его в избранное.':exerciseMode==='recent'?'Здесь появятся упражнения, выбранные при составлении тренировок.':'Упражнений не найдено. Попробуй другое название или группу.','empty'));return}
  let offset=0;
  const more=el('button','Показать ещё','secondary');more.type='button';
  function page(){
@@ -291,8 +306,8 @@ function renderExerciseCatalog(){
    const card=el('article',undefined,'exercise-card'),top=el('div',undefined,'exercise-top'),body=el('div',undefined,'exercise-meta');
    body.append(el('span',exerciseGroups[e.group],'exercise-category'),el('h3',e.name),el('p',e.equipment+' · '+e.muscles));top.append(body);
    const video=el('button','▶','exercise-play');video.type='button';video.setAttribute('aria-label','Видео: '+e.name);video.addEventListener('click',()=>exerciseVideo(e));if(e.url)top.append(video);
-   if(typeof programView==='function'&&programView.thumbnail)top.append(programView.thumbnail(e));
-   top.append(exerciseFavorite(e,()=>{if(exerciseMode==='favorites')renderExerciseCatalog()}));
+   if(typeof programView==='function'&&programView.thumbnail)top.append(programView.thumbnail(e,true));
+   top.append(exerciseFavorite(e,()=>{if(exerciseMode==='favorites')renderExerciseCatalog(false)}));
    const details=el('details',undefined,'exercise-detail');details.append(el('summary','Подсказка по технике'),el('p',e.tip));
    const source=el('button','Смотреть видео · '+e.publisher+' ↗','text-button');source.type='button';source.addEventListener('click',()=>exerciseVideo(e));if(e.url)details.append(source);
    card.append(top,details);root.append(card);
@@ -313,12 +328,12 @@ function openExerciseSelection({limit=1,exclude=[],onApply,title='Выбрать
  const search=el('input',undefined,'coach-search');search.type='search';search.placeholder='Название упражнения';search.maxLength=80;search.setAttribute('aria-label','Поиск упражнений');
  const filters=el('div',undefined,'exercise-filters'),list=el('div',undefined,'exercise-batch-list'),footer=el('div',undefined,'exercise-dialog-footer'),notice=el('small','','muted'),apply=el('button','Добавить','primary');
  apply.type='button';apply.disabled=true;
- let group='all',mode='catalog';
+ let group='all',mode='catalog',equipment='all';
  const sync=()=>{apply.disabled=!selected.size;apply.textContent=single?'Заменить':('Добавить · '+selected.size);notice.textContent='Выбрано '+selected.size+' из '+limit};
  function render(reset=true){
   if(reset)list.scrollTop=0;
   list.replaceChildren();
-  const items=filteredExercises(search.value,group,mode,true).filter(e=>!blocked.has(e.id));
+  const items=filteredExercises(search.value,group,mode,true,equipment).filter(e=>!blocked.has(e.id));
   if(!items.length){list.append(el('p','Нет доступных упражнений в этом списке.','muted'));return}
   let offset=0;const more=el('button','Показать ещё','secondary');more.type='button';
   function page(){
@@ -335,14 +350,14 @@ function openExerciseSelection({limit=1,exclude=[],onApply,title='Выбрать
      // The whole list can include several pages; update existing buttons in place.
      for(const [id,b] of buttons)b.setAttribute('aria-pressed',String(selected.has(id)));
     });
-    if(typeof programView==='function'&&programView.thumbnail)row.append(programView.thumbnail(e));
+    if(typeof programView==='function'&&programView.thumbnail)row.append(programView.thumbnail(e,true));
     row.append(pick,exerciseFavorite(e,()=>{if(mode==='favorites')render(false)}));list.append(row);buttons.set(e.id,pick);
    }
    offset+=20;if(offset<items.length)list.append(more);
   }
   const buttons=new Map();more.addEventListener('click',page);page();
  }
- function choose(g,m){group=g;mode=m;exerciseGroupControls(filters,group,mode,choose,true);render()}
+ function choose(g,m,e=equipment){group=g;mode=m;equipment=e;exerciseGroupControls(filters,group,mode,choose,true,equipment);render()}
  search.addEventListener('input',()=>render());
  apply.addEventListener('click',()=>{if(!selected.size||apply.disabled)return;apply.disabled=true;const items=[...selected.values()];if(onApply(items)===false){sync();return}items.forEach(rememberExercise);dialog.close()});
  footer.append(notice,apply);dialog.append(header,search,filters,list,footer);
@@ -432,7 +447,7 @@ $('exercise-training').addEventListener('click',()=>openExerciseCatalog('all','p
 $('exercise-hyrox').addEventListener('click',()=>openExerciseCatalog('hyrox','hyrox'));
 $('exercise-journal').addEventListener('click',()=>openExerciseCatalog('all','journal'));
 $('exercise-back').addEventListener('click',()=>selectTab(exerciseBack));
-$('exercise-search').addEventListener('input',renderExerciseCatalog);
+$('exercise-search').addEventListener('input',()=>renderExerciseCatalog(false));
 
 $('exercise-ai').addEventListener('click',()=>{if(typeof openJournalAI==='function')openJournalAI()});
 

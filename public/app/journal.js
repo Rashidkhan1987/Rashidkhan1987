@@ -256,6 +256,7 @@ function trainingFields(container,initial,planMode,tracker=null){
         row.paint(true);
        }
        tracker.complete(box);
+       try{tg?.HapticFeedback?.impactOccurred('light')}catch{}
       }else{paint(true);tracker.complete(mark)}
      },'set-mark');
      line.append(mark);

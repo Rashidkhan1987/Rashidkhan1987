@@ -211,3 +211,41 @@ test('batch picker keeps selections across groups, excludes existing exercises, 
  assert.equal(applied.length,1);assert.equal(applied[0].length,2);assert.equal(body.children.length,0);
  assert.equal(run('exercisePreferences().recent.length'),2);
 });
+
+test('equipment filters combine with muscles and search, keep full catalog and do not recreate filter controls while typing',()=>{
+ const {run,$}=setup();
+ assert.equal(run("filteredExercises('','all','catalog',false,'all').length"),171);
+ assert.ok(run("filteredExercises('жим','chest','catalog',true,'dumbbell').every(e=>e.equipment.toLowerCase().includes('гантел'))"));
+ assert.equal(run("exerciseEquipmentMatches(resolveExercise('Жим лёжа в Смите'),'barbell')"),false);
+ assert.equal(run("exerciseEquipmentMatches(resolveExercise('Жим лёжа в Смите'),'machine')"),true);
+ assert.equal(run("exerciseEquipmentMatches(resolveExercise('Фермерская прогулка'),'dumbbell')"),true);
+ assert.equal(run("exerciseEquipmentMatches(resolveExercise('Фермерская прогулка'),'kettlebell')"),true);
+ assert.equal(run("exerciseCatalog.every(e=>exerciseEquipmentGroups.some(([id])=>id!=='all'&&exerciseEquipmentMatches(e,id)))"),true);
+ run('renderExerciseCatalog()');
+ const filters=$('exercise-filters'),equipment=filters.children.at(-1);
+ equipment.value='dumbbell';equipment.change();
+ const preserved=filters.children.at(-1);
+ $('exercise-search').value='жим';$('exercise-search').listeners.input();
+ assert.equal(filters.children.at(-1),preserved);
+ assert.equal(preserved.value,'dumbbell');
+ assert.ok($('exercise-list').children.length>0);
+});
+
+test('lazy catalog thumbnails preserve the exact frame when it comes into view',()=>{
+ const {context,run}=setup();
+ let callback,observed,unobserved=false;
+ context.window.IntersectionObserver=class{
+  constructor(fn){callback=fn}
+  observe(target){observed=target}
+  unobserve(target){if(target===observed)unobserved=true}
+ };
+ context.el=(tag,text,cls)=>Object.assign(new Element(tag,text),{className:cls,classList:{add(){},remove(){}}});
+ context.document={addEventListener(){}};
+ vm.runInContext(readFileSync(new URL('../public/app/program.js',import.meta.url),'utf8'),context);
+ const eager=run("programView.thumbnail(resolveExercise('Жим штанги лёжа'))");
+ const lazy=run("programView.thumbnail(resolveExercise('Жим штанги лёжа'),true)");
+ assert.equal(lazy.children.length,0);
+ lazy.isConnected=true;callback([{target:lazy,isIntersecting:true}]);
+ assert.equal(lazy.children[0].innerHTML,eager.children[0].innerHTML);
+ assert.equal(unobserved,true);
+});

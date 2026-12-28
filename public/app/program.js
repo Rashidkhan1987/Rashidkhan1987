@@ -203,11 +203,27 @@ const programView=(()=>{
   detail.replaceChildren();
   return renderJournalForm(detail,{day,label,originalDay},{...buildJournalDraft(day),programRef});
  }
- draw.thumbnail=e=>{
+ // Preserve original illustrated frames, defer their decoding for off-screen lists.
+ const pendingThumbs=new Set();
+ let thumbObserver=null;
+ draw.thumbnail=(e,lazy=false)=>{
   const pic=node('div','thumb');
   pic.exercise=e;pic.tabIndex=0;pic.setAttribute('role','button');
   pic.setAttribute('aria-label','Нажми для инструкции, удерживай для быстрого просмотра · '+e.name);
-  pic.append(figure(e));bindPreview(pic,item=>open({name:item.name},item));return pic;
+  if(lazy&&typeof window.IntersectionObserver==='function'){
+   if(!thumbObserver)thumbObserver=new window.IntersectionObserver(entries=>{
+    for(const entry of entries){
+     if(!entry.isIntersecting&&!entry.target.isConnected){pendingThumbs.delete(entry.target);thumbObserver.unobserve(entry.target);continue}
+     if(!entry.isIntersecting)continue;
+     const target=entry.target;target.replaceChildren(figure(target.exercise));target.classList.remove('pv-thumb-pending');pendingThumbs.delete(target);thumbObserver.unobserve(target);
+    }
+   },{rootMargin:'220px'});
+   // Search/paging replaces cards. Drop detached targets before observing new ones.
+   // A newly created target is attached by the caller in the same JS turn.
+   for(const target of pendingThumbs)if(!target.isConnected){thumbObserver.unobserve(target);pendingThumbs.delete(target)}
+   pic.classList.add('pv-thumb-pending');pendingThumbs.add(pic);thumbObserver.observe(pic);
+  }else pic.append(figure(e));
+  bindPreview(pic,item=>open({name:item.name},item));return pic;
  };
  draw.manualPicture=(heading,field,tracker)=>{
   const holder=node('div','manual-picture');

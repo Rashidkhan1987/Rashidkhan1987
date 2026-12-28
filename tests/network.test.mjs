@@ -30,3 +30,21 @@ test('foreground action does not wait on or get overwritten by background chat p
  resolveBackground({ok:true,json:async()=>({profile:'stale'})});
  assert.equal(await bg,null);assert.deepEqual(requests,['state','delete']);
 });
+
+test('only overlapping identical authenticated dashboard reads coalesce; results are independent, with no stale cache or mutation merging',async()=>{
+ const waiting=[];let calls=0;
+ const ctx=setup(async()=>{calls++;return await new Promise(resolve=>waiting.push(()=>resolve(Response.json({journal:{sessions:[1]}}))))});
+ const opt=(action,initData='signed-a')=>({method:'POST',body:JSON.stringify({action,initData}),cache:'no-store'});
+ const url='/api/miniapp';
+ const a=ctx.appFetch(url,opt('journal_dashboard')),b=ctx.appFetch(url,opt('journal_dashboard'));
+ assert.equal(calls,1);
+ const other=ctx.appFetch(url,opt('journal_dashboard','signed-b'));assert.equal(calls,2);
+ waiting.splice(0).forEach(f=>f());
+ const [ra,rb]=await Promise.all([a,b,other]);
+ const value=await ra.json();value.journal.sessions.push(2);assert.deepEqual(JSON.parse(JSON.stringify((await rb.json()).journal.sessions)),[1]);
+ const fresh=ctx.appFetch(url,opt('journal_dashboard'));assert.equal(calls,3);
+ const save1=ctx.appFetch(url,opt('journal_save')),save2=ctx.appFetch(url,opt('journal_save'));
+ assert.equal(calls,5);
+ const after=ctx.appFetch(url,opt('journal_dashboard'));assert.equal(calls,6);
+ waiting.splice(0).forEach(f=>f());await Promise.all([fresh,save1,save2,after]);
+});
