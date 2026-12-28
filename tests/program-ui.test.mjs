@@ -7,7 +7,7 @@ class Node{
  constructor(tag,text){this.tag=tag;this.textContent=text??'';this.children=[];this.value='';this.listeners={};this.attributes={};this.dataset={};this.classList={toggle(){}}}
  append(...v){for(const n of v){n.parent=this;this.children.push(n)}}
  replaceChildren(...v){this.children=[];this.append(...v)}
- insertBefore(n,b){const i=this.children.indexOf(b);n.parent=this;this.children.splice(i,0,n)}
+ insertBefore(n,b){if(n.parent){const old=n.parent.children.indexOf(n);if(old>=0)n.parent.children.splice(old,1)}const i=this.children.indexOf(b);n.parent=this;this.children.splice(i,0,n)}
  remove(){this.parent.children.splice(this.parent.children.indexOf(this),1)}
  setAttribute(k,v){this.attributes[k]=v}
  addEventListener(k,f){this.listeners[k]=f}
@@ -420,4 +420,61 @@ test('a staged preview never writes a workout until an actual start',()=>{
  run('journalData=fixture;const staged=buildJournalDraft({title:"Тест",exercises:[{name:"Жим",sets:2,reps:8,weight:30}]});renderJournalForm(journalRoot(),{label:"День"},staged)');
  root.children[0].listeners.input();
  assert.equal(store.size,0);assert.equal(run('journalDraft'),null);
+});
+
+test('copy a day with unsaved values, move a row, replace without carrying old weight, and preserve program revision',()=>{
+ const {ctx,run,sent}=setup();let selection;
+ ctx.Event=class{constructor(type){this.type=type}};
+ ctx.el=(tag,t,cls)=>Object.assign(new Node(tag,t),{className:cls||'',dispatchEvent(e){this.listeners[e.type]?.(e)},isConnected:true});
+ ctx.openExerciseSelection=options=>{selection=options};
+ ctx.client={code:'c',trainingPlanVersion:'rev-7',trainingPlan:{title:'Неделя',days:[{title:'Спина',exercises:[{name:'Тяга',sets:3,reps:9,weight:50},{name:'Подтягивания',sets:2,reps:8,weight:10}]}]}};
+ const view=run('trainingPlanEditor(client)'),first=all(view,n=>n.tag==='details')[0];
+ const rows=all(first,n=>n.className.includes('plan-sort-row'));
+ const inputs=all(rows[0],n=>n.tag==='input');inputs[2].value=12;
+ find(rows[0],'↓').click();
+ find(rows[0],'Заменить').click();assert.equal(selection.single,true);
+ selection.onApply([{id:'row',name:'Тяга блока'}]);
+ assert.equal(inputs[0].value,'Тяга блока');assert.equal(inputs[2].value,12);assert.equal(inputs[3].value,'');
+ find(first,'Копировать день').click();
+ const second=all(view,n=>n.tag==='details')[1];
+ assert.ok(second);
+ find(second,'＋ Из библиотеки').click();
+ assert.equal(selection.limit,10);
+ selection.onApply([{id:'curl',name:'Сгибание рук'},{id:'fly',name:'Разведение'}]);
+ const form=all(view,n=>n.tag==='form')[0];form.listeners.submit({preventDefault(){}});
+ const result=sent[0].values;assert.equal(result.expectedPlanVersion,'rev-7');assert.equal(result.days.length,2);
+ assert.equal(result.days[0].exercises.map(x=>x.name).join(','),'Подтягивания,Тяга блока');
+ assert.equal(result.days[0].exercises[1].reps,12);assert.equal(result.days[0].exercises[1].weight,null);
+ assert.equal(result.days[1].exercises.map(x=>x.name).join(','),'Подтягивания,Тяга блока,Сгибание рук,Разведение');
+ assert.equal(result.days[1].exercises[2].sets,3);
+});
+test('multi-add reuses an empty row and respects maximum daily sets without sending a request',()=>{
+ const {ctx,run,sent}=setup();let selection=null;
+ ctx.Event=class{constructor(type){this.type=type}};
+ ctx.el=(tag,t,cls)=>Object.assign(new Node(tag,t),{className:cls||'',dispatchEvent(e){this.listeners[e.type]?.(e)},isConnected:true});
+ ctx.openExerciseSelection=options=>{selection=options};
+ ctx.container=new Node('div');ctx.container.className='';
+ const read=run('trainingFields(container,[{name:"Тяга",sets:10,reps:10},{name:"Жим",sets:10,reps:10},{name:"Присед",sets:10,reps:10},{name:"",sets:3,reps:10}],true)');
+ read.openBatch();assert.equal(selection.limit,3);
+ selection.onApply([{id:'a',name:'A'},{id:'b',name:'B'},{id:'c',name:'C'}]);
+ assert.equal(read().length,6);assert.equal(read()[3].name,'A');assert.equal(read().reduce((n,x)=>n+x.sets,0),39);
+ selection=null;read.openBatch();assert.equal(selection,null);assert.equal(sent.length,0);
+});
+test('AI day editor batch opens the chosen day and saves with its revision, never as a workout',async()=>{
+ const {ctx,run,root}=setup();let selection,request;
+ ctx.Event=class{constructor(type){this.type=type}};
+ ctx.el=(tag,t,cls)=>Object.assign(new Node(tag,t),{className:cls||'',dispatchEvent(e){this.listeners[e.type]?.(e)},isConnected:true});
+ ctx.openExerciseSelection=options=>{selection=options};
+ ctx.window={scrollTo(){}};
+ ctx.fixture={member:true,aiPlan:{title:'ИИ',generatedAt:123,days:[days[0],{...days[1],revision:4}]},sessions:[]};
+ ctx.capture=async (op,values)=>{request={op,values};return true};
+ run('journalData=fixture;journalRequest=capture;renderJournal=()=>{};editAIProgramDay(journalRoot(),1,true)');
+ assert.ok(selection);assert.equal(selection.limit,11);
+ selection.onApply([{id:'curl',name:'Бицепс'}]);
+ const form=all(root,n=>n.tag==='form')[0];
+ await form.listeners.submit({preventDefault(){}});
+ assert.equal(request.op,'ai_program_save_day');assert.equal(request.values.day,1);
+ assert.equal(request.values.revision,4);assert.equal(request.values.generatedAt,123);
+ assert.equal(request.values.exercises.map(x=>x.name).join(','),'Упражнение 2,Бицепс');
+ assert.equal(run('journalDraft'),null);assert.equal(run('journalData.sessions.length'),0);
 });

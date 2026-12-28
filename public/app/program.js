@@ -114,7 +114,7 @@ const programView=(()=>{
    overlay.append(card);
    overlay.classList.add(y>window.innerHeight/2?'above':'below');
    anchor.setAttribute('aria-expanded','true');
-   document.body.append(overlay);
+   (anchor.closest?.('dialog[open]')||document.body).append(overlay);
   },380);
  }
  function bindPreview(picture,onTap=null){
