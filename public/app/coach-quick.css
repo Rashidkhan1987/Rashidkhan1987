@@ -1,0 +1,48 @@
+/* Compact trainer input only; no selectors affect the athlete home or diary. */
+#coach .coach-client-quick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#coach .coach-client-quick-tile,#coach .coach-client-quick-grid .coach-client-attend button{border-radius:12px;min-height:56px;padding:10px 8px;font-size:14px;font-weight:750;white-space:normal;overflow-wrap:anywhere}
+#coach .coach-client-quick-tile{background:#242426;color:#ffd500;border:1px solid #454136}
+#coach .coach-client-quick-grid .coach-client-attend{display:flex;flex-direction:column;justify-content:center;min-width:0;gap:3px}
+#coach .coach-client-quick-grid .coach-client-attend small{font-size:10px;line-height:1.15}
+#coach .coach-client-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}
+#coach .coach-client-shortcuts .coach-client-link{height:100%;min-height:65px;padding:8px 9px;gap:5px}
+#coach .coach-client-shortcuts .coach-link-copy strong{font-size:13px}
+#coach .coach-client-shortcuts .coach-link-copy small{font-size:11px}
+#coach .plan-quick-editor{gap:8px;margin:7px 0 0}
+#coach .plan-quick-editor .program-days{gap:6px}
+#coach .plan-quick-editor .program-day-editor{margin:0;padding:8px;border-radius:12px}
+#coach .plan-quick-editor .program-day-editor summary{min-height:36px;font-size:14px;margin-bottom:4px}
+#coach .plan-quick-editor .journal-exercises{gap:6px;margin:7px 0}
+#coach .plan-quick-draft-status{font-size:11px;line-height:1.3;margin:0;color:#b6b7b9}
+#coach .plan-quick-draft-actions{display:flex;gap:7px;align-items:center}
+#coach .plan-quick-draft-actions button{flex:1;min-height:44px;padding:7px;font-size:12px}
+#coach .plan-quick-editor .plan-quick-row{display:grid;grid-template-columns:46px minmax(0,1fr) auto;grid-template-areas:"thumb name tools" "thumb metrics metrics" "block block block" "options options options";align-items:center;gap:4px 6px;padding:7px;border-radius:11px;background:#202123;border:1px solid #3b3c3f;min-width:0}
+#coach .plan-quick-editor .plan-quick-row.plan-group-member{border-left:3px solid #dcb917}
+#coach .plan-quick-editor .plan-quick-row.plan-quick-selected{border-color:#ffd500;background:#302c1e}
+#coach .plan-quick-thumb{grid-area:thumb;align-self:center;border-radius:8px;background:#f5f5f6;overflow:hidden;display:grid;place-items:center;min-height:52px;color:#777}
+#coach .plan-quick-thumb .pv-thumb,#coach .plan-quick-thumb .pv-figure{width:100%;max-width:46px;min-width:0;margin:0}
+#coach .plan-quick-thumb svg,#coach .plan-quick-thumb img{width:100%;height:auto;display:block}
+#coach .plan-quick-name{grid-area:name;min-width:0;font-size:0!important;gap:0!important}
+#coach .plan-quick-name input{min-height:39px;font-size:13px!important;padding:7px!important;min-width:0;font-weight:650}
+#coach .plan-quick-tools{grid-area:tools;display:flex;align-items:center;gap:4px;margin:0!important}
+#coach .plan-quick-tools h3{display:none}
+#coach .plan-quick-tools button{min-width:38px;min-height:39px;padding:0;color:#ffd500;font-weight:750;font-size:20px;background:#2b2c2e;border-radius:8px}
+#coach .plan-quick-row>.journal-fields{grid-area:metrics;gap:4px;min-width:0}
+#coach .plan-quick-row>.journal-fields label{font-size:10px;gap:2px;min-width:0}
+#coach .plan-quick-row>.journal-fields input{min-height:38px;padding:5px!important;font-size:16px;text-align:center;font-variant-numeric:tabular-nums}
+#coach .plan-quick-row>.plan-block-label{grid-area:block;justify-self:start;min-height:22px;font-size:10px}
+#coach .plan-quick-options{grid-area:options;border-top:1px solid #3b3c3e;display:grid;gap:5px;padding-top:5px}
+#coach .plan-quick-options>.text-button{color:#ff9c9c;min-height:44px;text-align:center}
+#coach .plan-quick-editor [hidden]{display:none!important}
+#coach .plan-quick-bulk,#coach .plan-quick-presets{display:grid;gap:6px;border:1px solid #393a3c;padding:6px;border-radius:11px}
+#coach .plan-quick-bulk-body,#coach .plan-quick-preset-body{display:grid;gap:6px}
+#coach .plan-quick-bulk button,#coach .plan-quick-presets button{min-height:43px;font-size:13px;padding:7px}
+#coach .plan-quick-bulk .journal-fields input,#coach .plan-quick-presets .journal-fields input{min-height:42px;padding:7px!important;text-align:center}
+#coach .plan-quick-presets .journal-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+#coach .plan-quick-editor>.primary{position:sticky;bottom:calc(12px + env(safe-area-inset-bottom));z-index:2;box-shadow:0 4px 22px #0008;min-height:48px}
+@media(max-width:350px){
+ #coach .plan-quick-editor .plan-quick-row{grid-template-columns:36px minmax(0,1fr) auto;gap:4px;padding:5px}
+ #coach .plan-quick-tools button{min-width:32px}
+ #coach .plan-quick-name input{font-size:12px!important}
+ #coach .coach-client-shortcuts .coach-client-link{padding:7px}
+}

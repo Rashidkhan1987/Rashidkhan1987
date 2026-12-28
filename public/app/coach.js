@@ -25,8 +25,8 @@ async function loadCoach(){
  if(coachData&&!['progress','report','insights'].includes(coachClientTab))renderCoach();
  if(await coachRequest('coach_dashboard'))renderCoach();
 }
-async function mutate(op,extra={}){
- if(await coachRequest('coach_action',{op,confirm:true,...extra})){coachEditor=null;renderCoach()}
+async function mutate(op,extra={},onSaved){
+ if(await coachRequest('coach_action',{op,confirm:true,...extra})){onSaved?.();coachEditor=null;renderCoach();return true}return false;
 }
 function confirmCoach(message,fn){
  try{if(tg?.showConfirm){tg.showConfirm(message,ok=>{if(ok)fn()});return}}catch{}
@@ -262,6 +262,21 @@ function clientManualVisit(c,label='Посещение без записи'){
  const requestId=nonce();
  return btn(label,()=>confirmCoach('Подтвердить одно уже проведённое занятие? Если оно есть в расписании, отметь посещение там. Будет списано не более одного занятия.',()=>mutate('manual_visit',{code:c.code,nonce:requestId})),'primary');
 }
+function quickCoachBook(c){
+ const options=freeOptions();coachClientTab='schedule';
+ if(!options.length){coachEditor=null;renderCoach();return}
+ showEditor('Выбрать время',[{key:'slot',label:'Свободное время (Сахалин)',options}],'book',{code:c.code});
+}
+function quickCoachPayment(c){
+ coachClientTab='billing';
+ if(c.debt>0)showEditor('Полученная оплата',[{key:'paid',label:'Сумма, ₽',type:'number',min:1,max:c.debt}],'payment',{code:c.code});
+ else showEditor('Добавить абонемент',[{key:'units',label:'Количество занятий',type:'number',min:1,max:100},{key:'price',label:'Стоимость, ₽',type:'number'},{key:'paid',label:'Получено, ₽',type:'number',value:0}],'pack',{code:c.code},'Только ручной учёт. Деньги через приложение не переводятся.');
+}
+function quickCoachPlan(c){coachClientTab='strength';coachEditor={op:'training_plan'};renderCoach()}
+function coachCloseEditor(go){
+ if(!coachEditor||coachEditor.op==='training_plan'&&coachEditor.draftSafe===true){go();return}
+ confirmCoach('Закрыть редактор без сохранения последних изменений?',go);
+}
 function renderClientOverview(c,root){
  const profile=el('div',undefined,'coach-client-summary'),avatar=el('span',(c.name||'К').trim().slice(0,1).toUpperCase(),'coach-client-avatar'),name=el('div',undefined,'coach-client-identity');
  avatar.setAttribute('aria-hidden','true');
@@ -273,7 +288,9 @@ function renderClientOverview(c,root){
  }else if(pending.length>1){attendance.append(el('small','Ожидают отметки: '+pending.length),btn('✓ Отметить посещение',()=>clientSection('schedule'),'primary'))}
  else if(c.manual)attendance.append(clientManualVisit(c,'✓ Отметить посещение'));
  else {const b=btn('✓ Отметить посещение',()=>{},'primary');b.disabled=true;attendance.append(b,el('small','Нет записанных занятий, ожидающих отметки.'))}
- root.append(attendance);
+ const quick=el('div',undefined,'coach-client-quick-grid');
+ quick.append(attendance,btn(c.trainingPlan?'Редактировать силовые':'＋ Силовая программа',()=>quickCoachPlan(c),'coach-client-quick-tile'),btn('＋ Записать',()=>quickCoachBook(c),'coach-client-quick-tile'),btn(c.debt>0?'Записать оплату':'＋ Абонемент',()=>quickCoachPayment(c),'coach-client-quick-tile'));
+ root.append(quick);
  const shortcuts=el('div',undefined,'coach-client-shortcuts'),upcoming=clientUpcoming(c),planCount=Number(!!c.trainingPlan)+Number(!!c.hyroxPlan);
  shortcuts.append(clientLink('Программа тренировок',planCount?['','1 направление','2 направления'][planCount]+' · редактирование':'Назначить план','plans'),clientLink('Прогресс',c.strengthShared?'Рабочие веса и динамика':c.progress?'Сводка активности':'Доступ по согласию клиента','progress'),clientLink('Отчёт за неделю','Посещения и динамика по данным клиента','report'),clientLink('GS AI COACH','Анализ прогресса и восстановление','insights'),clientLink('Расписание',upcoming.length?cdate(upcoming[0].at):'Нет ближайших записей','schedule'),clientLink('Абонемент',c.debt>0?'К оплате '+rub(c.debt):'Оплата и история','billing'));
  root.append(shortcuts);
@@ -284,6 +301,7 @@ function renderClientOverview(c,root){
 function renderClientPlans(c,root){
  const shortcuts=el('div',undefined,'coach-client-shortcuts');
  shortcuts.append(clientLink('Силовые',c.trainingPlan?.title||'Назначить план','strength'),clientLink('HYROX',c.hyroxPlan?.title||'Назначить план','hyrox'));root.append(shortcuts);
+ root.append(btn('Редактировать силовые',()=>quickCoachPlan(c),'primary'),btn('Редактировать HYROX',()=>{coachClientTab='hyrox';coachEditor={op:'hyrox_plan'};renderCoach()},'secondary'));
 }
 function renderClientSchedule(c,root){
  const free=freeOptions(),upcoming=clientUpcoming(c),pending=clientPending(c);
@@ -445,10 +463,10 @@ function renderClient(c,root){
  const titles={overview:'Клиент',plans:'Программа тренировок',strength:'Силовые',hyrox:'HYROX',billing:'Абонемент',schedule:'Расписание',progress:'Прогресс',report:'Отчёт за неделю',insights:'GS AI COACH'};
  const heading=el('div',undefined,'coach-detail-head coach-client-header'),back=btn('‹',()=>{
   const go=()=>{if(coachEditor){coachEditor=null;renderCoach()}else if(coachClientTab==='overview'){const destination=coachClientReturn;coachClient=null;coachClientReturn=null;if(destination==='schedule')coachTab='schedule';renderCoach()}else clientSection(['strength','hyrox'].includes(coachClientTab)?'plans':'overview');window.scrollTo?.(0,0)};
-  if(coachEditor)confirmCoach('Закрыть редактор без сохранения?',go);else go();
+  coachCloseEditor(go);
  },'coach-back');
  back.setAttribute('aria-label',coachClientTab==='overview'&&!coachEditor?(coachClientReturn==='schedule'?'К расписанию':'К списку клиентов'):'Назад');
- const caption=el('div',undefined,'coach-client-header-copy');caption.append(el('h2',coachEditor?'Редактирование':titles[coachClientTab]||'Клиент'));
+ const caption=el('div',undefined,'coach-client-header-copy');caption.append(el('h2',coachEditor?.op==='training_plan'?'Редактор программы':coachEditor?'Редактирование':titles[coachClientTab]||'Клиент'));
  if(coachClientTab!=='overview'||coachEditor)caption.append(el('small',c.name));heading.append(back,caption);
  if(!coachEditor){const refresh=btn('↻',async()=>{if(await coachRequest('coach_dashboard'))renderCoach()},'coach-client-refresh');refresh.setAttribute('aria-label','Обновить карточку');heading.append(refresh)}
  root.append(heading);
@@ -610,4 +628,4 @@ function renderCoach(){
  const toolbar=el('div',undefined,'coach-toolbar');toolbar.append(btn('Обновить',async()=>{if(await coachRequest('coach_dashboard')){coachEditor=null;renderCoach()}},'text-button'));root.append(toolbar);
  if(coachTab==='today')renderCoachToday(root);else if(coachTab==='clients')renderClients(root);else renderFinance(root);
 }
-for(const b of document.querySelectorAll('[data-coach-tab]'))b.addEventListener('click',()=>{if(coachBusy)return;if(coachEditor){confirmCoach('Закрыть редактор без сохранения?',()=>coachOpenTab(b.dataset.coachTab));return}coachOpenTab(b.dataset.coachTab)});
+for(const b of document.querySelectorAll('[data-coach-tab]'))b.addEventListener('click',()=>{if(coachBusy)return;if(coachEditor){coachCloseEditor(()=>coachOpenTab(b.dataset.coachTab));return}coachOpenTab(b.dataset.coachTab)});

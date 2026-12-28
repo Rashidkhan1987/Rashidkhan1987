@@ -220,3 +220,14 @@ test('PDF preparation uses fresh permission-checked report and does not generate
  resolvers[1](response(null));await new Promise(r=>setImmediate(r));assert.equal(pdfs[0][1].strength,null);
  find(root,'Скачать PDF').click();assert.equal(pdfs[1],'download');
 });
+
+test('client card quick actions target the exact client, reuse booking and finance editors, no automatic mutation',()=>{
+ const {ctx,root,run,actions}=fixture();
+ ctx.trainingPlanEditor=()=>new Node('form');ctx.hyroxPlanEditor=()=>new Node('form');
+ run("openCoachClient(model.clients[0].code)");
+ find(root,'Редактировать силовые').click();assert.equal(run('coachEditor.op'),'training_plan');assert.equal(run('coachClientTab'),'strength');
+ run("openCoachClient(model.clients[0].code)");find(root,'＋ Записать').click();assert.equal(run('coachEditor.op'),'book');assert.equal(run('coachEditor.base.code'),'a000000000000001');
+ run("openCoachClient(model.clients[1].code)");find(root,'Записать оплату').click();assert.equal(run('coachEditor.op'),'payment');assert.equal(run('coachEditor.base.code'),'b000000000000002');
+ run("openCoachClient(model.clients[0].code)");find(root,'＋ Абонемент').click();assert.equal(run('coachEditor.op'),'pack');assert.equal(run('coachEditor.base.code'),'a000000000000001');
+ assert.equal(actions.length,0);
+});

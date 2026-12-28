@@ -538,3 +538,65 @@ test('block metadata follows a staged and restored workout while actual logged s
  assert.equal(run('planExerciseText(plan.exercises[0])'),'Круг 1 · Жим · 2 × 8 · 20 кг');
  assert.equal(run("validStrengthBlocks([{block:'S1',sets:1},{block:'S1',sets:2}])"),false);
 });
+
+test('coach bulk selection edits only selected rows, respects blocks and undo restores previous values',()=>{
+ const {ctx,run,sent}=setup();
+ ctx.el=(tag,t,cls)=>Object.assign(new Node(tag,t),{className:cls||''});
+ ctx.client={code:'a000000000000001',trainingPlanVersion:'v1',trainingPlan:{title:'Неделя',days:[{title:'День',exercises:[{name:'Жим',sets:3,reps:10,weight:50,block:'S1'},{name:'Тяга',sets:3,reps:10,weight:40,block:'S1'},{name:'Присед',sets:4,reps:8,weight:70}]}]}};
+ const view=run('trainingPlanEditor(client)');
+ const rows=()=>all(view,n=>n.className?.includes('plan-quick-row'));
+ const rowInputs=i=>all(rows()[i],n=>n.tag==='input');
+ const bulk=()=>all(view,n=>n.className==='plan-quick-bulk')[0];
+ const bulkInputs=()=>all(bulk(),n=>n.tag==='input');
+ find(view,'Изменить несколько').click();
+ assert.equal(rows()[0].children[0].children.at(-1).hidden,false);
+ find(rows()[0],'○').click();bulkInputs()[0].value='4';find(view,'Применить к выбранным').click();
+ assert.equal(Number(rowInputs(0)[1].value),3);assert.ok(find(view,'До 40 подходов в день. Для блока выбери все упражнения с одинаковым числом подходов.'));
+ find(rows()[1],'○').click();bulkInputs()[1].value='12';find(view,'Применить к выбранным').click();
+ assert.equal(Number(rowInputs(0)[1].value),4);assert.equal(Number(rowInputs(1)[1].value),4);assert.equal(Number(rowInputs(2)[1].value),4);
+ assert.equal(Number(rowInputs(0)[2].value),12);assert.equal(Number(rowInputs(2)[2].value),8);assert.equal(Number(rowInputs(0)[3].value),50);
+ assert.equal(sent.length,0);find(view,'↶ Отменить правку').click();
+ assert.equal(Number(rowInputs(0)[1].value),3);assert.equal(Number(rowInputs(1)[2].value),10);
+ find(view,'Изменить несколько').click();find(view,'Выбрать все').click();bulkInputs()[0].value='10';bulkInputs()[2].value='0';find(view,'Применить к выбранным').click();
+ assert.ok(rows().every(r=>Number(all(r,n=>n.tag==='input')[1].value)===10));
+ assert.ok(rows().every(r=>String(all(r,n=>n.tag==='input')[3].value)==='0'));
+ assert.equal(sent.length,0);
+});
+
+test('trainer program draft is local, client and owner scoped, revision checked, restored after reopening and cleared only after successful save',()=>{
+ const {ctx,run,sent}=setup(),store=new Map();
+ ctx.el=(tag,t,cls)=>Object.assign(new Node(tag,t),{className:cls||''});
+ ctx.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+ ctx.data={isOwner:true,runKey:'owner-a'};ctx.coachEditor={op:'training_plan'};
+ ctx.client={code:'a000000000000001',trainingPlanVersion:'v1',trainingPlan:{title:'Неделя',days:[{title:'День',exercises:[{name:'Жим',sets:3,reps:10,weight:50}]}]}};
+ const rows=v=>all(v,n=>n.className?.includes('plan-quick-row'));
+ const dataRows=v=>all(rows(v)[0],n=>n.tag==='input');
+ let view=run('trainingPlanEditor(client)');assert.equal(store.size,0);
+ dataRows(view)[2].value='12';dataRows(view)[2].listeners.input();assert.equal(store.size,1);assert.equal(sent.length,0);
+ assert.equal(ctx.coachEditor.draftSafe,true);
+ const key=[...store.keys()][0];const raw=JSON.parse(store.get(key));assert.equal(raw.days[0].exercises[0].reps,'12');assert.equal(raw.base,'v1');
+ view=run('trainingPlanEditor(client)');assert.equal(dataRows(view)[2].value,'12');
+ ctx.other={...ctx.client,code:'b000000000000002'};assert.equal(Number(dataRows(run('trainingPlanEditor(other)'))[2].value),10);
+ ctx.data.runKey='owner-b';assert.equal(Number(dataRows(run('trainingPlanEditor(client)'))[2].value),10);
+ ctx.data.runKey='owner-a';ctx.client.trainingPlanVersion='v2';
+ assert.equal(Number(dataRows(run('trainingPlanEditor(client)'))[2].value),10);
+ ctx.client.trainingPlanVersion='v1';view=run('trainingPlanEditor(client)');
+ let savedCallback;ctx.mutate=(op,values,cb)=>{sent.push({op,values});savedCallback=cb};
+ const form=all(view,n=>n.tag==='form')[0];form.listeners.submit({preventDefault(){}});
+ assert.equal(sent[0].values.days[0].exercises[0].reps,12);assert.equal(sent[0].values.expectedPlanVersion,'v1');assert.ok(store.has(key));
+ savedCallback();assert.equal(store.has(key),false);
+});
+
+test('trainer defaults are remembered for new rows without changing existing weights or crossing owner scope',()=>{
+ const {ctx,run}=setup(),store=new Map();
+ ctx.el=(tag,t,cls)=>Object.assign(new Node(tag,t),{className:cls||''});
+ ctx.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+ ctx.data={isOwner:true,runKey:'owner-a'};
+ ctx.client={code:'a000000000000001',trainingPlanVersion:'v1',trainingPlan:{title:'Неделя',days:[{title:'День',exercises:[{name:'Жим',sets:3,reps:10,weight:50}]}]}};
+ const view=run('trainingPlanEditor(client)'),preset=all(view,n=>n.className==='plan-quick-presets')[0],inputs=all(preset,n=>n.tag==='input');
+ inputs[0].value='4';inputs[1].value='8';find(view,'Запомнить параметры').click();
+ find(view,'＋ Вручную').click();const rows=all(view,n=>n.className?.includes('plan-quick-row'));
+ const a=all(rows[0],n=>n.tag==='input'),b=all(rows[1],n=>n.tag==='input');
+ assert.equal(Number(a[3].value),50);assert.equal(Number(b[1].value),4);assert.equal(Number(b[2].value),8);assert.equal(b[3].value,'');
+ assert.equal(run("coachQuickDefaults('owner-a').sets"),4);assert.equal(run("coachQuickDefaults('owner-b').sets"),3);
+});
