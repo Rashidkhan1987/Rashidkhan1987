@@ -20,9 +20,9 @@ function fixture(){
  const dayKey=at=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Sakhalin',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(at));
  const date=(at,opts)=>new Intl.DateTimeFormat('ru-RU',{timeZone:'Asia/Sakhalin',...opts}).format(new Date(at));
  const client=(code,name,units,debt)=>({code,name,units,debt,paid:1500,visits:3,monthVisits:2,manual:false,history:[],program:'Заметка',trainingPlan:{title:'Силовая A',days:[{title:'Ноги',exercises:[{name:'Присед'}]}]},hyroxPlan:{title:'HYROX B',days:[{title:'Бег',blocks:[{name:'Бег'}]}]}});
- const clients=[client('a000000000000001','Анна',1,0),client('b000000000000002','Борис',5,500)],now=Date.now();
+ const clients=[client('a000000000000001','Анна',1,0),client('b000000000000002','Борис',5,500)],now=Date.parse('2026-12-28T04:00:00Z');
  const model={clients,slots:[{id:'past',at:now-60000,client:clients[0].code,attended:false},{id:'future',at:now+60000,client:null,attended:false}],templates:[{id:'s',kind:'strength',name:'База'},{id:'h',kind:'hyrox',name:'Беговая'}],summary:{month:'2026-12',receipts:1500,debt:500,visits:3,aiRequests:2},months:[]};
- const actions=[];const ctx=vm.createContext({data:{isOwner:true},model,document:{createElement:t=>new Node(t),querySelectorAll:()=>tabs},$:()=>root,Date,dayKey,date,dayms:86400000,rub:v=>v+' ₽',crypto:webcrypto,planDays:p=>p.days,planExerciseText:x=>x.name,hyroxBlockText:x=>x.name,capture:(op,b)=>actions.push({op,b}),window:{confirm:()=>true}});
+ const actions=[];const ctx=vm.createContext({data:{isOwner:true},model,document:{createElement:t=>new Node(t),querySelectorAll:()=>tabs},$:()=>root,Date:class extends Date{static now(){return now}},dayKey,date,dayms:86400000,rub:v=>v+' ₽',crypto:webcrypto,planDays:p=>p.days,planExerciseText:x=>x.name,hyroxBlockText:x=>x.name,capture:(op,b)=>actions.push({op,b}),window:{confirm:()=>true}});
  vm.runInContext(src,ctx);vm.runInContext('coachData=model;mutate=capture;renderCoach()',ctx);
  return {ctx,root,tabs,actions,run:s=>vm.runInContext(s,ctx)};
 }
@@ -81,4 +81,73 @@ test('shared weights are read only through the client-specific endpoint and a la
  run("model.clients[0].strengthShared=true;openCoachClient(model.clients[0].code,'progress')");
  assert.equal(calls.length,2);resolve({ok:true,json:async()=>({sessions:[]})});await new Promise(r=>setImmediate(r));assert.equal(drawn.length,1);
  run('leaveCoachProgress()');assert.equal(root.children.length,0);assert.equal(run('coachClientTab'),'overview');
+});
+
+function scheduleFixture(){
+ const f=fixture();
+ f.run(`model.slots=[
+ {id:'old-pending',at:Date.parse('2026-12-27T11:00:00+11:00'),client:model.clients[1].code,attended:false},
+ {id:'done',at:Date.parse('2026-12-28T09:00:00+11:00'),client:model.clients[0].code,attended:true},
+ {id:'past',at:Date.parse('2026-12-28T10:00:00+11:00'),client:model.clients[0].code,attended:false},
+ {id:'old-free',at:Date.parse('2026-12-28T11:00:00+11:00'),client:null,attended:false},
+ {id:'booked',at:Date.parse('2026-12-28T16:00:00+11:00'),client:model.clients[1].code,attended:false},
+ {id:'free',at:Date.parse('2026-12-28T17:00:00+11:00'),client:null,attended:false},
+ {id:'tomorrow',at:Date.parse('2026-12-29T09:00:00+11:00'),client:model.clients[1].code,attended:false},
+ {id:'jan',at:Date.parse('2027-01-03T10:00:00+11:00'),client:null,attended:false}];coachOpenTab('schedule')`);
+ return f;
+}
+const pickDay=(root,key)=>all(root,n=>n.dataset.date===key)[0].click();
+const dayRows=root=>all(all(root,n=>n.className==='coach-calendar-list')[0],n=>!!n.dataset.slot);
+const slotsForDay=root=>dayRows(root).map(n=>[n.dataset.slot,n.dataset.state]);
+const slotRow=(root,id)=>all(root,n=>n.dataset.slot===id)[0];
+const metricValues=root=>all(root,n=>n.className==='coach-calendar-metrics')[0].children.map(n=>n.children.map(c=>c.textContent));
+test('coach calendar starts on current Sakhalin Monday, filters a date and shows correct attendance states and totals',()=>{
+ const {root,actions,run}=scheduleFixture();
+ assert.equal(run('coachScheduleDay'),'2026-12-28');
+ const dates=all(root,n=>!!n.dataset.date);assert.equal(dates.length,7);assert.equal(dates[0].dataset.date,'2026-12-28');assert.equal(dates[6].dataset.date,'2027-01-03');
+ assert.deepEqual(slotsForDay(root),[['done','done'],['past','pending'],['booked','booked'],['free','free']]);
+ assert.deepEqual(metricValues(root),[['Записано','3'],['Свободно','1'],['Проведено','1']]);
+ assert.equal(find(slotRow(root,'done'),'Отметить посещение'),undefined);assert.equal(find(slotRow(root,'booked'),'Отметить посещение'),undefined);
+ pickDay(root,'2026-12-29');assert.deepEqual(slotsForDay(root),[['tomorrow','booked']]);assert.deepEqual(metricValues(root),[['Записано','1'],['Свободно','0'],['Проведено','0']]);
+ pickDay(root,'2026-12-30');assert.ok(has(root,'На этот день записей нет.'));
+ assert.equal(actions.length,0);
+ find(root,'Сегодня').click();assert.equal(run('coachScheduleDay'),'2026-12-28');
+});
+test('schedule attendance uses exact slot, explicit confirmation; pending older than selected day remains accessible',()=>{
+ const {root,ctx,actions,run}=scheduleFixture();
+ const older=all(root,n=>n.className==='coach-calendar-pending')[0];assert.ok(older);assert.ok(has(older,'Ожидают отметки в другие дни · 1'));
+ ctx.window.confirm=()=>false;find(slotRow(root,'past'),'Отметить посещение').click();assert.equal(actions.length,0);
+ ctx.window.confirm=()=>true;find(slotRow(root,'past'),'Отметить посещение').click();
+ assert.equal(actions[0].op,'attend');assert.equal(actions[0].b.slot,'past');assert.equal(actions[0].b.code,'a000000000000001');
+ find(slotRow(root,'old-pending'),'Отметить посещение').click();assert.equal(actions[1].b.slot,'old-pending');assert.equal(actions[1].b.code,'b000000000000002');
+ run("model.slots.find(s=>s.id==='past').attended=true;renderCoach()");
+ assert.equal(find(slotRow(root,'past'),'Отметить посещение'),undefined);assert.deepEqual(metricValues(root),[['Записано','3'],['Свободно','1'],['Проведено','2']]);
+});
+test('clicking a booked client returns to the selected day, move and free slot actions target correct IDs',()=>{
+ const {root,actions,run}=scheduleFixture();
+ pickDay(root,'2026-12-29');all(slotRow(root,'tomorrow'),n=>n.className==='coach-slot-main')[0].click();
+ assert.equal(run('coachClient'),'b000000000000002');find(root,'К расписанию').click();
+ assert.equal(run('coachTab'),'schedule');assert.equal(run('coachScheduleDay'),'2026-12-29');
+ find(slotRow(root,'tomorrow'),'Перенести').click();
+ assert.equal(run('coachEditor.op'),'move');assert.equal(run('coachEditor.base.slot'),'tomorrow');assert.equal(run('coachEditor.base.code'),'b000000000000002');
+ assert.deepEqual(Array.from(run('coachEditor.fields[0].options.map(x=>x[0])')),['free','jan']);
+ const select=all(root,n=>n.tag==='select')[0];select.value='free';all(root,n=>n.tag==='form')[0].listeners.submit({preventDefault(){}});
+ assert.equal(actions[0].op,'move');assert.equal(actions[0].b.next,'free');assert.equal(actions[0].b.slot,'tomorrow');
+ run("coachEditor=null;coachPickDay('2026-12-28')");
+ all(slotRow(root,'free'),n=>n.className==='coach-slot-main')[0].click();
+ assert.equal(run('coachEditor.op'),'book');assert.equal(run('coachEditor.base.slot'),'free');assert.equal(run('coachEditor.fields[0].key'),'code');
+ find(root,'Отмена').click();find(slotRow(root,'free'),'Удалить свободное время').click();assert.equal(actions[1].op,'delete_slot');assert.equal(actions[1].b.slot,'free');
+});
+test('schedule week navigation covers retained history and 90-day limit; add form prefills selected date',()=>{
+ const {root,run}=scheduleFixture();
+ find(root,'Предыдущая неделя').click();assert.equal(run('coachScheduleDay'),'2026-12-21');
+ assert.equal(find(root,'＋ Добавить свободное время').disabled,true);
+ find(root,'Следующая неделя').click();pickDay(root,'2027-01-03');
+ find(root,'＋ Добавить свободное время').click();assert.equal(run('coachEditor.op'),'slots_add');assert.equal(run('coachEditor.fields[0].value'),'2027-01-03 ');
+ assert.equal(all(root,n=>n.tag==='textarea')[0].value,'2027-01-03 ');
+ find(root,'Отмена').click();assert.equal(run('coachScheduleDay'),'2027-01-03');
+ for(let i=0;i<20;i++)find(root,'Следующая неделя').click();
+ assert.equal(find(root,'Следующая неделя').disabled,true);assert.ok(run('coachScheduleDay<=coachScheduleRange(Date.now()).max'));
+ for(let i=0;i<30;i++)find(root,'Предыдущая неделя').click();
+ assert.equal(find(root,'Предыдущая неделя').disabled,true);assert.ok(run('coachScheduleDay>=coachScheduleRange(Date.now()).min'));
 });

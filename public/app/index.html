@@ -11,17 +11,17 @@
 <link rel="stylesheet" href="/app/premium.css?v=header4">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script defer src="/app/network.js"></script>
-<script defer src="/app/app.js?v=clientcard1"></script>
-<script defer src="/app/coach.js?v=clientcard1"></script>
+<script defer src="/app/app.js?v=trainerprofile1"></script>
+<script defer src="/app/coach.js?v=schedule1"></script>
 <script defer src="/app/hyrox.js?v=club7"></script>
 <script defer src="/app/garmin.js"></script>
 <script defer src="/app/exercises.js?v=motionAll1"></script>
 <script defer src="/app/journal.js?v=strengthProgress1"></script>
 <script defer src="/app/hyrox-plan.js?v=club7"></script>
 <script defer src="/app/hyrox-live.js?v=club7"></script>
-<script defer src="/app/personal.js?v=clientcard1"></script>
+<script defer src="/app/personal.js?v=trainerprofile1"></script>
 <script defer src="/app/social.js?v=clients6"></script>
-<script defer src="/app/sport-memory.js?v=today1"></script>
+<script defer src="/app/sport-memory.js?v=trainerprofile1"></script>
 <script defer src="/app/runner.js?v=club7"></script>
 <script defer src="/app/balance.js?v=1"></script>
 <link rel="stylesheet" href="/app/club.css?v=rrAligned1">
@@ -33,6 +33,7 @@
 <script defer src="/app/program.js?v=compactSession1"></script>
 <link rel="stylesheet" href="/app/progress.css?v=2">
 <link rel="stylesheet" href="/app/coach-card.css?v=1">
+<link rel="stylesheet" href="/app/coach-schedule.css?v=1">
 <script defer src="/app/progress.js?v=2"></script>
 </head>
 <body>
@@ -64,8 +65,8 @@
   <ol id="run-list"></ol><p id="run-hint" class="muted">Переключай этапы вручную по времени или дистанции на часах. Прогресс сохраняется до закрытия приложения.</p>
  </section>
  <section id="schedule" class="screen" hidden>
-  <div class="garmin-heading"><button data-tab="profile" class="icon" aria-label="Назад в профиль">‹</button><div><h1>Запись к тренеру</h1><p class="muted">Время по Сахалину</p></div></div>
-  <div id="join-box" class="panel" hidden><h2>Запись в клуб</h2><p>Для записи мы сохраняем Telegram ID, код клиента и бронирования до 90 дней после активности. Тренер видит код и время записи. Финансовый учёт хранится отдельно; зашифрованные резервные копии — до 30 дней. Удаление данных доступно в боте.</p><label class="check"><input id="consent" type="checkbox"> Согласен на участие и обработку данных для бронирования.</label><button id="join" class="primary" disabled>Подключить запись</button></div>
+  <div class="garmin-heading"><button data-tab="profile" class="icon" aria-label="Назад в профиль">‹</button><div><h1 id="calendar-title">Запись к тренеру</h1><p class="muted">Время по Сахалину</p></div></div>
+  <div id="join-box" class="panel" hidden><h2 id="join-title">Запись в клуб</h2><p id="join-description">Для записи мы сохраняем Telegram ID, код клиента и бронирования до 90 дней после активности. Тренер видит код и время записи. Финансовый учёт хранится отдельно; зашифрованные резервные копии — до 30 дней. Удаление данных доступно в боте.</p><label class="check"><input id="consent" type="checkbox"> <span id="join-consent-label">Согласен на участие и обработку данных для бронирования.</span></label><button id="join" class="primary" disabled>Подключить запись</button></div>
   <div class="quick-book" id="booking-summary" hidden><button id="quick-date"><small id="quick-label"></small><strong id="quick-time"></strong></button><button id="quick-action">Календарь</button></div>
   <div class="week"><button id="prev" aria-label="Предыдущая неделя">‹</button><strong id="week-label">—</strong><button id="next" aria-label="Следующая неделя">›</button></div><div id="cal-days"></div>
   <div id="cal-info"></div>
@@ -114,9 +115,10 @@
   </div>
  </section>
  <section id="profile" class="screen" hidden>
-  <div class="garmin-heading"><button data-tab="home" class="icon" aria-label="На главную">‹</button><h1>Мой профиль<span class="accent">.</span></h1></div>
-  <button class="profile-action" data-tab="schedule"><span class="profile-icon" aria-hidden="true"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 2.5 2.5L16 13"/></svg></span><span class="profile-action-body"><small id="next-caption">Ближайшая тренировка</small><strong id="next-value">—</strong><b>Календарь и запись</b></span><span class="profile-arrow" aria-hidden="true">›</span></button>
-  <button class="profile-membership" data-tab="pass" aria-label="Мой абонемент, подробнее"><span class="section-title"><strong>Мой абонемент</strong><span class="profile-arrow" aria-hidden="true">›</span></span><span class="profile-stats"><span><small>Осталось занятий</small><strong id="profile-units">—</strong></span><span><small>Посещено</small><strong id="profile-visits">—</strong></span></span></button>
+  <div class="garmin-heading"><button data-tab="home" class="icon" aria-label="На главную">‹</button><h1><span id="profile-title">Мой профиль</span><span class="accent">.</span></h1></div>
+  <button class="profile-action" data-tab="schedule" id="client-profile-booking"><span class="profile-icon" aria-hidden="true"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 2.5 2.5L16 13"/></svg></span><span class="profile-action-body"><small id="next-caption">Ближайшая тренировка</small><strong id="next-value">—</strong><b>Календарь и запись</b></span><span class="profile-arrow" aria-hidden="true">›</span></button>
+  <button class="profile-membership" data-tab="pass" id="client-profile-membership" aria-label="Мой абонемент, подробнее"><span class="section-title"><strong>Мой абонемент</strong><span class="profile-arrow" aria-hidden="true">›</span></span><span class="profile-stats"><span><small>Осталось занятий</small><strong id="profile-units">—</strong></span><span><small>Посещено</small><strong id="profile-visits">—</strong></span></span></button>
+  <button class="profile-action" id="owner-profile-entry" data-tab="coach" hidden><span class="profile-action-body"><strong>Кабинет тренера</strong><b>Клиенты · расписание · финансы</b></span><span class="profile-arrow" aria-hidden="true">›</span></button>
   <div class="home-progress">
    <div class="section-title"><h2>Мой прогресс</h2><button class="text-button" data-tab="journal">Дневник →</button></div>
    <p class="home-period" id="home-period">Силовые · текущий месяц</p>
@@ -126,14 +128,15 @@
    <button id="strength-trends" type="button" aria-controls="strength-progress">Рабочие веса и рекорды <b>→</b></button>
    <button data-diary="body">Вес и замеры <b>→</b></button>
    <button data-diary="photos">Фото до и после <b>→</b></button>
-   <button data-tab="community">Достижения и сводка тренеру <b>→</b></button>
+   <button id="owner-calendar-link" data-tab="schedule" hidden>Личный календарь <b>→</b></button>
+   <button data-tab="community"><span id="profile-community-label">Достижения и сводка тренеру</span> <b>→</b></button>
    <button data-diary="food">Питание <b>→</b></button>
   </div>
-   <details class="profile-disclosure"><summary>Заметка тренера</summary><p id="program" class="program">—</p></details>
+   <details class="profile-disclosure" id="client-profile-note"><summary>Заметка тренера</summary><p id="program" class="program">—</p></details>
   <div class="links profile-links"><button id="coach-main">Связаться с тренером <b aria-hidden="true">→</b></button><button id="exercise-training">Библиотека упражнений <b>→</b></button></div>
   <button type="button" id="gf-profile" aria-haspopup="dialog"><i>GF</i> GForce VPN <span>→</span></button>
   <details class="profile-disclosure" id="sport-memory-panel"><summary>Память ИИ</summary><div id="sport-memory-content"></div><p id="sport-memory-status" role="status" class="muted"></p></details>
-  <details class="profile-disclosure profile-settings"><summary>Настройки клуба</summary><div class="links profile-links"><button data-tab="garmin">Garmin · импорт и анализ →</button><button id="social-profile-link">Профиль сообщества →</button></div><div class="section-title"><strong>Мой код</strong><strong id="profile-code">—</strong></div><div class="reminders"><div><strong>Напоминания</strong><p>За сутки и примерно за 2 часа</p></div><button id="reminder" class="switch" role="switch" aria-checked="false" aria-label="Напоминания"></button></div></details>
+  <details class="profile-disclosure profile-settings"><summary>Настройки клуба</summary><div class="links profile-links"><button data-tab="garmin">Garmin · импорт и анализ →</button><button id="social-profile-link">Профиль сообщества →</button></div><div class="section-title" id="client-profile-code"><strong>Мой код</strong><strong id="profile-code">—</strong></div><div class="reminders" id="client-profile-reminders"><div><strong>Напоминания</strong><p>За сутки и примерно за 2 часа</p></div><button id="reminder" class="switch" role="switch" aria-checked="false" aria-label="Напоминания"></button></div></details>
  </section>
  <section id="strength-progress" class="screen" hidden>
   <div class="garmin-heading"><button id="progress-back" class="icon" aria-label="Назад">‹</button><div><h1>Мой прогресс</h1><p>Силовые тренировки</p></div></div>
@@ -175,7 +178,7 @@
   <div id="garmin-detail" hidden><button id="garmin-back" aria-label="К списку тренировок" class="secondary">← Список тренировок</button><div id="garmin-details"></div><button id="garmin-delete" class="secondary">Удалить тренировку</button></div>
  </section>
  <section id="coach" class="screen" hidden>
-  <div class="garmin-heading"><button data-tab="home" class="icon" aria-label="На главную">‹</button><h1>Кабинет тренера</h1></div><p class="muted">Закрытый раздел владельца · время по Сахалину</p>
+  <div class="garmin-heading"><button data-tab="home" class="icon" aria-label="На главную">‹</button><h1 id="coach-title">Кабинет тренера</h1></div><p class="muted">Закрытый раздел владельца · время по Сахалину</p>
   <div id="coach-tabs" class="coach-tabs coach-tabs-four" aria-label="Разделы тренера"><button data-coach-tab="today" class="active" aria-pressed="true">Сегодня</button><button data-coach-tab="clients" aria-pressed="false">Клиенты</button><button data-coach-tab="schedule" aria-pressed="false">Запись</button><button data-coach-tab="finance" aria-pressed="false">Финансы</button></div>
   <p id="coach-status" class="status" role="status"></p><div id="coach-content"></div>
  </section>

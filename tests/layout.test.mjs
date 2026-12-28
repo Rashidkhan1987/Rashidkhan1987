@@ -159,3 +159,21 @@ test('remaining nutrition handles exact, uncertain and exceeded targets',()=>{
   const css=readFileSync(new URL('../public/app/premium.css',import.meta.url),'utf8');assert.match(css,/\.hy-hero \.hy-back\{position:absolute;[^}]*width:44px;height:44px/);
   const {ids,run}=setup();run('selectTab("hyrox");selectTab("home")');assert.equal(ids.get('hyrox').hidden,true);assert.equal(ids.get('home').hidden,false);
  });
+
+test('trainer profile separates the owner from client controls without modifying personal records',()=>{
+ const {ids,ctx,run}=setup();
+ ctx.fixture={member:true,isOwner:true,slots:[{id:'own-old-booking',at:Date.now()+3600000,mine:true},{id:'free',at:Date.now()+7200000,mine:false}],account:{units:8,visits:2,paid:42,debt:0},code:'ABC',program:'План',remind:true,progress:{month:run('dayKey(Date.now()).slice(0,7)'),sessions:3,sets:21}};
+ run('data=fixture;render();selectTab("profile")');
+ assert.equal(ids.get('profile-title').textContent,'Профиль тренера');
+ for(const id of ['client-profile-booking','client-profile-membership','client-profile-note','client-profile-code','client-profile-reminders','coach-main'])assert.equal(ids.get(id).hidden,true,id);
+ for(const id of ['owner-profile-entry','owner-calendar-link'])assert.equal(ids.get(id).hidden,false,id);
+ assert.equal(ids.get('home-sessions').textContent,3);assert.equal(ids.get('home-sets').textContent,21);
+ assert.equal(ids.get('profile-community-label').textContent,'Достижения');
+ run('selectTab("schedule");buildSlots()');assert.equal(ids.get('calendar-title').textContent,'Личный календарь');assert.equal(ids.get('slots').hidden,true);assert.equal(ids.get('booking-summary').hidden,true);assert.equal(ids.get('schedule-contact').hidden,true);assert.equal(ids.get('cal-alert').hidden,true);assert.equal(ids.get('cal-days').children.length,7);
+ run('selectTab("pass")');assert.equal(run('tab'),'profile');
+ assert.equal(ctx.fixture.account.units,8);assert.equal(ctx.fixture.slots.length,2);assert.equal(ctx.fixture.program,'План');
+ run('data.isOwner=false;render()');
+ assert.equal(ids.get('profile-title').textContent,'Мой профиль');assert.equal(ids.get('owner-profile-entry').hidden,true);assert.equal(ids.get('owner-calendar-link').hidden,true);
+ for(const id of ['client-profile-booking','client-profile-membership','client-profile-note','client-profile-code','client-profile-reminders','coach-main'])assert.equal(ids.get(id).hidden,false,id);
+ assert.equal(ids.get('calendar-title').textContent,'Запись к тренеру');assert.equal(ids.get('slots').hidden,false);assert.equal(ids.get('cal-alert').hidden,false);assert.equal(ids.get('profile-units').textContent,8);
+});

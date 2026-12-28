@@ -7,7 +7,7 @@ const date=(at,opts)=>new Intl.DateTimeFormat('ru-RU',{timeZone:zone,...opts}).f
 const dayKey=at=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(at));
 const rub=value=>value==null?'—':new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:0}).format(value);
 const status=t=>{$('status').textContent=t||''};
-function selectTab(name){if(tab==='coach'&&name!==tab&&typeof leaveCoachProgress==='function')leaveCoachProgress();if(tab==='strength-progress'&&name!==tab&&typeof leaveStrengthProgress==='function')leaveStrengthProgress();if(name==='feed')name='home';if(name==='coach'&&!data?.isOwner)name='home';tab=name;for(const t of ['home','run','schedule','pass','hyrox','profile','garmin','journal','exercises','coach','personal','community','social','strength-progress'])$(t).hidden=t!==name;window.scrollTo(0,0);if(name==='social'&&typeof enterSocial==='function')enterSocial(name);else if(typeof exitSocial==='function')exitSocial();if(name==='personal'&&typeof loadPersonal==='function')loadPersonal();if(name==='community'&&typeof loadCommunity==='function')loadCommunity();if(name==='coach'&&typeof loadCoach==='function')loadCoach();if(name==='hyrox'&&typeof loadHyrox==='function'){
+function selectTab(name){if(tab==='coach'&&name!==tab&&typeof leaveCoachProgress==='function')leaveCoachProgress();if(tab==='strength-progress'&&name!==tab&&typeof leaveStrengthProgress==='function')leaveStrengthProgress();if(name==='feed')name='home';if(name==='coach'&&!data?.isOwner)name='home';if(name==='pass'&&data?.isOwner)name='profile';tab=name;for(const t of ['home','run','schedule','pass','hyrox','profile','garmin','journal','exercises','coach','personal','community','social','strength-progress'])$(t).hidden=t!==name;window.scrollTo(0,0);if(name==='social'&&typeof enterSocial==='function')enterSocial(name);else if(typeof exitSocial==='function')exitSocial();if(name==='personal'&&typeof loadPersonal==='function')loadPersonal();if(name==='community'&&typeof loadCommunity==='function')loadCommunity();if(name==='coach'&&typeof loadCoach==='function')loadCoach();if(name==='hyrox'&&typeof loadHyrox==='function'){
  if(data?.limited){hyData={member:false,workout:data.workout};hySelectTab('today');hyRender();$('wod-content').querySelector('button')?.remove();$('hy-join').hidden=true;hyStatus('Доступна общая тренировка дня. Личные результаты временно недоступны.')}
  else loadHyrox();
 }if(name==='garmin'&&typeof loadGarmin==='function')loadGarmin();if(name==='journal'&&typeof loadJournal==='function')loadJournal();if(name==='exercises'&&typeof renderExerciseCatalog==='function')renderExerciseCatalog();if(name==='strength-progress'&&typeof loadStrengthProgress==='function')loadStrengthProgress()}
@@ -17,7 +17,7 @@ function calButton(label,handler){
  const b=document.createElement('button');b.type='button';b.textContent=label;b.disabled=busy;b.addEventListener('click',handler);return b;
 }
 function calendarDays(start){
- const days=$('cal-days'),info=$('cal-info'),today=dayKey(Date.now()),a=data.activity||{};
+ const days=$('cal-days'),info=$('cal-info'),today=dayKey(Date.now()),a=data.activity||{},owner=data.isOwner===true;
  days.replaceChildren();info.replaceChildren();
  if(!pickedDay&&week>=0&&data.member&&!moving){
   const hint=document.createElement('small');hint.className='muted';hint.textContent='Нажми на день, чтобы добавить своё занятие.';info.append(hint);
@@ -29,10 +29,10 @@ function calendarDays(start){
  };
  for(let i=0;i<7;i++){
   const at=start+i*dayms,d=dayKey(at),plans=(a.planned||[]).filter(x=>x.date===d);
-  const done=[['strength','Силовые'],['hyrox','HYROX'],['visits','С тренером']].filter(([key])=>a[key]?.includes(d)).map(x=>x[1]);
+  const done=[['strength','Силовые'],['hyrox','HYROX'],['visits','С тренером']].filter(([key])=>(!owner||key!=='visits')&&a[key]?.includes(d)).map(x=>x[1]);
   if(typeof runnerProfile!=='undefined'&&runnerProfile?.logs.some(x=>x.date===d))done.push('Бег');
   const marked=plans.some(x=>x.done)||done.length>0;
-  const booked=data.slots.some(x=>x.mine&&dayKey(x.at)===d);
+  const booked=!owner&&data.slots.some(x=>x.mine&&dayKey(x.at)===d);
   const label=date(at,{weekday:'short'})+'\n'+d.slice(-2);
   const button=calButton(label+(marked?' ✓':booked||plans.length?' •':''),()=>{pickedDay=pickedDay===d?null:d;buildSlots()});
   button.className=[marked?'finished':'',d===today?'today':'',pickedDay===d?'picked':''].join(' ');
@@ -58,7 +58,7 @@ function calendarDays(start){
   }
  }
  $('cal-controls').hidden=false;
- $('cal-alert').hidden=!data.member;
+ $('cal-alert').hidden=owner||!data.member;
  $('cal-alert').textContent=data.remind?'С тренером · напоминания вкл.':'Напомнить о записи';
  $('cal-alert').disabled=busy;
  const move=$('cal-move');move.hidden=!moving;
@@ -75,13 +75,14 @@ function buildSlots(){
  const start=Date.parse(dayKey(Date.now())+'T00:00:00+11:00')+week*7*dayms,end=start+7*dayms;
  $('week-label').textContent=date(start,{day:'numeric',month:'short'})+' — '+date(end-dayms,{day:'numeric',month:'short'});
  $('prev').disabled=busy||week===-12;$('next').disabled=busy||week===12;
- const list=$('slots');list.replaceChildren();let last='';
+ const list=$('slots');list.replaceChildren();list.hidden=data.isOwner===true;let last='';
+ if(data.isOwner){moving=null;$('booking-summary').hidden=true;calendarDays(start);$('schedule-contact').hidden=true;return}
  if(moving&&!data.slots.some(x=>x.mine&&x.id===moving.id))moving=null;
  $('booking-summary').hidden=moving!==null||week!==0||pickedDay!==null||!data.slots.some(x=>x.mine||data.member);
  calendarDays(start);
  const matching=data.slots.filter(s=>s.at>=start&&s.at<end&&(!pickedDay||dayKey(s.at)===pickedDay)&&(!moving||!s.mine));
  $('schedule-contact').hidden=week<0||matching.some(slot=>!slot.mine);
- if(week<0&&info.children.length)return;
+ if(week<0&&$('cal-info').children.length)return;
  if(!matching.length){const p=document.createElement('div');p.className='empty';p.textContent=week<0?'Прошедшая неделя':pickedDay?'На этот день свободного времени нет.':'На эту неделю свободных тренировок пока нет.';list.append(p);return}
  for(const slot of matching){
   const d=dayKey(slot.at);
@@ -109,8 +110,20 @@ function renderHomeProgress(progress){
  $('home-sessions').textContent=valid?progress.sessions:'—';$('home-sets').textContent=valid?progress.sets:'—';
  $('home-period').textContent=valid?'Силовые · '+date(Date.now(),{month:'long'}):'Силовые · текущий месяц';
 }
+function renderProfileRole(owner){
+ $('profile-title').textContent=owner?'Профиль тренера':'Мой профиль';
+ for(const id of ['client-profile-booking','client-profile-membership','client-profile-note','client-profile-code','client-profile-reminders','coach-main'])$(id).hidden=owner;
+ for(const id of ['owner-profile-entry','owner-calendar-link'])$(id).hidden=!owner;
+ $('profile-community-label').textContent=owner?'Достижения':'Достижения и сводка тренеру';
+ $('calendar-title').textContent=owner?'Личный календарь':'Запись к тренеру';
+ $('join-title').textContent=owner?'Подключить личное участие':'Запись в клуб';
+ $('join-description').textContent=owner?'Для личного календаря и тренировочных результатов нужно участие в клубе. Будет сохранена клубная карточка (Telegram ID, код и данные клуба) до 90 дней после активности. Это не бронирование тренировки. Удаление данных доступно в боте.':'Для записи мы сохраняем Telegram ID, код клиента и бронирования до 90 дней после активности. Тренер видит код и время записи. Финансовый учёт хранится отдельно; зашифрованные резервные копии — до 30 дней. Удаление данных доступно в боте.';
+ $('join-consent-label').textContent=owner?'Согласен на личное участие в клубе и обработку указанных данных.':'Согласен на участие и обработку данных для бронирования.';
+ $('join').textContent=owner?'Подключить участие':'Подключить запись';
+}
 function render(){
  if(!data)return;
+ renderProfileRole(data.isOwner===true&&!data.limited);
  $('quick-ai').hidden=!!data.limited;
  const contact=$('direct-contact');if(contact){contact.hidden=!data.limited||!data.coachUrl;contact.onclick=contact.hidden?null:coach}
  if(data.limited){
