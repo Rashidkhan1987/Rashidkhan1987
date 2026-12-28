@@ -120,17 +120,35 @@ async function removePreviewExercise(ref,sourceName,originalDay){
  jstatus('Упражнение удалено из программы.');
  return true;
 }
-function trainingFields(container,initial,planMode,tracker=null){
- const fields=[];
+// Optional block IDs are attached only to prescriptions, not personal diary records.
+function strengthBlockLabel(block){
+ return typeof block==='string'&&/^[SC](?:[1-9]|1[0-2])$/.test(block)?(block[0]==='S'?'Суперсет ':'Круг ')+block.slice(1):'';
+}
+function validStrengthBlocks(rows){
+ const groups=new Map();
+ rows.forEach((x,i)=>{if(x.block){const list=groups.get(x.block)||[];list.push({i,sets:x.sets});groups.set(x.block,list)}});
+ for(const [id,items] of groups){
+  if(!strengthBlockLabel(id)||items.length<(id[0]==='S'?2:3)||items.length>(id[0]==='S'?2:6)||items.some((x,i)=>x.i!==items[0].i+i||x.sets!==items[0].sets))return false;
+ }
+ return true;
+}
+function trainingFields(container,initial,planMode,tracker=null,blockMode=false){
+ const fields=[];let blockBuilder=null;
  const planNotice=planMode?el('p','','status plan-editor-notice'):null;
  const notify=message=>{if(planNotice)planNotice.textContent=message};
  const keyOf=name=>typeof resolveExercise==='function'?resolveExercise(name)?.id||name.trim().toLowerCase():name.trim().toLowerCase();
  function refreshOrder(){
   if(!planMode)return;
-  fields.forEach((f,i)=>{f.number.textContent='Упражнение '+(i+1);f.up.disabled=i===0;f.down.disabled=i===fields.length-1});
+  fields.forEach((f,i)=>{f.number.textContent='Упражнение '+(i+1);f.up.disabled=i===0;f.down.disabled=i===fields.length-1;
+   if(f.blockHint){const label=strengthBlockLabel(f.block);f.blockHint.textContent=label;f.blockHint.hidden=!label;f.ungroup.hidden=!label;f.box.classList.toggle('plan-group-member',!!label)}
+  });blockBuilder?.refresh();
  }
  function move(field,index){
   const from=fields.indexOf(field);if(from<0||index<0||index>=fields.length||index===from)return;
+  if(blockMode){
+   const next=fields.slice();next.splice(from,1);next.splice(index,0,field);
+   if(!validStrengthBlocks(next.map(f=>({block:f.block,sets:Number(f.count.value)})))){notify('Сначала разъедини блок или выровняй подходы, чтобы изменить порядок.');return}
+  }
   fields.splice(from,1);fields.splice(index,0,field);
   container.insertBefore(field.box,fields[index+1]?.box||add);refreshOrder();
  }
@@ -160,12 +178,13 @@ function trainingFields(container,initial,planMode,tracker=null){
  function addExercise(x={}){
   if(fields.length>=12){tracker?.notice('В одной тренировке может быть до 12 упражнений.');return}
   const box=el('div',undefined,'journal-exercise'),heading=el('div',undefined,'section-title');
-  const field={box,source:x,sets:[]};fields.push(field);
+  const field={box,source:x,sets:[],block:blockMode&&strengthBlockLabel(x.block)?x.block:null};fields.push(field);
   let row=box;
   const remove=async()=>{
    if(tracker?.beforeRemove&&!(await tracker.beforeRemove(field)))return;
    const index=fields.indexOf(field);
    if(index<0)return;
+   if(blockMode&&field.block){for(const f of fields)if(f.block===field.block)f.block=null;notify('Блок разъединён после удаления упражнения.')}
    fields.splice(index,1);container.openSwipe?.close();row.remove();refreshOrder();tracker?.refresh();tracker?.persist?.();
   };
   const requestRemoval=()=>{
@@ -208,6 +227,11 @@ function trainingFields(container,initial,planMode,tracker=null){
    if(typeof openExerciseSelection==='function')actions.append(jbutton('Заменить',()=>{
     openExerciseSelection({limit:1,single:true,title:'Заменить упражнение',exclude:fields.filter(f=>f!==field).map(f=>keyOf(f.name.value)),onApply:items=>{if(container.isConnected===false)return false;setExercise(field,items[0]);return true}});
    },'text-button'));
+   if(blockMode){
+    field.blockHint=el('span',undefined,'plan-block-label');
+    field.ungroup=jbutton('Разъединить',()=>{const group=field.block;if(!group)return;for(const f of fields)if(f.block===group)f.block=null;refreshOrder();notify('Блок разъединён.');},'text-button');
+    actions.append(field.blockHint,field.ungroup);
+   }
    box.append(actions);
   }else{
    const rows=el('div',undefined,'journal-sets');box.append(rows);
@@ -329,7 +353,7 @@ function trainingFields(container,initial,planMode,tracker=null){
   }
   return incomplete;
  };
- if(tracker)tracker.snapshot=()=>fields.map(f=>({name:f.name.value,pending:f.source.pending,initial:f.source.initial,target:f.source.target,fixed:f.source.fixed,progress:f.source.progress,baseReps:f.source.baseReps,sets:f.sets.map(s=>({weight:s.weight.value,reps:s.reps.value,done:s.done,manual:s.manual}))}));
+ if(tracker)tracker.snapshot=()=>fields.map(f=>({name:f.name.value,pending:f.source.pending,initial:f.source.initial,target:f.source.target,fixed:f.source.fixed,progress:f.source.progress,baseReps:f.source.baseReps,...(strengthBlockLabel(f.source.block)?{block:f.source.block}:{}),sets:f.sets.map(s=>({weight:s.weight.value,reps:s.reps.value,done:s.done,manual:s.manual}))}));
  const add=jbutton(planMode?'＋ Вручную':'＋ Упражнение',()=>{
   if(planMode&&fields.length>=12){notify('В одной тренировке может быть до 12 упражнений.');return}
   const blank=tracker&&fields.find(f=>!f.name.value.trim()||(!journalDraft&&f.source.pending));
@@ -343,7 +367,30 @@ function trainingFields(container,initial,planMode,tracker=null){
  if(planMode){container.className+=' plan-edit-exercises';if(typeof openExerciseSelection==='function')container.append(jbutton('＋ Из библиотеки',openBatch,'primary'));container.append(planNotice)}
  if(tracker)tracker.openExercise=()=>add.click();
  (initial?.length?initial:[{}]).forEach(addExercise);
- const read=()=>fields.map(f=>planMode?{name:f.name.value,sets:Number(f.count.value),reps:Number(f.reps.value),weight:f.weight.value===''?null:Number(f.weight.value)}:{name:f.name.value,sets:f.sets.filter(s=>!tracker||s.done).map(s=>({reps:Number(s.reps.value),weight:s.weight.value===''?null:Number(s.weight.value)}))});
+ if(blockMode){
+  const groupPanel=el('div',undefined,'plan-block-panel'),controls=el('div',undefined,'plan-block-controls');
+  controls.hidden=true;
+  const toggle=jbutton('＋ Суперсет / круг',()=>{controls.hidden=!controls.hidden;if(!controls.hidden)refreshStart();toggle.setAttribute('aria-expanded',String(!controls.hidden));},'secondary');toggle.setAttribute('aria-expanded','false');
+  const type=el('select'),start=el('select'),length=el('select');
+  type.setAttribute('aria-label','Формат блока');start.setAttribute('aria-label','Первое упражнение блока');length.setAttribute('aria-label','Число упражнений в блоке');
+  const addOption=(select,value,label)=>{const o=el('option',label);o.value=String(value);select.append(o)};
+  addOption(type,'S','Суперсет');addOption(type,'C','Круговая');type.value='S';
+  const refreshLength=()=>{const n=type.value==='C'?3:2,max=type.value==='C'?6:2;length.replaceChildren();for(let i=n;i<=max;i++)addOption(length,i,i+' упражнения');length.value=String(n);};
+  const refreshStart=()=>{const value=start.value;start.replaceChildren();for(let i=0;i<fields.length;i++)addOption(start,i,(i+1)+' · '+(fields[i].name.value.trim()||'Без названия'));start.value=fields[Number(value)]?String(Number(value)):'0';};
+  refreshLength();refreshStart();type.addEventListener('change',refreshLength);
+  const apply=jbutton('Объединить',()=>{
+   const kind=type.value,at=Number(start.value),n=Number(length.value),members=fields.slice(at,at+n);
+   if(!['S','C'].includes(kind)||!Number.isInteger(at)||at<0||!Number.isInteger(n)||members.length!==n||(kind==='S'?n!==2:n<3||n>6)){notify('Выбери подряд 2 упражнения для суперсета или 3–6 для круга.');return}
+   if(members.some(f=>f.block||!f.name.value.trim())){notify('Укажи названия и разъедини существующие блоки в выбранном диапазоне.');return}
+   if(members.some(f=>!Number.isInteger(Number(f.count.value))||Number(f.count.value)<1||Number(f.count.value)>10||Number(f.count.value)!==Number(members[0].count.value))){notify('У всех упражнений блока должно быть одинаковое число подходов.');return}
+   const used=new Set(fields.map(f=>f.block));let index=1;while(used.has(kind+index))index++;
+   if(index>12){notify('Слишком много блоков.');return}
+   members.forEach(f=>f.block=kind+index);refreshOrder();controls.hidden=true;toggle.setAttribute('aria-expanded','false');notify(strengthBlockLabel(kind+index)+' создан. Один подход каждого упражнения = один круг.');
+  },'primary');
+  controls.append(el('p','Выбери подряд упражнения с одинаковым числом подходов.','muted'),type,start,length,apply);groupPanel.append(toggle,controls);container.append(groupPanel);
+  blockBuilder={refresh:refreshStart};refreshOrder();
+ }
+ const read=()=>fields.map(f=>planMode?{name:f.name.value,sets:Number(f.count.value),reps:Number(f.reps.value),weight:f.weight.value===''?null:Number(f.weight.value),...(blockMode&&f.block?{block:f.block}:{})}:{name:f.name.value,sets:f.sets.filter(s=>!tracker||s.done).map(s=>({reps:Number(s.reps.value),weight:s.weight.value===''?null:Number(s.weight.value)}))});
  if(planMode)read.openBatch=openBatch;return read;
 }
 function planDays(plan){
@@ -351,23 +398,33 @@ function planDays(plan){
  if(Array.isArray(plan.days))return plan.days.slice(0,5);
  return Array.isArray(plan.exercises)?[{title:plan.title,exercises:plan.exercises}]:[];
 }
-const planExerciseText=x=>x.name+' · '+x.sets+' × '+x.reps+(x.weight===null?'':' · '+x.weight+' кг');
+const planExerciseText=x=>(strengthBlockLabel(x.block)?strengthBlockLabel(x.block)+' · ':'')+x.name+' · '+x.sets+' × '+x.reps+(x.weight===null?'':' · '+x.weight+' кг');
 function trainingPlanEditor(c){
- const wrap=card(),form=el('form',undefined,'coach-form');wrap.append(el('h2','Программа клиента'),el('p','Заполни тренировочные дни и назначь программу целиком. Клиент сам выбирает нужный день.'));
+ const wrap=card(),form=el('form',undefined,'coach-form');wrap.append(el('h2','Программа клиента'),el('p','Добавляй, копируй и меняй порядок дней. Суперсеты и круги объединяют упражнения с одинаковым числом подходов.'));
  const title=jfield('Название программы','text',c.trainingPlan?.days?c.trainingPlan.title:'Программа тренировок',{maxLength:80});form.append(title.wrap);
  const daysRoot=el('div',undefined,'program-days'),fields=[];form.append(daysRoot);
  const add=jbutton('＋ Добавить день',()=>{addDay();syncDays()},'secondary');
  const count=el('p',undefined,'muted');form.append(count,add);
  function syncDays(){
-  fields.forEach((f,i)=>{f.summary.textContent='День '+(i+1)+(f.title.value.trim()?' · '+f.title.value.trim():'');f.remove.disabled=fields.length<=1;f.copy.disabled=fields.length>=5});
+  fields.forEach((f,i)=>{f.summary.textContent='День '+(i+1)+(f.title.value.trim()?' · '+f.title.value.trim():'');f.remove.disabled=fields.length<=1;f.copy.disabled=fields.length>=5;f.up.disabled=i===0;f.down.disabled=i===fields.length-1});
   count.textContent='Тренировочных дней: '+fields.length+' из 5';add.disabled=fields.length>=5;
  }
  function addDay(d={},open=true){
   if(fields.length>=5)return;
   const details=el('details',undefined,'program-day-editor'),summary=el('summary');details.open=open;details.append(summary);
   const dayTitle=jfield('Название дня','text',d.title??'',{maxLength:80,placeholder:'Например, грудь и трицепс'});details.append(dayTitle.wrap);
-  const exercises=el('div',undefined,'journal-exercises');details.append(exercises);const read=trainingFields(exercises,d.exercises,true);
-  const f={details,summary,title:dayTitle.input,read,remove:null,copy:null};
+  const exercises=el('div',undefined,'journal-exercises');details.append(exercises);const read=trainingFields(exercises,d.exercises,true,null,true);
+  const f={details,summary,title:dayTitle.input,read,remove:null,copy:null,up:null,down:null};
+  const moveDay=delta=>{
+   const from=fields.indexOf(f),index=from+delta;if(index<0||index>=fields.length)return;
+   fields.splice(from,1);fields.splice(index,0,f);
+   if(fields[index+1])daysRoot.insertBefore(details,fields[index+1].details);
+   else {details.remove();daysRoot.append(details)}
+   syncDays();
+  };
+  f.up=jbutton('↑ День',()=>moveDay(-1),'secondary');f.up.setAttribute('aria-label','Переместить день выше');
+  f.down=jbutton('↓ День',()=>moveDay(1),'secondary');f.down.setAttribute('aria-label','Переместить день ниже');
+  const dayActions=el('div',undefined,'plan-day-actions');dayActions.append(f.up,f.down);details.insertBefore(dayActions,exercises);
   f.remove=jbutton('Убрать день',()=>{if(fields.length<=1)return;fields.splice(fields.indexOf(f),1);details.remove();syncDays()},'text-button');details.append(f.remove);
   f.copy=jbutton('Копировать день',()=>{if(fields.length>=5)return;const label=f.title.value.trim();addDay({title:(label.slice(0,70)||'День '+(fields.indexOf(f)+1))+' · копия',exercises:f.read()});syncDays()},'secondary');details.append(f.copy);
   fields.push(f);daysRoot.append(details);dayTitle.input.addEventListener('input',syncDays);
@@ -377,8 +434,9 @@ function trainingPlanEditor(c){
  syncDays();
  // Expand a collapsed day if a required input needs attention.
  form.addEventListener('invalid',ev=>{const d=ev.target.closest?.('details');if(d)d.open=true},true);
- const submit=el('button','Назначить всю программу','primary');submit.type='submit';form.append(submit,jbutton('Отмена',()=>{coachEditor=null;renderCoach()}));
- form.addEventListener('submit',e=>{e.preventDefault();if(coachBusy)return;const values={code:c.code,title:title.input.value,days:fields.map(f=>({title:f.title.value,exercises:f.read()}))};if(Object.hasOwn(c,'trainingPlanVersion'))values.expectedPlanVersion=c.trainingPlanVersion;confirmCoach('Назначить программу на '+fields.length+' трен. дн.?',()=>mutate('training_plan',values))});wrap.append(form);return wrap;
+ const warning=el('p','','status plan-assignment-warning');warning.setAttribute('role','status');
+ const submit=el('button','Назначить всю программу','primary');submit.type='submit';form.append(warning,submit,jbutton('Отмена',()=>{coachEditor=null;renderCoach()}));
+ form.addEventListener('submit',e=>{e.preventDefault();if(coachBusy)return;const values={code:c.code,title:title.input.value,days:fields.map(f=>({title:f.title.value,exercises:f.read()}))};const bad=values.days.findIndex(d=>!validStrengthBlocks(d.exercises));if(bad>=0){fields[bad].details.open=true;warning.textContent='День '+(bad+1)+': упражнения блока должны идти подряд и иметь одинаковое число подходов. Разъедини или исправь блок.';return}warning.textContent='';if(Object.hasOwn(c,'trainingPlanVersion'))values.expectedPlanVersion=c.trainingPlanVersion;confirmCoach('Назначить программу на '+fields.length+' трен. дн.?',()=>mutate('training_plan',values))});wrap.append(form);return wrap;
 }
 // Local preview only. Never change the stored weekly plan or a trainer's prescription.
 function progressAIExercise(x,title,sessions,generatedAt,now=Date.now()){
@@ -469,7 +527,7 @@ function buildJournalDraft(plan){
   const bodyweight=typeof programView==='function'&&programView.bodyweight?.(x.name);
   const sets=Array.isArray(x.sets)?x.sets.map(({reps,weight})=>({reps,weight})):
    Array.from({length:x.sets},(_,i)=>({reps:x.reps,weight:x.progressWeight??x.weight??(past[i]||past.at(-1))?.weight??(bodyweight?0:'')}));
-  return {name:x.name,sets,...(x.baseReps?{progress:progressLabel(x),baseReps:x.baseReps}:{}),...(!Array.isArray(x.sets)?{target:x.reps,fixed:x.weight!=null}:{})};
+  return {name:x.name,sets,...(strengthBlockLabel(x.block)?{block:x.block}:{}),...(x.baseReps?{progress:progressLabel(x),baseReps:x.baseReps}:{}),...(!Array.isArray(x.sets)?{target:x.reps,fixed:x.weight!=null}:{})};
  });
  return {cards:exercises.length>0,id:nonce(),title:plan?.title||'Силовая тренировка',date:dayKey(Date.now()),exercises};
 }

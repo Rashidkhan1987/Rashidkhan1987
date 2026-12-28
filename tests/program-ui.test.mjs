@@ -511,3 +511,30 @@ test('startJournal records the actual start while a staged preview carries no st
  assert.equal(run('journalDraft.startedAt'),123456789);
  assert.equal(run('buildJournalDraft().startedAt'),undefined);
 });
+
+test('coach chooses sequential supersets and circuits in day editor; copied days preserve blocks and can be reordered',()=>{
+ const {ctx,run,sent}=setup();
+ ctx.client={code:'c',trainingPlanVersion:'v1',trainingPlan:{title:'Неделя',days:[{title:'День А',exercises:['Жим','Тяга','Присед','Выпад','Икры'].map(name=>({name,sets:2,reps:10,weight:20}))},{title:'День Б',exercises:[{name:'Тяга',sets:2,reps:10,weight:null}]}]}};
+ const view=run('trainingPlanEditor(client)'),first=all(view,n=>n.tag==='details')[0], select=name=>all(first,n=>n.attributes['aria-label']===name)[0];
+ find(first,'＋ Суперсет / круг').click();find(first,'Объединить').click();
+ const type=select('Формат блока'),start=select('Первое упражнение блока');
+ type.value='C';type.listeners.change();start.value='2';find(first,'Объединить').click();
+ find(first,'Копировать день').click();
+ const copy=all(view,n=>n.tag==='details')[2];find(copy,'↑ День').click();
+ const form=all(view,n=>n.tag==='form')[0];form.listeners.submit({preventDefault(){}});
+ assert.equal(sent.length,1);
+ const d=JSON.parse(JSON.stringify(sent[0].values.days));
+ assert.deepEqual(d.map(x=>x.title),['День А','День А · копия','День Б']);
+ assert.deepEqual(d[0].exercises.map(x=>x.block),['S1','S1','C1','C1','C1']);
+ assert.deepEqual(d[0].exercises,d[1].exercises);
+ assert.equal(sent[0].values.expectedPlanVersion,'v1');
+});
+test('block metadata follows a staged and restored workout while actual logged sets remain exercise-based',()=>{
+ const {ctx,run}=setup();ctx.plan={title:'Круг',exercises:['Жим','Тяга','Присед'].map(name=>({name,sets:2,reps:8,weight:20,block:'C1'}))};
+ run('journalData={sessions:[]}');
+ const d=JSON.parse(run('JSON.stringify(buildJournalDraft(plan))'));
+ assert.deepEqual(d.exercises.map(x=>x.block),['C1','C1','C1']);
+ assert.deepEqual(d.exercises[0].sets,[{reps:8,weight:20},{reps:8,weight:20}]);
+ assert.equal(run('planExerciseText(plan.exercises[0])'),'Круг 1 · Жим · 2 × 8 · 20 кг');
+ assert.equal(run("validStrengthBlocks([{block:'S1',sets:1},{block:'S1',sets:2}])"),false);
+});

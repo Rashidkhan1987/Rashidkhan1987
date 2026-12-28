@@ -1,0 +1,32 @@
+/* Constructor and report only. Existing home, navigation and workout controls stay intact. */
+#coach .plan-day-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
+#coach .plan-day-actions button{min-height:43px;padding:8px;border-radius:10px;font-size:13px}
+#coach .plan-block-panel{border:1px solid #3c3b35;border-radius:12px;padding:7px;background:#1b1c1e}
+#coach .plan-block-panel>.secondary{width:100%;min-height:44px;border-radius:10px;color:#ffd500;background:#29271c}
+#coach .plan-block-controls{display:grid;gap:6px;margin-top:7px}
+#coach .plan-block-controls p{font-size:12px;line-height:1.35;margin:0}
+#coach .plan-block-controls select{min-width:0;min-height:44px;width:100%;border:1px solid #424346;border-radius:10px;background:#252628;color:#eee;padding:8px 10px}
+#coach .plan-block-controls button{min-height:44px}
+#coach .plan-group-member{border-left:3px solid #dcb917}
+#coach .plan-block-label{display:inline-flex;align-items:center;min-height:28px;padding:4px 8px;border-radius:7px;color:#ffe065;background:#332d17;font-size:11px;font-weight:750;white-space:nowrap}
+#coach .plan-row-actions{flex-wrap:wrap}
+#coach .plan-assignment-warning:empty{display:none}
+#coach .coach-report-filters{display:flex;gap:4px;padding:4px;border:1px solid #36373a;background:#202123;border-radius:12px}
+#coach .coach-report-period{flex:1;min-height:44px;padding:7px 5px;background:transparent;color:#c5c5c7;border-radius:9px;font-size:13px;font-weight:700}
+#coach .coach-report-period.active{background:#ffd500;color:#111}
+#coach .coach-report-result{display:grid;gap:9px;min-width:0}
+#coach .coach-report-range{font-size:12px;color:#c4c5c7;margin:0;text-align:center}
+#coach .coach-report-card{display:grid;gap:9px;padding:12px;border-color:#393a3c;background:#1c1d1f;border-radius:13px}
+#coach .coach-report-card>h3{font-size:17px;margin:0;letter-spacing:-.025em}
+#coach .coach-report-card p,#coach .coach-report-card small{margin:0;line-height:1.35}
+#coach .coach-report-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0}
+#coach .coach-report-stats article{display:grid;gap:5px;min-width:0;border-radius:10px;padding:9px;background:#252628;border:1px solid #3a3b3d}
+#coach .coach-report-stats article span{font-size:11px;overflow-wrap:anywhere;color:#c6c7c9}
+#coach .coach-report-stats article strong{font-size:clamp(20px,6vw,29px);color:#ffd500;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#coach .coach-report-trend{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid #37383a;padding:8px 1px}
+#coach .coach-report-trend>div{min-width:0;display:grid;gap:5px;flex:1}
+#coach .coach-report-trend strong{overflow-wrap:anywhere;font-size:14px}
+#coach .coach-report-trend>strong{flex:none;font-variant-numeric:tabular-nums}
+#coach .coach-report-trend .coach-report-gain{color:#9ae1ad}
+#journal .pv-inline .pv-block-label{display:block;margin-top:3px;font-size:10px;line-height:1.15;color:#ffd500;font-weight:700}
+#journal .pv-inline .pv-hero .pv-block-instruction{grid-column:1/-1;font-size:11px;line-height:1.25;color:#f0e8b9;max-width:100%;margin-top:3px}

@@ -116,3 +116,31 @@ test('solo calendar entries are private and survive workout writes without count
  await planSolo(token,1,{...body,action:'solo_remove'},db,now);
  assert.deepEqual((await read(1)).planned,[]);
 });
+
+test('strength blocks survive assignment, copy and templates; invalid rounds and separated groups never replace the plan',async()=>{
+ const {db,code}=fixture(),old=process.env.ADMIN_TELEGRAM_CHAT_ID;process.env.ADMIN_TELEGRAM_CHAT_ID='99';
+ try{
+  const e=(name,block,sets=3)=>({name,sets,reps:8,weight:20,...(block?{block}:{})});
+  const exercises=[e('Жим','S1'),e('Тяга','S1'),e('Присед','C1',2),e('Выпад','C1',2),e('Планка','C1',2),e('Икры',null,1)];
+  const plan={title:'Неделя',days:[{title:'День',exercises}]};
+  const run=(op,fields)=>coachAction(token,99,{op,confirm:true,...fields},{db,send:async()=>({})});
+  const first=await run('training_plan',{code:code(1),...plan});
+  assert.deepEqual((await journalDashboard(token,1,db,now)).plan.days[0].exercises,exercises);
+  for(const bad of [
+   [e('Жим','S1')],
+   [e('Жим','S1'),e('Тяга','S1',2)],
+   [e('Жим','S1'),e('Присед'),e('Тяга','S1')],
+   [e('Жим','C1'),e('Тяга','C1')],
+   [e('Жим','bad'),e('Тяга','bad')],
+   Array.from({length:7},(_,i)=>e('Круг '+i,'C1',1))
+  ])await assert.rejects(run('training_plan',{code:code(1),title:'Неверный',days:[{title:'День',exercises:bad}]}),{status:400});
+  assert.deepEqual((await journalDashboard(token,1,db,now)).plan.days[0].exercises,exercises);
+  const saved=await run('template_save',{code:code(1),kind:'strength',name:'Блоки'});
+  await run('template_apply',{code:code(2),kind:'strength',templateId:saved.coach.templates[0].id});
+  assert.deepEqual((await journalDashboard(token,2,db,now)).plan.days[0].exercises,exercises);
+  await run('copy_plan',{code:code(2),kind:'strength',source:code(1)});
+  assert.deepEqual((await journalDashboard(token,2,db,now)).plan.days[0].exercises,exercises);
+  await assert.rejects(run('training_plan',{code:code(1),expectedPlanVersion:'stale',...plan}),{status:409});
+  assert.equal(first.coach.clients.find(c=>c.code===code(1)).trainingPlan.days[0].exercises[0].block,'S1');
+ }finally{if(old===undefined)delete process.env.ADMIN_TELEGRAM_CHAT_ID;else process.env.ADMIN_TELEGRAM_CHAT_ID=old}
+});

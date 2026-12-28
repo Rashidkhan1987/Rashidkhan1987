@@ -17,7 +17,7 @@ test('owner only, signed Telegram non-owner cannot access or mutate coach API',(
  try{
   const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id:1})});
   p.set('hash',createHmac('sha256',createHmac('sha256','WebAppData').update(token).digest()).update([...p].map(([k,v])=>k+'='+v).join('\n')).digest('hex'));
-  for(const action of ['coach_dashboard','coach_action','coach_strength_progress','coach_refine_day']){const r=await handler.fetch(new Request('https://test.example/api/miniapp',{method:'POST',body:JSON.stringify({initData:p.toString(),action,op:'new_client',id:99,confirm:true})}));assert.equal(r.status,403);assert.equal(r.headers.get('cache-control'),'no-store');assert.deepEqual(Object.keys(await r.json()),['error'])}
+  for(const action of ['coach_dashboard','coach_action','coach_strength_progress','coach_refine_day','coach_weekly_report']){const r=await handler.fetch(new Request('https://test.example/api/miniapp',{method:'POST',body:JSON.stringify({initData:p.toString(),action,op:'new_client',id:99,confirm:true})}));assert.equal(r.status,403);assert.equal(r.headers.get('cache-control'),'no-store');assert.deepEqual(Object.keys(await r.json()),['error'])}
  }finally{if(oldToken===undefined)delete process.env.TELEGRAM_BOT_TOKEN;else process.env.TELEGRAM_BOT_TOKEN=oldToken;if(oldEnv===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=oldEnv}
 }));
 test('manual card created once, no duplicate by name, finance idempotency and attendance shared with bot',()=>withOwner(async()=>{
@@ -127,4 +127,34 @@ test('confirmed no-show is owner-only, reversible and never debits an abonnement
  await run('missed_clear',fields);
  const attended=await run('attend',fields);assert.equal(attended.coach.slots.find(s=>s.id===fields.slot).missed,undefined);assert.equal((await a()).units,2);
  await run('attend',fields);assert.equal((await a()).units,2);await assert.rejects(run('missed',fields),{status:409});
+}));
+
+test('weekly report uses all attendance events, correct local week, separate permissions, previous comparisons and no writes',()=>withOwner(async()=>{
+ const {coachWeeklyReport,coachReportRange}=await import('../lib/coachapp.mjs');
+ const {db}=fake(),now=Date.parse('2026-12-30T04:00:00Z'),code=id=>createHmac('sha256',token).update('club-member/v1:'+id).digest('hex').slice(0,16),c=code(1),other=code(2);
+ const member={id:1,until:now+10*86400000,coachProgressOptIn:true,coachProgressSnapshot:{week:'2026-12-28',strength:2,hyrox:1,at:now-1000}};
+ const slot=(id,suffix,extra={})=>({id,at:Date.parse('2026-12-'+suffix+':00+11:00'),booked:c,attended:false,...extra});
+ await db.write(clubPath(token),{version:1,members:{[c]:member,[other]:{id:2,until:member.until}},slots:[slot('done','28T10:00',{attended:true}),slot('missed','29T10:00',{missed:true}),slot('pending','30T09:00'),slot('future','31T18:00'),slot('old','24T11:00',{attended:true})],notified:{}});
+ const visit=(id,date,code=c)=>({id,code,date,kind:'visit',units:0,price:0,paid:0});
+ await db.write(financePath(token),{version:1,events:[visit('visit:done','2026-12-28'),visit('manual','2026-12-29'),visit('visit:old','2026-12-24'),visit('other','2026-12-29',other),visit('future','2026-12-31')]});
+ const sess=(date,weight)=>({date,title:'Private title',exercises:[{name:'Жим',sets:[{weight,reps:10}]},{name:'Планка',sets:[{weight:0,reps:8}]}]});
+ await db.write(journalPath(token,1),{version:1,sessions:[sess('2026-12-20',40),sess('2026-12-24',50),sess('2026-12-28',55),sess('2026-12-29',60),sess('2026-12-31',100)]});
+ await db.write(journalPath(token,2),{version:1,sessions:[sess('2026-12-29',999)]});
+ const read=(period='current',owner=99,client=c,store=db)=>coachWeeklyReport(token,owner,client,period,store,now);
+ await assert.rejects(read('current',1),{status:403});
+ assert.equal(coachReportRange(Date.parse('2026-12-27T13:30:00Z'),'current').start,'2026-12-28');
+ const no=await read();assert.equal(no.visits,2);assert.deepEqual(no.booking,{booked:4,attended:1,missed:1,pending:1,upcoming:1});assert.equal(no.strength,null);assert.equal(no.activity.hyrox,1);
+ const p=await read('previous');assert.equal(p.visits,1);assert.equal(p.activity,null);
+ let row=await db.read(clubPath(token));row.profile.members[c].coachStrengthOptIn=true;await db.write(clubPath(token),row.profile,row.etag);
+ const before=await Promise.all([db.read(clubPath(token)),db.read(financePath(token)),db.read(journalPath(token,1))]);
+ const yes=await read();assert.equal(yes.strength.count,2);assert.equal(yes.strength.sets,4);assert.equal(yes.strength.volume,1150);assert.equal(yes.strength.records,1);assert.deepEqual(yes.strength.changes,[{name:'Жим',previous:50,best:60,delta:10}]);
+ assert.ok(!JSON.stringify(yes).includes('Private title'));assert.equal((await read('previous')).strength.changes[0].previous,40);
+ assert.deepEqual(await Promise.all([db.read(clubPath(token)),db.read(financePath(token)),db.read(journalPath(token,1))]),before);
+ const revoked={...db,read:async path=>{
+  if(path===journalPath(token,1)){const latest=await db.read(clubPath(token));latest.profile.members[c].coachStrengthOptIn=false;await db.write(clubPath(token),latest.profile,latest.etag)}
+  return db.read(path)
+ }};
+ assert.equal((await read('current',99,c,revoked)).strength,null);
+ assert.equal((await read('current',99,other)).strength,null);
+ await assert.rejects(read('bad'),{status:400});
 }));

@@ -184,3 +184,15 @@ test('membership labels do not confuse low balance with debt, and keep true bala
  assert.equal(run("coachMembershipStatus({units:1,debt:0}).kind"),'low');
  assert.equal(run("coachMembershipStatus({units:0,debt:0}).kind"),'empty');
 });
+
+test('client weekly report requests only the selected client/week and drops late results after navigation',async()=>{
+ const {ctx,root,run}=fixture(),calls=[],resolvers=[];ctx.tg={initData:'signed'};
+ ctx.appFetch=async(url,opts)=>{calls.push(JSON.parse(opts.body));return await new Promise(resolve=>resolvers.push(resolve))};
+ run("openCoachClient(model.clients[0].code)");find(root,'Отчёт за неделю').click();
+ assert.equal(calls[0].period,'current');assert.equal(calls[0].action,'coach_weekly_report');assert.equal(calls[0].code,'a000000000000001');
+ find(root,'Прошлая неделя').click();assert.equal(calls[1].period,'previous');
+ const response=(visits,strength=null)=>({ok:true,json:async()=>({start:'2026-12-21',end:'2026-12-27',visits,booking:{booked:1,attended:1,missed:0,pending:0,upcoming:0},activity:null,strength})});
+ resolvers[1](response(3));await new Promise(r=>setImmediate(r));assert.ok(has(root,'Посещаемость'));assert.equal(has(root,'Рабочие веса'),false);
+ resolvers[0](response(99,{count:99,sets:1,reps:1,volume:1,records:1,compared:1,changes:[]}));await new Promise(r=>setImmediate(r));assert.equal(has(root,'Рабочие веса'),false);
+ find(root,'Эта неделя').click();find(root,'Назад').click();resolvers[2](response(99));await new Promise(r=>setImmediate(r));assert.equal(has(root,'Посещаемость'),false);
+});

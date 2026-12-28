@@ -254,6 +254,7 @@ const programView=(()=>{
   const hero=node('div','hero'),total=node('strong','count'),progress=node('progress','progress');progress.max=1;progress.value=0;progress.setAttribute('aria-label','Прогресс упражнений');
   const equipment=node('span','equipment');
   hero.append(node('h3','heading',draft.title),equipment);
+  if(typeof strengthBlockLabel==='function'&&draft.exercises?.some(e=>strengthBlockLabel(e.block)))hero.append(node('small','block-instruction','В блоке выполняй по одному подходу каждого упражнения по порядку. Отмечай упражнение после всех кругов; отдых можно запускать вручную.'));
   const meta=form.querySelector('details'),rest=form.querySelector('.rest-tracker');
   hero.append(tracker.dial);
   form.classList.add('pv-session','pv-inline');
@@ -396,6 +397,8 @@ const programView=(()=>{
      picture.setAttribute('aria-label',picture.exercise?'Нажми для инструкции, удерживай для быстрого просмотра: '+e.name:'');
      picture.replaceChildren(e?figure(e):node('span','num',String(i+1).padStart(2,'0')));
      title.textContent=e?.id==='smith-bench'?e.name:lastName||'Новое упражнение';
+     const block=typeof strengthBlockLabel==='function'?strengthBlockLabel(source.block):'';
+     if(block)title.append(node('small','block-label',block));
     }
     const done=sets.filter(s=>s.done).length,all=done>0&&done===sets.length;
     const current=sets.find(s=>!s.done)||sets.at(-1);

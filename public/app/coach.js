@@ -22,7 +22,7 @@ async function coachRequest(action,extra={}){
 }
 async function loadCoach(){
  if(!data?.isOwner)return;
- if(coachData&&coachClientTab!=='progress')renderCoach();
+ if(coachData&&!['progress','report'].includes(coachClientTab))renderCoach();
  if(await coachRequest('coach_dashboard'))renderCoach();
 }
 async function mutate(op,extra={}){
@@ -200,7 +200,7 @@ function renderClientOverview(c,root){
  else {const b=btn('✓ Отметить посещение',()=>{},'primary');b.disabled=true;attendance.append(b,el('small','Нет записанных занятий, ожидающих отметки.'))}
  root.append(attendance);
  const shortcuts=el('div',undefined,'coach-client-shortcuts'),upcoming=clientUpcoming(c),planCount=Number(!!c.trainingPlan)+Number(!!c.hyroxPlan);
- shortcuts.append(clientLink('Программа тренировок',planCount?['','1 направление','2 направления'][planCount]+' · редактирование':'Назначить план','plans'),clientLink('Прогресс',c.strengthShared?'Рабочие веса и динамика':c.progress?'Сводка активности':'Доступ по согласию клиента','progress'),clientLink('Расписание',upcoming.length?cdate(upcoming[0].at):'Нет ближайших записей','schedule'),clientLink('Абонемент',c.debt>0?'К оплате '+rub(c.debt):'Оплата и история','billing'));
+ shortcuts.append(clientLink('Программа тренировок',planCount?['','1 направление','2 направления'][planCount]+' · редактирование':'Назначить план','plans'),clientLink('Прогресс',c.strengthShared?'Рабочие веса и динамика':c.progress?'Сводка активности':'Доступ по согласию клиента','progress'),clientLink('Отчёт за неделю','Посещения и динамика по данным клиента','report'),clientLink('Расписание',upcoming.length?cdate(upcoming[0].at):'Нет ближайших записей','schedule'),clientLink('Абонемент',c.debt>0?'К оплате '+rub(c.debt):'Оплата и история','billing'));
  root.append(shortcuts);
  if(!c.manual)root.append(clientMessage(c));
  const detail=el('details',undefined,'profile-disclosure coach-client-settings');detail.append(el('summary','Настройки клиента'),el('p',c.manual?'Ручная карточка · без Telegram':'Подключён через Telegram','muted'),el('p','Код: '+c.code.slice(0,8),'muted'),btn('Изменить имя',()=>showEditor('Имя клиента',[{key:'name',label:'Имя или псевдоним',maxLength:40,value:c.name}],'rename',{code:c.code})));
@@ -248,9 +248,46 @@ function renderClientProgress(c,root){
  const m=card(),out=el('p','Профиль показывается только с согласия клиента.','muted');
  m.append(el('h3','Спортивная память'),btn('Посмотреть профиль',async()=>{out.textContent='Загрузка…';try{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action:'coach_memory',code:c.code}),cache:'no-store'});const x=await r.json();if(!r.ok)throw Error(x.error);if(current())out.textContent=x.shared?Object.entries(x.attrs).map(([k,v])=>(sportMemoryLabels[k]||k)+': '+v).join(' · ')||'Профиль пока пуст.':'Клиент не предоставил доступ.'}catch(e){if(current())out.textContent=e.message||'Недоступно.'}}),out);root.append(m);
 }
+function renderClientReport(c,root){
+ const generation=coachProgressGeneration,filters=el('div',undefined,'coach-report-filters'),result=el('div',undefined,'coach-report-result');
+ let request=0,period='current';
+ const current=()=>data?.isOwner&&generation===coachProgressGeneration&&coachClient===c.code&&coachClientTab==='report'&&(typeof tab==='undefined'||tab==='coach');
+ const fmt=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:2}),short=d=>d.split('-').reverse().join('.');
+ const choices=[['current','Эта неделя'],['previous','Прошлая неделя']];
+ const paint=out=>{
+  const b=out.booking||{},attendance=card();attendance.classList.add('coach-report-card');
+  attendance.append(el('h3','Посещаемость'),coachStats([['Посещений по учёту',out.visits],['Подтверждено из записей',b.attended],['Пропуски',b.missed],['Без отметки',b.pending]],'stats coach-report-stats'),el('p','Записей: '+b.booked+' · предстоящих: '+b.upcoming,'muted'),el('small','Посещения по учёту могут включать занятия без записи. Без отметки — не пропуск.','muted'));
+  const diary=card();diary.classList.add('coach-report-card');diary.append(el('h3','Выполненные тренировки'));
+  if(out.strength){const st=out.strength;
+   diary.append(coachStats([['Силовых тренировок',st.count],['Подходов',st.sets],['Повторений',st.reps],['Объём, кг',fmt(st.volume)]],'stats coach-report-stats'),el('small','Только сохранённые записи дневника.','muted'));
+  }else diary.append(el('p',c.manual?'Ручная карточка: личный дневник не подключён.':'Личный дневник недоступен: клиент не предоставил доступ к рабочим весам.','muted'));
+  if(out.activity){diary.append(el('p','Сводка клиента: силовые '+out.activity.strength+' дн. · HYROX '+out.activity.hyrox+' дн.'),el('small','Сводка по дням, обновлена '+cdate(out.activity.at)+'.','muted'))}
+  else diary.append(el('small','Сводки активности за эту неделю нет.','muted'));
+  result.replaceChildren(el('p',short(out.start)+' — '+short(out.end)+' · Сахалин','coach-report-range'),attendance,diary);
+  if(out.strength){const st=out.strength,trend=card();trend.classList.add('coach-report-card');
+   trend.append(el('h3','Рабочие веса'),el('p','Новых максимумов: '+st.records+' · сравнимых упражнений: '+st.compared,'muted'));
+   if(!st.changes?.length)trend.append(el('p','Недостаточно записей до и в выбранную неделю для сравнения.','muted'));
+   else for(const x of st.changes){const row=el('div',undefined,'coach-report-trend'),meta=el('div'),value=el('strong',(x.delta>0?'+':'')+fmt(x.delta)+' кг',x.delta>0?'coach-report-gain':'muted');meta.append(el('strong',x.name),el('small',fmt(x.previous)+' → '+fmt(x.best)+' кг','muted'));row.append(meta,value);trend.append(row)}
+   trend.append(el('small','Лучший вес недели относительно прежнего максимума в сохранённой истории, не тест силы. Сопоставлены одинаковые названия упражнений. До 6 сравнений.','muted'));result.append(trend);
+  }
+ };
+ const load=async next=>{
+  period=next;const serial=++request;
+  for(const b of filters.children){const active=b.dataset.period===period;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))}
+  result.replaceChildren(el('p','Формируем отчёт…','muted'));
+  try{
+   const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'coach_weekly_report',code:c.code,period})}),out=await r.json();
+   if(!current()||request!==serial)return;
+   if(!r.ok||!out.booking||typeof out.visits!=='number')throw Error(out.error||'Не удалось загрузить отчёт.');
+   paint(out);
+  }catch(e){if(current()&&request===serial)result.replaceChildren(el('p',e.message||'Отчёт недоступен.','muted'),btn('Повторить',()=>load(period)))}
+ };
+ for(const [id,label] of choices){const b=btn(label,()=>load(id),'coach-report-period');b.dataset.period=id;filters.append(b)}
+ root.append(filters,result);load(period);
+}
 function leaveCoachProgress(){
  coachProgressGeneration++;
- if(coachClientTab==='progress'||coachTab==='today'){coachClientTab='overview';rootCoach().replaceChildren()}
+ if(['progress','report'].includes(coachClientTab)||coachTab==='today'){coachClientTab='overview';rootCoach().replaceChildren()}
 }
 function removeCoachClient(c){
  const question='Удалить клиента «'+c.name+'» ('+c.code.slice(0,8)+')? Карточка, планы и записи в клубе будут удалены без отмены. Финансовый учёт сохранится.';
@@ -317,7 +354,7 @@ function renderClientBilling(c,root){
  if(c.voidable)history.append(action('Отменить последнюю оплату или абонемент','Отменить последнюю финансовую запись? Это корректировка учёта, не возврат денег.','void',{code:c.code,target:c.voidable,nonce:nonce()}));root.append(history);
 }
 function renderClient(c,root){
- const titles={overview:'Клиент',plans:'Программа тренировок',strength:'Силовые',hyrox:'HYROX',billing:'Абонемент',schedule:'Расписание',progress:'Прогресс'};
+ const titles={overview:'Клиент',plans:'Программа тренировок',strength:'Силовые',hyrox:'HYROX',billing:'Абонемент',schedule:'Расписание',progress:'Прогресс',report:'Отчёт за неделю'};
  const heading=el('div',undefined,'coach-detail-head coach-client-header'),back=btn('‹',()=>{
   const go=()=>{if(coachEditor){coachEditor=null;renderCoach()}else if(coachClientTab==='overview'){const destination=coachClientReturn;coachClient=null;coachClientReturn=null;if(destination==='schedule')coachTab='schedule';renderCoach()}else clientSection(['strength','hyrox'].includes(coachClientTab)?'plans':'overview');window.scrollTo?.(0,0)};
   if(coachEditor)confirmCoach('Закрыть редактор без сохранения?',go);else go();
@@ -333,6 +370,7 @@ function renderClient(c,root){
  else if(coachClientTab==='strength'||coachClientTab==='hyrox')renderClientPlan(c,root,coachClientTab);
  else if(coachClientTab==='schedule')renderClientSchedule(c,root);
  else if(coachClientTab==='progress')renderClientProgress(c,root);
+ else if(coachClientTab==='report')renderClientReport(c,root);
  else renderClientOverview(c,root);
 }
 function visitLabel(c){
