@@ -1,10 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac,randomUUID} from 'node:crypto';
-import {coachDashboard,coachAction} from '../lib/coachapp.mjs';
+import {coachDashboard,coachAction,coachStrengthProgress,coachRefineDay} from '../lib/coachapp.mjs';
 import {miniDashboard} from '../lib/miniapp.mjs';
 import {clubPath,clubUpdate} from '../lib/club.mjs';
-import {loadFinance,account} from '../lib/finance.mjs';
+import {loadFinance,account,financePath} from '../lib/finance.mjs';
+import {communityAction} from '../lib/community.mjs';
+import {journalPath} from '../lib/journal.mjs';
 import handler from '../api/miniapp.js';
 const token='coach-test-token';
 const withOwner=async fn=>{const old=process.env.ADMIN_TELEGRAM_CHAT_ID;process.env.ADMIN_TELEGRAM_CHAT_ID='99';try{await fn()}finally{if(old===undefined)delete process.env.ADMIN_TELEGRAM_CHAT_ID;else process.env.ADMIN_TELEGRAM_CHAT_ID=old}};
@@ -15,7 +17,7 @@ test('owner only, signed Telegram non-owner cannot access or mutate coach API',(
  try{
   const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id:1})});
   p.set('hash',createHmac('sha256',createHmac('sha256','WebAppData').update(token).digest()).update([...p].map(([k,v])=>k+'='+v).join('\n')).digest('hex'));
-  for(const action of ['coach_dashboard','coach_action']){const r=await handler.fetch(new Request('https://test.example/api/miniapp',{method:'POST',body:JSON.stringify({initData:p.toString(),action,op:'new_client',id:99,confirm:true})}));assert.equal(r.status,403);assert.equal(r.headers.get('cache-control'),'no-store');assert.deepEqual(Object.keys(await r.json()),['error'])}
+  for(const action of ['coach_dashboard','coach_action','coach_strength_progress','coach_refine_day']){const r=await handler.fetch(new Request('https://test.example/api/miniapp',{method:'POST',body:JSON.stringify({initData:p.toString(),action,op:'new_client',id:99,confirm:true})}));assert.equal(r.status,403);assert.equal(r.headers.get('cache-control'),'no-store');assert.deepEqual(Object.keys(await r.json()),['error'])}
  }finally{if(oldToken===undefined)delete process.env.TELEGRAM_BOT_TOKEN;else process.env.TELEGRAM_BOT_TOKEN=oldToken;if(oldEnv===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=oldEnv}
 }));
 test('manual card created once, no duplicate by name, finance idempotency and attendance shared with bot',()=>withOwner(async()=>{
@@ -53,4 +55,54 @@ test('publication status is owner-only and does not include the Telegram destina
  assert.equal(result.publication,'channel');
  assert.ok(!JSON.stringify(result).includes('-10012345'));
  assert.equal((await miniDashboard(token,1,db)).publication,undefined);
+}));
+
+test('client must separately authorize read-only weights; summary consent is not enough, revocation stops access',()=>withOwner(async()=>{
+ const {db,run}=fake(),now=Date.now();
+ for(const id of [1,2])await clubUpdate({callback_query:{id:'x',data:'club:join',from:{id},message:{chat:{type:'private',id},message_id:1}}},token,{db,send:async()=>({}),adminId:99});
+ const code=id=>createHmac('sha256',token).update('club-member/v1:'+id).digest('hex').slice(0,16);
+ const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Sakhalin',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+ const session={title:'Private title',date:day,id:'private',savedAt:now,exercises:[{name:'Жим',sets:[{weight:60,reps:8,private:'secret'}]}]};
+ await db.write(journalPath(token,1),{version:1,sessions:[session],planned:[{date:day,kind:'personal'}]});
+ await db.write(journalPath(token,2),{version:1,sessions:[{...session,exercises:[{name:'Тяга',sets:[{weight:99,reps:1}]}]}]});
+ const opt=(action,enabled,confirm=true)=>communityAction(token,1,action,{enabled,confirm},{db,now});
+ const read=(id=99,c=code(1))=>coachStrengthProgress(token,id,c,db,now);
+ await opt('community_coach',true);await assert.rejects(read(),{status:403});
+ await assert.rejects(opt('community_coach_strength',true,false),{status:400});
+ await opt('community_coach_strength',true);
+ assert.equal((await coachDashboard(token,99,db,now)).clients.find(c=>c.code===code(1)).strengthShared,true);
+ const out=await read();assert.deepEqual(out,{sessions:[{date:day,exercises:[{name:'Жим',sets:[{weight:60,reps:8}]}]}]});
+ await assert.rejects(read(2),{status:403});await assert.rejects(read(99,code(2)),{status:403});await assert.rejects(read(99,'unknown'),{status:403});
+ await opt('community_coach_strength',false);await assert.rejects(read(),{status:403});
+ assert.deepEqual((await db.read(journalPath(token,1))).profile.sessions,[session]);
+ assert.equal((await opt('community_coach',true)).community.coachOptIn,true);
+ assert.equal((await coachDashboard(token,99,db,now)).clients.find(c=>c.code===code(1)).strengthShared,false);
+}));
+test('month visits are computed from all finance events, not the last 30 operations',()=>withOwner(async()=>{
+ const {db,run}=fake();await run('new_client',{name:'Тестовый',nonce:randomUUID()});
+ const c=(await coachDashboard(token,99,db)).clients[0].code,now=Date.parse('2026-12-28T05:00:00Z');
+ const events=Array.from({length:32},(_,i)=>({id:'v'+i,code:c,date:'2026-12-01',kind:'visit',units:0,paid:0,price:0}));
+ events.unshift({id:'old',code:c,date:'2026-11-30',kind:'visit',units:0,paid:0,price:0});await db.write(financePath(token),{version:1,events});
+ const item=(await coachDashboard(token,99,db,now)).clients[0];
+ assert.equal(item.monthVisits,32);assert.equal(item.visits,33);assert.equal(item.history.length,30);
+}));
+
+test('owner-only AI day refinement returns an anonymized preview; applying requires unchanged client plan',()=>withOwner(async()=>{
+ const {db,run}=fake();await run('new_client',{name:'Пример',nonce:randomUUID()});
+ const c=(await coachDashboard(token,99,db)).clients[0].code;
+ const exercises=['Жим штанги лёжа','Тяга верхнего блока','Горизонтальная тяга сидя','Разгибание рук на блоке','Сгибание рук с гантелями'].map(name=>({name,sets:2,reps:8,weight:30}));
+ const original={title:'Личный заголовок',days:[{title:'День 1',exercises},{title:'День 2',exercises}]};
+ const saved=await run('training_plan',{code:c,...original});
+ const version=saved.coach.clients[0].trainingPlanVersion;
+ const body={code:c,expectedPlanVersion:version,day:0,goal:'Добавь упражнение',adult:true,consent:true,level:'intermediate',equipment:'gym'};
+ let calls=0,claims=0;
+ const opts={db,auth:'test',quota:async(t,id)=>{assert.equal(id,99);claims++;return true},generate:async input=>{calls++;assert.equal(input.edit.day,0);assert.ok(!JSON.stringify(input).includes('Личный заголовок'));assert.ok(!JSON.stringify(input).includes('weight'));assert.equal(input.edit.week[0][0].id,'bench');return {ok:true,add:[{id:'lateral',sets:2,reps:10}],changes:[]}}};
+ const ask=(id=99,fields={})=>coachRefineDay(token,id,{...body,...fields},opts);
+ await assert.rejects(ask(1),{status:403});await assert.rejects(ask(99,{consent:false}),{status:400});await assert.rejects(ask(99,{goal:'@name Добавь'}),{status:400});
+ assert.equal(calls,0);assert.equal(claims,0);
+ const result=await ask();assert.equal(calls,1);assert.equal(claims,1);assert.equal(result.workout.exercises.length,6);assert.equal(result.workout.exercises[0].weight,30);assert.equal(result.workout.exercises.at(-1).weight,null);
+ assert.deepEqual((await coachDashboard(token,99,db)).clients[0].trainingPlan,{version:2,...original});
+ const applied=await run('training_plan',{code:c,title:original.title,days:[result.workout,original.days[1]],expectedPlanVersion:version});
+ assert.equal(applied.coach.clients[0].trainingPlan.days[0].exercises.length,6);assert.deepEqual(applied.coach.clients[0].trainingPlan.days[1],original.days[1]);
+ await assert.rejects(run('training_plan',{code:c,...original,expectedPlanVersion:version}),{status:409});await assert.rejects(ask(),{status:409});
 }));

@@ -80,7 +80,7 @@ function leaveStrengthProgress(){
  strengthProgressGeneration++;
  $('progress-content').replaceChildren();$('progress-status').textContent='';
 }
-function renderStrengthProgress(root,sessions,{local=false,today=dayKey(Date.now())}={}){
+function renderStrengthProgress(root,sessions,{local=false,coachView=false,today=dayKey(Date.now())}={}){
  const filters=el('div',undefined,'sp-filters'),range=el('p',undefined,'sp-range'),metrics=el('div',undefined,'sp-metrics');
  const chart=el('article',undefined,'sp-card sp-chart'),records=el('article',undefined,'sp-card sp-records'),note=el('p',local?'Только сохранённые на этом устройстве тренировки (до 30 записей).':'По сохранённому дневнику (до 60 тренировок). Год может быть неполным.','sp-note');
  let period=30,selected=null,model,showAll=false;
@@ -91,7 +91,7 @@ function renderStrengthProgress(root,sessions,{local=false,today=dayKey(Date.now
  const paintChart=()=>{
   chart.replaceChildren(el('h2','Динамика силы'));
   if(!model.series.length){
-   chart.append(el('p','За этот период нет записей с отягощением. Выбери другой период или сохрани тренировку.','sp-empty'));return;
+   chart.append(el('p',coachView?'За этот период у клиента нет записей с отягощением. Выбери другой период.':'За этот период нет записей с отягощением. Выбери другой период или сохрани тренировку.','sp-empty'));return;
   }
   const pick=el('select');pick.setAttribute('aria-label','Упражнение');
   if(!model.series.some(x=>x.id===selected))selected=model.series[0].id;

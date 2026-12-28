@@ -1,0 +1,37 @@
+/* Compact owner-only client workspace. No styles reach the home screen. */
+#coach:has(.coach-client-header)>:is(.garmin-heading,.muted,#coach-tabs){display:none}
+#coach:has(.coach-client-header) #coach-status:empty{display:none}
+#coach:has(.coach-client-header) #coach-content{gap:9px}
+#coach .coach-client-header{display:flex;align-items:center;gap:8px;background:var(--lime);color:#111;border-radius:12px;min-height:54px;padding:5px 8px;margin:0}
+#coach .coach-client-header-copy{flex:1;min-width:0}
+#coach .coach-client-header h2{font-size:clamp(17px,5vw,22px);font-weight:850;line-height:1.2;color:#111;letter-spacing:-.025em;margin:0;overflow-wrap:anywhere}
+#coach .coach-client-header small{display:block;font-size:12px;line-height:1.25;color:#473c05;overflow-wrap:anywhere}
+#coach .coach-client-refresh{background:#1112;color:#111;font-size:24px;border-radius:50%;min-width:44px;min-height:44px;padding:0}
+#coach .coach-client-header button:focus-visible{outline-color:#111}
+#coach .coach-client-summary{display:flex;align-items:center;gap:12px;padding:12px 3px 5px;min-width:0}
+#coach .coach-client-summary .coach-client-avatar{width:54px;height:54px;font-size:24px}
+#coach .coach-client-identity{display:grid;gap:4px;min-width:0}
+#coach .coach-client-identity h2{font-size:21px;line-height:1.1;letter-spacing:-.03em;margin:0;overflow-wrap:anywhere}
+#coach .coach-client-identity small{font-size:12px;color:#bdbdbd;overflow-wrap:anywhere}
+#coach .coach-client-state{color:#ffd500;font-size:12px;font-weight:650}
+#coach .coach-client-state.active{color:#92dca7}
+#coach .coach-client-metrics{margin:0;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#coach .coach-client-metrics article{padding:12px;border-radius:13px;display:grid;gap:5px;min-width:0}
+#coach .coach-client-metrics article strong{font-size:31px;color:var(--lime);margin:0;overflow-wrap:anywhere}
+#coach .coach-client-attend{display:grid;gap:6px}
+#coach .coach-client-attend small{font-size:12px;color:#bdbdbd;text-align:center}
+#coach .coach-client-attend button,#coach .coach-client-shortcuts button{min-height:50px}
+#coach .coach-client-attend button:disabled{opacity:.5}
+#coach .coach-client-shortcuts{display:grid;gap:6px}
+#coach .coach-client-link{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 13px;text-align:left;border:1px solid #383838;background:#202020;border-radius:12px;width:100%;min-width:0}
+#coach .coach-link-copy{display:grid;gap:4px;min-width:0}
+#coach .coach-link-copy strong{font-size:16px;font-weight:750;line-height:1.2;overflow-wrap:anywhere}
+#coach .coach-link-copy small{font-size:12px;color:#bdbdbd;line-height:1.25;overflow-wrap:anywhere}
+#coach .coach-client-link .coach-client-arrow{flex:none}
+#coach .coach-client-settings{padding:0 10px;border:1px solid #383838;border-radius:12px;background:#202020}
+#coach .coach-client-settings summary{padding:11px 0;min-height:44px;cursor:pointer;font-size:14px;color:#ddd}
+#coach .coach-client-settings button{display:block;width:100%;margin:8px 0}
+#coach .coach-booking-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-top:1px solid #ffffff19;flex-wrap:wrap}
+#coach .coach-booking-row strong{font-size:14px}
+#coach .coach-booking-row button{min-height:44px}
+#coach .coach-strength-progress:empty{display:none}
