@@ -78,3 +78,21 @@ test('daily nutrition totals use Sakhalin, include older rows and preserve priva
  assert.deepEqual((await read(1)).totals.kcal,[0,0]);
  await p(1,'food_goals_clear',{confirm:true});assert.deepEqual((await read(1)).goals,{});
 });
+
+test('recovery check-in is private by default, one per day, isolated, editable and independently revocable',async()=>{
+ const {db,c}=setup();
+ const initial=(await c(1,'community_dashboard',{})).community;assert.deepEqual(initial.recovery,[]);assert.equal(initial.aiOptIn,false);assert.equal(initial.recoveryOptIn,false);
+ const body={confirm:true,sleep:'good',energy:'medium',wellbeing:'good'};
+ await assert.rejects(c(1,'community_recovery_save',{...body,confirm:false}),{status:400});
+ await assert.rejects(c(1,'community_recovery_save',{...body,sleep:'bad'}),{status:400});
+ const first=(await c(1,'community_recovery_save',body)).community.recovery;
+ assert.equal(first.length,1);assert.equal(first[0].score,'medium');
+ const updated=(await c(1,'community_recovery_save',{...body,energy:'tired'})).community.recovery;assert.equal(updated.length,1);assert.equal(updated[0].score,'tired');
+ assert.deepEqual((await c(2,'community_dashboard',{})).community.recovery,[]);
+ await c(1,'community_coach_recovery',{confirm:true,enabled:true});
+ assert.equal((await c(1,'community_dashboard',{})).community.aiOptIn,false);
+ await c(1,'community_coach_ai',{confirm:true,enabled:true});
+ await c(1,'community_coach_recovery',{confirm:true,enabled:false});
+ const out=(await c(1,'community_dashboard',{})).community;assert.equal(out.recoveryOptIn,false);assert.equal(out.aiOptIn,true);assert.equal(out.recovery.length,1);
+ assert.deepEqual((await c(1,'community_recovery_clear',{confirm:true})).community.recovery,[]);
+});

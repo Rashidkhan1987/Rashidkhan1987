@@ -22,7 +22,7 @@ async function coachRequest(action,extra={}){
 }
 async function loadCoach(){
  if(!data?.isOwner)return;
- if(coachData&&!['progress','report'].includes(coachClientTab))renderCoach();
+ if(coachData&&!['progress','report','insights'].includes(coachClientTab))renderCoach();
  if(await coachRequest('coach_dashboard'))renderCoach();
 }
 async function mutate(op,extra={}){
@@ -139,6 +139,81 @@ function coachActivityPanel(now){
  }
  records.append(controls,content);panel.append(records);return panel;
 }
+function coachMonitorPanel(now){
+ const panel=card();panel.classList.add('gs-ai-monitor');
+ panel.append(el('h2','GS AI COACH'),el('small','Кому уделить внимание','muted'));
+ const clients=coachData.clients,missed=new Set(coachData.slots.filter(s=>s.client&&s.missed&&!s.attended&&s.at<=now&&s.at>=now-7*86400000).map(s=>s.client));
+ const focus=clients.map(c=>{
+  const reasons=[];
+  if(c.recovery?.latest?.score==='tired')reasons.push('Последняя самооценка: усталость / плохое самочувствие');
+  if(missed.has(c.code))reasons.push('Подтверждённый пропуск за 7 дней');
+  if(visitFilter(c,'inactive',dayKey(now)))reasons.push('Нет отмеченного посещения 7+ дней');
+  return {c,reasons};
+ }).filter(x=>x.reasons.length).sort((a,b)=>b.reasons.length-a.reasons.length||a.c.name.localeCompare(b.c.name,'ru'));
+ if(!focus.length)panel.append(el('p','Нет отмеченных сигналов. Отсутствие отметок не означает хорошее восстановление.','muted'));
+ else {
+  const list=el('div',undefined,'gs-ai-monitor-list');
+  function show(limit){
+   list.replaceChildren();
+   for(const {c,reasons} of focus.slice(0,limit)){
+    const row=btn(undefined,()=>openCoachClient(c.code,'insights'),'ca-record-row'),info=el('span',undefined,'ca-record-meta');info.append(el('strong',c.name),el('small',reasons.join(' · ')));row.append(info,el('span','›'));list.append(row);
+   }
+   if(limit<focus.length)list.append(btn('Показать всех · '+focus.length,()=>show(focus.length)));
+  }
+  show(4);panel.append(list);
+ }
+ panel.append(el('small','Только отметки клиентов и учёт клуба, не диагноз и не оценка дисциплины.','muted'),btn('Все клиенты',()=>{coachFilter='all';coachQuery='';coachOpenTab('clients')},'secondary'));
+ return panel;
+}
+const gsReviewLabels={
+ attendance:'Обсудить подтверждённые пропуски и удобное расписание.',
+ marking:'Сверить прошедшие записи без отметок. Не считать их пропусками.',
+ records:'Обсудить новые записанные максимумы, технику и сопоставимость подходов.',
+ load:'Проверить распределение объёма и отдыха по дням. Не увеличивать нагрузку автоматически.',
+ diary:'Уточнить полноту дневника перед выводами о прогрессе.',
+ schedule:'Согласовать следующий тренировочный цикл и удобные дни.'
+};
+function renderClientInsights(c,root){
+ const generation=coachProgressGeneration,box=el('div',undefined,'gs-ai-insights');let serial=0,inFlight=false;
+ const current=()=>data?.isOwner&&generation===coachProgressGeneration&&coachClient===c.code&&coachClientTab==='insights'&&(typeof tab==='undefined'||tab==='coach');
+ const fmt=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:2});
+ const metric=(label,prev,cur)=>{const row=el('div',undefined,'gs-ai-metric');row.append(el('span',label),el('strong',prev==null?'—':fmt(prev)),el('strong',cur==null?'—':fmt(cur)));return row};
+ function paint(out){
+  const a=out.current,b=out.previous,stats=card();stats.classList.add('gs-ai-compare');
+  stats.append(el('h3','Прогресс · две недели'),el('p','Предыдущая: '+b.start+' — '+b.end+' · текущая: '+a.start+' — '+a.end,'muted'));
+  const heads=el('div',undefined,'gs-ai-metric gs-ai-metric-header');heads.append(el('span','Показатель'),el('span','Прошлая'),el('span','Текущая'));stats.append(heads,
+   metric('Посещения',b.visits,a.visits),metric('Пропуски',b.booking.missed,a.booking.missed),metric('Без отметки',b.booking.pending,a.booking.pending),metric('Силовые записи',b.strength?.count,a.strength?.count),metric('Подходы',b.strength?.sets,a.strength?.sets),metric('Объём, кг',b.strength?.volume,a.strength?.volume),metric('Новые максимумы',b.strength?.records,a.strength?.records),metric('HYROX, дни',b.activity?.hyrox,a.activity?.hyrox),el('small','— нет разрешённых данных. Текущая неделя может быть неполной. Отсутствие записей не равно отсутствию тренировок.','muted'));
+  const recovery=card();recovery.append(el('h3','Восстановление · 7 дней'));
+  if(out.recovery?.latest){
+   const x=out.recovery.latest,names={good:'Хорошо',medium:'Средне',tired:'Требует внимания'};
+   recovery.append(el('p','Последняя отметка · '+x.date),el('strong',names[x.score],x.score==='tired'?'gs-ai-caution':'accent'),el('p','Отметок: '+out.recovery.count+' · с низкой самооценкой: '+out.recovery.tired));
+   if(x.sleep)recovery.append(el('p','Сон: '+names[x.sleep]+' · энергия: '+names[x.energy]+' · самочувствие: '+names[x.wellbeing]));
+   if(x.score==='tired')recovery.append(el('p','Обсуди самочувствие до нагрузки; при плохом самочувствии тренировку лучше отложить.','gs-ai-caution'));
+  }else recovery.append(el('p',out.recovery?'Нет отметок за последние 7 дней.':'Клиент не поделился самооценкой.','muted'));
+  recovery.append(el('small','Самооценка, не медицинская диагностика. Не передаётся ИИ.','muted'));
+  const suggestions=card();suggestions.classList.add('gs-ai-topics');suggestions.append(el('h3',out.priorities?'Приоритеты ИИ':'Что проверить тренеру'));
+  for(const key of out.priorities||out.topics||[])if(gsReviewLabels[key])suggestions.append(el('p','• '+gsReviewLabels[key]));
+  suggestions.append(el('small','Только рекомендации. Программа не меняется автоматически.','muted'));
+  if(out.aiShared)suggestions.append(btn(out.priorities?'Обновить анализ ИИ':'Проанализировать с ИИ',()=>confirmCoach('Запросить ИИ-анализ обезличенных показателей с учётом разрешений клиента? Используется общий лимит ИИ.',()=>load(true)),'primary'));
+  else suggestions.append(el('p','Анализ ИИ доступен после отдельного разрешения клиента: Профиль → Достижения и сводка тренеру → GS AI COACH.','muted'));
+  if(c.trainingPlan&&c.trainingPlanVersion)suggestions.append(btn('Доработать день программы',()=>{
+   coachClientTab='strength';coachEditor={op:'refine_day',withInsights:out.aiShared===true,goal:'Проверь распределение подходов и повторений, сохрани упражнения и не увеличивай нагрузку без необходимости.'};renderCoach();
+  },'secondary'));
+  else suggestions.append(btn('Открыть программу',()=>clientSection('plans'),'secondary'));
+  box.replaceChildren(stats,recovery,suggestions,btn('Отчёт за неделю и PDF',()=>clientSection('report'),'secondary'));
+ }
+ async function load(ai=false){
+  if(!current()||inFlight)return;inFlight=true;const n=++serial;
+  if(!ai)box.replaceChildren(el('p','Загружаем актуальную статистику…','muted'));
+  // Replace the pending panel to prevent accidental double paid requests.
+  if(ai)box.replaceChildren(el('p','ИИ анализирует статистику…','muted'));
+  try{
+   const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'coach_insights',code:c.code,ai,confirm:ai})}),out=await r.json();
+   if(!current()||n!==serial)return;if(!r.ok||!out.current?.booking||!out.previous?.booking)throw Error(out.error||'Не удалось загрузить анализ.');paint(out);
+  }catch(e){if(current()&&n===serial)box.replaceChildren(el('p',e.message||'Анализ недоступен.','muted'),btn('Вернуться к статистике',()=>load(false)))}finally{inFlight=false}
+ }
+ root.append(box);load(false);
+}
 function renderCoachToday(root){
  const now=Date.now(),today=dayKey(now),slots=coachData.slots.filter(s=>dayKey(s.at)===today),pending=pendingAttendance();
  const heading=el('div',undefined,'coach-today-heading');heading.append(el('h2',date(now,{weekday:'long',day:'numeric',month:'long'})),el('span','Сахалин','muted'));root.append(heading);
@@ -148,7 +223,7 @@ function renderCoachToday(root){
   const section=el('div',undefined,'section-title');section.append(el('h2','Отметить посещение'));if(pending.length>5)section.append(btn('Все '+pending.length,()=>{coachScheduleDay=dayKey(Date.now());coachPendingOpen=true;coachOpenTab('schedule')},'text-button'));root.append(section);
   const list=el('div',undefined,'coach-stack');for(const s of pending.slice(0,5))list.append(attendanceCard(s));root.append(list);
  }
- root.append(coachActivityPanel(now));
+ root.append(coachMonitorPanel(now),coachActivityPanel(now));
  const section=el('div',undefined,'section-title');section.append(el('h2','Расписание сегодня'),btn('Открыть',()=>{coachScheduleDay=dayKey(Date.now());coachOpenTab('schedule')},'text-button'));root.append(section);
  const upcoming=slots.filter(s=>s.at>now),list=el('div',undefined,'coach-stack');
  if(!upcoming.length){const c=card();c.append(el('p','На сегодня нет предстоящих тренировок.'));const next=coachData.slots.find(s=>s.at>now);if(next)c.append(el('p','Ближайшее время: '+cdate(next.at)));list.append(c)}
@@ -200,7 +275,7 @@ function renderClientOverview(c,root){
  else {const b=btn('✓ Отметить посещение',()=>{},'primary');b.disabled=true;attendance.append(b,el('small','Нет записанных занятий, ожидающих отметки.'))}
  root.append(attendance);
  const shortcuts=el('div',undefined,'coach-client-shortcuts'),upcoming=clientUpcoming(c),planCount=Number(!!c.trainingPlan)+Number(!!c.hyroxPlan);
- shortcuts.append(clientLink('Программа тренировок',planCount?['','1 направление','2 направления'][planCount]+' · редактирование':'Назначить план','plans'),clientLink('Прогресс',c.strengthShared?'Рабочие веса и динамика':c.progress?'Сводка активности':'Доступ по согласию клиента','progress'),clientLink('Отчёт за неделю','Посещения и динамика по данным клиента','report'),clientLink('Расписание',upcoming.length?cdate(upcoming[0].at):'Нет ближайших записей','schedule'),clientLink('Абонемент',c.debt>0?'К оплате '+rub(c.debt):'Оплата и история','billing'));
+ shortcuts.append(clientLink('Программа тренировок',planCount?['','1 направление','2 направления'][planCount]+' · редактирование':'Назначить план','plans'),clientLink('Прогресс',c.strengthShared?'Рабочие веса и динамика':c.progress?'Сводка активности':'Доступ по согласию клиента','progress'),clientLink('Отчёт за неделю','Посещения и динамика по данным клиента','report'),clientLink('GS AI COACH','Анализ прогресса и восстановление','insights'),clientLink('Расписание',upcoming.length?cdate(upcoming[0].at):'Нет ближайших записей','schedule'),clientLink('Абонемент',c.debt>0?'К оплате '+rub(c.debt):'Оплата и история','billing'));
  root.append(shortcuts);
  if(!c.manual)root.append(clientMessage(c));
  const detail=el('details',undefined,'profile-disclosure coach-client-settings');detail.append(el('summary','Настройки клиента'),el('p',c.manual?'Ручная карточка · без Telegram':'Подключён через Telegram','muted'),el('p','Код: '+c.code.slice(0,8),'muted'),btn('Изменить имя',()=>showEditor('Имя клиента',[{key:'name',label:'Имя или псевдоним',maxLength:40,value:c.name}],'rename',{code:c.code})));
@@ -270,6 +345,19 @@ function renderClientReport(c,root){
    else for(const x of st.changes){const row=el('div',undefined,'coach-report-trend'),meta=el('div'),value=el('strong',(x.delta>0?'+':'')+fmt(x.delta)+' кг',x.delta>0?'coach-report-gain':'muted');meta.append(el('strong',x.name),el('small',fmt(x.previous)+' → '+fmt(x.best)+' кг','muted'));row.append(meta,value);trend.append(row)}
    trend.append(el('small','Лучший вес недели относительно прежнего максимума в сохранённой истории, не тест силы. Сопоставлены одинаковые названия упражнений. До 6 сравнений.','muted'));result.append(trend);
   }
+  const exportPanel=el('div',undefined,'coach-report-export'),notice=el('p','','muted');
+  const prepare=btn('Подготовить PDF',async()=>{
+   const serial=request;prepare.disabled=true;notice.textContent='Проверяем актуальный доступ…';
+   try{
+    const response=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'coach_weekly_report',code:c.code,period})}),fresh=await response.json();
+    if(!current()||request!==serial)return;
+    if(!response.ok||!fresh.booking||typeof fresh.visits!=='number')throw Error(fresh.error||'Отчёт недоступен.');
+    const pdf=coachReportPdf(c.name,fresh),filename='GSPORT-report-'+fresh.start+'.pdf';
+    const download=btn('Скачать PDF',()=>{if(current()&&request===serial)downloadCoachPdf(pdf,filename)},'primary');
+    exportPanel.replaceChildren(download,notice);notice.textContent='PDF готов. Содержит имя клиента и только доступные показатели. Храни конфиденциально.';
+    if(canShareCoachPdf(pdf,filename))exportPanel.append(btn('Поделиться PDF',()=>{if(current()&&request===serial)shareCoachPdf(pdf,filename,notice)},'secondary'));
+   }catch(e){if(current()&&request===serial){notice.textContent=e.message||'Не удалось подготовить PDF.';prepare.disabled=false}}
+  },'secondary');exportPanel.append(prepare,notice);result.append(exportPanel);
  };
  const load=async next=>{
   period=next;const serial=++request;
@@ -287,7 +375,7 @@ function renderClientReport(c,root){
 }
 function leaveCoachProgress(){
  coachProgressGeneration++;
- if(['progress','report'].includes(coachClientTab)||coachTab==='today'){coachClientTab='overview';rootCoach().replaceChildren()}
+ if(['progress','report','insights'].includes(coachClientTab)||coachTab==='today'){coachClientTab='overview';rootCoach().replaceChildren()}
 }
 function removeCoachClient(c){
  const question='Удалить клиента «'+c.name+'» ('+c.code.slice(0,8)+')? Карточка, планы и записи в клубе будут удалены без отмены. Финансовый учёт сохранится.';
@@ -298,15 +386,15 @@ function removeCoachClient(c){
  });
 }
 function coachRefineEditor(c){
- const wrap=card(),form=el('form',undefined,'coach-form'),days=planDays(c.trainingPlan);
+ const wrap=card(),form=el('form',undefined,'coach-form'),days=planDays(c.trainingPlan),withInsights=coachEditor?.withInsights===true;
  const day=aiSelect('Тренировочный день',days.map((d,i)=>[i,d.title]),0),
   level=aiSelect('Опыт клиента',[['beginner','Новичок'],['intermediate','Средний'],['advanced','Опытный']],'intermediate'),
   equipment=aiSelect('Оборудование',[['gym','Зал'],['dumbbells','Гантели'],['bodyweight','Без инвентаря']],'gym');
- const prompt=el('label','Что изменить?'),goal=el('textarea');goal.required=true;goal.minLength=3;goal.maxLength=500;goal.rows=3;goal.placeholder='Добавь упражнение на плечи';prompt.append(goal);
- const consent=el('input'),check=el('label',undefined,'check');consent.type='checkbox';consent.required=true;check.append(consent,document.createTextNode('Клиенту 18+. Согласен передать ИИ обезличенный план: только упражнения из каталога, подходы и повторения, без имён и весов.'));
+ const prompt=el('label','Что изменить?'),goal=el('textarea');goal.required=true;goal.minLength=3;goal.maxLength=500;goal.rows=3;goal.placeholder='Добавь упражнение на плечи';if(coachEditor?.goal)goal.value=coachEditor.goal;prompt.append(goal);
+ const consent=el('input'),check=el('label',undefined,'check');consent.type='checkbox';consent.required=true;check.append(consent,document.createTextNode('Клиенту 18+. Согласен передать ИИ обезличенный план: только упражнения из каталога, подходы и повторения, без имён и весов.'+(withInsights?' Также разрешённую суммарную статистику клиента за две недели, без самочувствия и личных сведений.':'')));
  const submit=el('button','Предложить изменения','primary'),notice=el('p','','status');submit.type='submit';notice.setAttribute('role','status');
  const cancel=()=>{coachEditor=null;renderCoach()};
- wrap.append(el('h2','Доработать день с ИИ'),el('p','Минимум 5 упражнений. Сначала покажем предложение, а назначение останется прежним до подтверждения.'));
+ wrap.append(el('h2',withInsights?'Доработать день по прогрессу':'Доработать день с ИИ'),el('p','Минимум 5 упражнений. Сначала покажем предложение, а назначение останется прежним до подтверждения.'));
  form.append(day.wrap,prompt,level.wrap,equipment.wrap,el('p','Не указывай персональные и медицинские сведения. Запрос засчитывается в общий лимит ИИ.','muted'),check,submit,notice,btn('Отмена',cancel));wrap.append(form);
  form.addEventListener('submit',async e=>{
   e.preventDefault();if(coachBusy||submit.disabled)return;
@@ -314,7 +402,7 @@ function coachRefineEditor(c){
   const current=()=>generation===coachProgressGeneration&&data?.isOwner&&coachClient===c.code&&coachEditor?.op==='refine_day'&&(typeof tab==='undefined'||tab==='coach');
   submit.disabled=true;notice.textContent='ИИ дорабатывает день…';
   try{
-   const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'coach_refine_day',code:c.code,expectedPlanVersion:c.trainingPlanVersion,day:index,goal:goal.value.replace(/\s+/g,' ').trim(),level:level.input.value,equipment:equipment.input.value,adult:consent.checked,consent:consent.checked})});
+   const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'coach_refine_day',withInsights,code:c.code,expectedPlanVersion:c.trainingPlanVersion,day:index,goal:goal.value.replace(/\s+/g,' ').trim(),level:level.input.value,equipment:equipment.input.value,adult:consent.checked,consent:consent.checked})});
    const out=await r.json();if(!current())return;if(!r.ok||!Array.isArray(out.workout?.exercises)||out.expectedPlanVersion!==c.trainingPlanVersion)throw Error(out.error||'Нет предложения ИИ.');
    const preview=card();preview.append(el('h2',days[index].title),el('p','Предложение ИИ · '+out.workout.exercises.length+' упражнений'));
    out.workout.exercises.forEach((x,i)=>{const old=days[index].exercises[i],changed=old&&(old.sets!==x.sets||old.reps!==x.reps);preview.append(el('p',(!old?'＋ Новое · ':'')+x.name+' · '+(changed?old.sets+' × '+old.reps+' → ':'')+x.sets+' × '+x.reps,changed||!old?'accent':'muted'))});
@@ -354,7 +442,7 @@ function renderClientBilling(c,root){
  if(c.voidable)history.append(action('Отменить последнюю оплату или абонемент','Отменить последнюю финансовую запись? Это корректировка учёта, не возврат денег.','void',{code:c.code,target:c.voidable,nonce:nonce()}));root.append(history);
 }
 function renderClient(c,root){
- const titles={overview:'Клиент',plans:'Программа тренировок',strength:'Силовые',hyrox:'HYROX',billing:'Абонемент',schedule:'Расписание',progress:'Прогресс',report:'Отчёт за неделю'};
+ const titles={overview:'Клиент',plans:'Программа тренировок',strength:'Силовые',hyrox:'HYROX',billing:'Абонемент',schedule:'Расписание',progress:'Прогресс',report:'Отчёт за неделю',insights:'GS AI COACH'};
  const heading=el('div',undefined,'coach-detail-head coach-client-header'),back=btn('‹',()=>{
   const go=()=>{if(coachEditor){coachEditor=null;renderCoach()}else if(coachClientTab==='overview'){const destination=coachClientReturn;coachClient=null;coachClientReturn=null;if(destination==='schedule')coachTab='schedule';renderCoach()}else clientSection(['strength','hyrox'].includes(coachClientTab)?'plans':'overview');window.scrollTo?.(0,0)};
   if(coachEditor)confirmCoach('Закрыть редактор без сохранения?',go);else go();
@@ -371,6 +459,7 @@ function renderClient(c,root){
  else if(coachClientTab==='schedule')renderClientSchedule(c,root);
  else if(coachClientTab==='progress')renderClientProgress(c,root);
  else if(coachClientTab==='report')renderClientReport(c,root);
+ else if(coachClientTab==='insights')renderClientInsights(c,root);
  else renderClientOverview(c,root);
 }
 function visitLabel(c){

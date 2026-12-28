@@ -189,6 +189,35 @@ function renderPhotos(root,p){
 }
 function renderPersonal(){const root=personalRoot();root.replaceChildren();if(!personalData)return;for(const b of document.querySelectorAll('[data-personal-tab]'))b.classList.toggle('active',b.dataset.personalTab===personalTab);if(personalTab==='food')renderFood(root,personalData);else if(personalTab==='body')renderBody(root,personalData);else renderPhotos(root,personalData)}
 for(const b of document.querySelectorAll('[data-personal-tab]'))b.addEventListener('click',()=>{if(personalBusy)return;personalTab=b.dataset.personalTab;renderPersonal()});
+function clientRecoveryPanel(c){
+ const box=el('div',undefined,'panel gs-recovery-panel'),today=dayKey(Date.now()),latest=(c.recovery||[]).find(x=>x.date===today);
+ box.append(el('h2','Восстановление'),el('p','Добровольная самооценка, не медицинская диагностика. Одна запись в день по Сахалину.'));
+ const form=el('form',undefined,'coach-form'),inputs={};
+ const choices=[
+  ['sleep','Сон',[['good','Хороший'],['medium','Средний'],['tired','Плохой']]],
+  ['energy','Энергия',[['good','Достаточно'],['medium','Средне'],['tired','Сильная усталость']]],
+  ['wellbeing','Самочувствие',[['good','Хорошее'],['medium','Среднее'],['tired','Плохое']]]
+ ];
+ for(const [key,label,options] of choices){
+  const row=el('label',label),input=el('select');input.required=true;
+  const placeholder=el('option','Выбери');placeholder.value='';input.append(placeholder);
+  for(const [id,name] of options){const o=el('option',name);o.value=id;input.append(o)}
+  input.value=latest?.[key]||'';inputs[key]=input;row.append(input);form.append(row);
+ }
+ const submit=el('button',latest?'Обновить отметку':'Сохранить отметку','primary');submit.type='submit';form.append(submit);
+ form.addEventListener('submit',e=>{e.preventDefault();if(communityBusy)return;const values=Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value]));if(Object.values(values).some(v=>!v))return;loadCommunity('community_recovery_save',{confirm:true,...values})});
+ box.append(form);
+ const last=(c.recovery||[]).slice().reverse();
+ if(last.length){const details=el('details',undefined,'profile-disclosure');details.append(el('summary','Последние отметки · '+last.length));for(const x of last)details.append(el('p',x.date+' · '+({good:'Хорошо',medium:'Средне',tired:'Нужно обсудить отдых'}[x.score]||'—')));details.append(jbutton('Удалить историю восстановления',()=>journalConfirm('Удалить все отметки восстановления, включая старые записи бота?',()=>loadCommunity('community_recovery_clear',{confirm:true})),'secondary'));box.append(details)}
+ box.append(el('p','При боли, необычном или плохом самочувствии отложи тренировку и обсуди ситуацию со специалистом.','muted'));
+ if(!data?.isOwner||c.recoveryOptIn)box.append(jbutton(c.recoveryOptIn?'Закрыть доступ к восстановлению':'Поделиться с тренером',()=>journalConfirm(c.recoveryOptIn?'Закрыть доступ тренера к отметкам?':'Разрешить тренеру видеть число отметок и последнюю самооценку сна, энергии и самочувствия за 7 дней? Ответы не передаются ИИ. Доступ можно отключить.',()=>loadCommunity('community_coach_recovery',{confirm:true,enabled:!c.recoveryOptIn})),'secondary'));
+ return box;
+}
+function clientAIConsentPanel(c){
+ const box=el('div',undefined,'panel gs-recovery-panel');
+ box.append(el('h2','GS AI COACH'),el('p','Отдельное разрешение: тренер может запросить у ИИ анализ суммарных посещений, подходов, повторений, объёма, рекордов и дней активности за две недели, только в пределах других разрешений. Имена, упражнения, контакты, питание, фото и восстановление в модель не передаются. Доступ можно отключить; уже просмотренные или выгруженные отчёты отозвать нельзя.'),jbutton(c.aiOptIn?'Отключить анализ ИИ':'Разрешить анализ ИИ',()=>journalConfirm(c.aiOptIn?'Запретить новые запросы анализа ИИ?':'Разрешить обрабатывать обезличенную суммарную статистику через сервис ИИ по запросу тренера?',()=>loadCommunity('community_coach_ai',{confirm:true,enabled:!c.aiOptIn})),'secondary'));
+ return box;
+}
 async function loadCommunity(action='community_dashboard',fields={}){
  if(communityBusy||!tg?.initData)return;const root=$('community-content'),status=$('community-status');
  const insights=()=>jbutton('Мои награды и карта нагрузки',()=>openStrengthProgress('profile'),'secondary');
@@ -202,6 +231,8 @@ async function loadCommunity(action='community_dashboard',fields={}){
  const weights=el('div',undefined,'panel');weights.append(el('h2','Рабочие веса тренеру'),el('p','Отдельное разрешение: даты силовых тренировок, названия упражнений, веса и повторения из сохранённого дневника (до 60 тренировок). Доступен только тренеру клуба. Замеры тела, фото, питание и личные планы не передаются.'),jbutton(c.strengthOptIn?'Закрыть доступ к весам':'Разрешить рабочие веса',()=>journalConfirm(c.strengthOptIn?'Закрыть доступ тренера к рабочим весам?':'Разрешить тренеру видеть текущие и будущие сохранённые силовые тренировки: даты, упражнения, рабочие веса и повторения? Доступ можно отключить в любой момент.',()=>loadCommunity('community_coach_strength',{confirm:true,enabled:!c.strengthOptIn})),'secondary'));
  if(!data?.isOwner||c.strengthOptIn)root.prepend(weights);
  if(!data?.isOwner||c.coachOptIn)root.prepend(share);
+ if(!data?.isOwner||c.aiOptIn)root.prepend(clientAIConsentPanel(c));
+ root.prepend(clientRecoveryPanel(c));
  }catch(e){root.replaceChildren();status.textContent=data?.isOwner?'Личные достижения доступны в твоём прогрессе.':e.message||'Ошибка загрузки';if(typeof openStrengthProgress==='function')root.append(insights());if(!data?.member&&!data?.isOwner)root.append(jbutton('Подключить клуб',()=>selectTab('schedule'),'primary'))}finally{communityBusy=false}
 }
 

@@ -1,0 +1,18 @@
+/* Trainer tools and the client's optional self-check; global home is untouched. */
+#coach .gs-ai-monitor,#coach .gs-ai-insights>.coach-card{display:grid;gap:9px;padding:13px;border-radius:14px;border-color:#3f3c2c;background:#1c1d1f}
+#coach .gs-ai-monitor>h2,#coach .gs-ai-insights>h2{color:#ffd500;margin:0;font-size:19px}
+#coach .gs-ai-monitor-list,#coach .gs-ai-insights{display:grid;gap:8px;min-width:0}
+#coach .gs-ai-monitor-list .ca-record-row{min-height:52px;text-align:left;border-bottom:1px solid #39393b}
+#coach .gs-ai-insights h3,#coach .gs-ai-insights p,#coach .gs-ai-insights small,#coach .gs-ai-monitor p,#coach .gs-ai-monitor small{margin:0;line-height:1.35}
+#coach .gs-ai-metric{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr);gap:6px;align-items:center;min-height:35px;border-bottom:1px solid #353639;font-size:13px;padding:4px 0}
+#coach .gs-ai-metric>*{min-width:0;overflow-wrap:anywhere}
+#coach .gs-ai-metric>strong,#coach .gs-ai-metric-header>span:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+#coach .gs-ai-metric>strong:last-child{color:#ffd500}
+#coach .gs-ai-metric-header{font-size:11px;color:#bdbdbf;font-weight:650}
+#coach .gs-ai-topics>p{padding:7px 0;border-bottom:1px solid #37383a}
+#coach .gs-ai-caution{color:#ffcd72;line-height:1.4}
+#coach .coach-report-export{display:grid;gap:6px}
+#coach .coach-report-export p:empty{display:none}
+#community .gs-recovery-panel{display:grid;gap:9px}
+#community .gs-recovery-panel h2,#community .gs-recovery-panel p{margin:0;line-height:1.4}
+#community .gs-recovery-panel select{display:block;width:100%;min-height:44px;margin-top:5px;padding:8px;border-radius:10px;background:#252628;color:#f4f4f4;border:1px solid #424346}

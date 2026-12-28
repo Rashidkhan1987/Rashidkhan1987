@@ -196,3 +196,27 @@ test('client weekly report requests only the selected client/week and drops late
  resolvers[0](response(99,{count:99,sets:1,reps:1,volume:1,records:1,compared:1,changes:[]}));await new Promise(r=>setImmediate(r));assert.equal(has(root,'Рабочие веса'),false);
  find(root,'Эта неделя').click();find(root,'Назад').click();resolvers[2](response(99));await new Promise(r=>setImmediate(r));assert.equal(has(root,'Посещаемость'),false);
 });
+
+test('GS AI client analysis is read-first, AI is explicit, and late response cannot paint another client',async()=>{
+ const {ctx,root,run,actions}=fixture(),calls=[],resolvers=[];ctx.tg={initData:'signed'};
+ ctx.appFetch=async(url,opts)=>{calls.push(JSON.parse(opts.body));return await new Promise(resolve=>resolvers.push(resolve))};
+ const report={start:'2026-12-28',end:'2027-01-03',visits:2,booking:{missed:0,pending:1},activity:null,strength:null};
+ const result={current:report,previous:{...report,start:'2026-12-21',end:'2026-12-27'},topics:['diary','marking'],recovery:null,aiShared:true,priorities:null};
+ const response=x=>({ok:true,json:async()=>x});
+ run("openCoachClient(model.clients[0].code)");find(root,'GS AI COACH').click();assert.equal(calls.length,1);assert.equal(calls[0].ai,false);
+ resolvers[0](response(result));await new Promise(r=>setImmediate(r));assert.ok(has(root,'Прогресс · две недели'));
+ find(root,'Проанализировать с ИИ').click();assert.equal(calls[1].ai,true);assert.equal(calls[1].confirm,true);assert.equal(actions.length,0);
+ run("openCoachClient(model.clients[1].code)");resolvers[1](response({...result,priorities:['diary']}));await new Promise(r=>setImmediate(r));
+ assert.equal(has(root,'Приоритеты ИИ'),false);assert.equal(actions.length,0);
+});
+test('PDF preparation uses fresh permission-checked report and does not generate or download on opening',async()=>{
+ const {ctx,root,run}=fixture(),calls=[],resolvers=[],pdfs=[];ctx.tg={initData:'signed'};
+ ctx.appFetch=async(url,opts)=>{calls.push(JSON.parse(opts.body));return await new Promise(resolve=>resolvers.push(resolve))};
+ ctx.coachReportPdf=(name,r)=>{pdfs.push([name,r]);return {}};
+ ctx.canShareCoachPdf=()=>false;ctx.downloadCoachPdf=()=>pdfs.push('download');
+ const response=strength=>({ok:true,json:async()=>({start:'2026-12-28',end:'2027-01-03',visits:1,booking:{booked:1,attended:1,missed:0,pending:0,upcoming:0},strength,activity:null})});
+ run("openCoachClient(model.clients[0].code,'report')");resolvers[0](response({count:1,sets:1,reps:1,volume:10,records:0,compared:0,changes:[]}));await new Promise(r=>setImmediate(r));assert.equal(pdfs.length,0);
+ find(root,'Подготовить PDF').click();assert.equal(calls.length,2);assert.equal(calls[1].action,'coach_weekly_report');
+ resolvers[1](response(null));await new Promise(r=>setImmediate(r));assert.equal(pdfs[0][1].strength,null);
+ find(root,'Скачать PDF').click();assert.equal(pdfs[1],'download');
+});
