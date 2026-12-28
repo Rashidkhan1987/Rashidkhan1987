@@ -20,3 +20,55 @@
  outline:3px solid white;outline-offset:2px;box-shadow:inset 0 0 0 2px #111
 }
 :is(.shell,#gf-panel) button:is(.garmin-heading>.icon,.hy-back,.coach-back,.gs-back,#garmin-back,#social-back,#gf-back):active{filter:brightness(.88)}
+
+/* Internal screens only: the approved home layout and its brand stay intact. */
+.shell:has(>.screen:not(#home,#outside):not([hidden])){
+ padding:10px clamp(10px,3.5vw,16px) calc(18px + env(safe-area-inset-bottom));
+}
+.shell:has(>.screen:not(#home,#outside):not([hidden]))>header{display:none}
+.shell>.screen:not(#home,#outside)>:is(.garmin-heading,.social-title){
+ background:var(--lime);color:#111;min-height:52px;padding:5px 9px;
+ display:flex;align-items:center;gap:9px;margin:0 0 10px;
+ border-radius:12px;box-shadow:none;
+}
+.shell>.screen:not(#home,#outside)>:is(.garmin-heading,.social-title) h1{
+ color:#111;font-size:clamp(18px,5vw,22px);font-weight:800;line-height:1.18;letter-spacing:-.035em;margin:0;
+ overflow-wrap:anywhere
+}
+.shell>.screen:not(#home,#outside)>:is(.garmin-heading,.social-title) :is(.muted,.accent,h1 span){color:#4b3d05}
+.shell>.screen:not(#home,#outside)>:is(.garmin-heading,.social-title) p{font-size:12px;line-height:1.2;margin:2px 0 0}
+.shell>.screen:not(#home,#outside)>:is(.garmin-heading,.social-title) button:focus-visible{outline-color:#111}
+.shell>.screen:not(#home,#outside) .panel:not(.pv-session){margin-block:9px;padding:12px;border-radius:15px}
+.shell>.screen:not(#home,#outside) .section-title{margin:13px 0 8px}
+.shell>.screen:not(#home,#outside) .panel .section-title{margin:0 0 8px}
+.shell>.screen:not(#home,#outside) .stats{gap:7px;margin-block:8px}
+.shell>.screen:not(#home,#outside) .panel h2{margin-bottom:6px}
+.shell>.screen:not(#home,#outside) .panel p{margin-block:5px 8px}
+.shell #hyrox>.hy-hero{
+ min-height:52px;padding:7px 10px 8px 62px;border-radius:12px;margin:0 0 10px;box-shadow:none
+}
+.shell #hyrox>.hy-hero .hy-hero-inner{padding:0}
+.shell #hyrox>.hy-hero .eyebrow{display:none}
+.shell #hyrox>.hy-hero h1{font-size:22px;line-height:1.18;letter-spacing:-.035em;margin:2px 0 0}
+.shell #hyrox>.hy-hero p{font-size:12px;line-height:1.2;margin:3px 0 5px}
+.shell #hyrox>.hy-hero .hy-facts{display:flex;gap:12px;margin:0;padding:0;border:0}
+.shell #hyrox>.hy-hero .hy-facts>div{display:flex;align-items:baseline;gap:3px;padding:0;border:0}
+.shell #hyrox>.hy-hero .hy-facts strong{font-size:14px;line-height:1.2;letter-spacing:0}
+.shell #hyrox>.hy-hero .hy-facts span{font-size:11px}
+.shell #hyrox>.hy-hero .hy-back{top:5px;left:9px}
+.shell #hyrox>.hy-hero .hy-back:focus-visible{outline-color:#111}
+.shell #schedule .week{margin:8px 0 6px}
+.shell #schedule #cal-days{margin:6px 0 9px}
+.shell #schedule #cal-days button{min-height:55px}
+.shell #profile .home-progress{margin-top:12px}
+.shell #profile .profile-links{margin-block:9px}
+.shell #profile .profile-links>button{min-height:48px;padding:10px 12px}
+/* The current build has no bottom navigation; also suppress any legacy dock
+   while an actual workout (not a plan preview) is running. */
+body:has(#journal:not([hidden]) .gs-active-workout) :is(nav,#nav,.bottom-navigation),
+body:has(#run:not([hidden]) #run-next:not([hidden])) :is(nav,#nav,.bottom-navigation){display:none!important}
+.shell:has(#journal:not([hidden]) .gs-active-workout){padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+#journal .pv-board:has(.gs-active-workout)>:not(.pv-detail){display:none!important}
+/* Keep the existing reconnect action accessible if a dashboard load fails. */
+.shell:has(>.screen:not(#home,#outside):not([hidden]))>header:has(#refresh:not([hidden])){display:flex;justify-content:flex-end;margin:0 0 6px}
+.shell:has(>.screen:not(#home,#outside):not([hidden]))>header:has(#refresh:not([hidden])) :is(.brand,.top-actions){display:none}

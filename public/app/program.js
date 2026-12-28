@@ -117,23 +117,30 @@ const programView=(()=>{
    document.body.append(overlay);
   },380);
  }
- function bindPreview(picture){
+ function bindPreview(picture,onTap=null){
+  let ignoreClick=false;
   picture.addEventListener('contextmenu',ev=>{if(picture.exercise)ev.preventDefault()});
   picture.addEventListener('pointerdown',ev=>{
    if(held||ev.button!==0||ev.isPrimary===false||!picture.exercise)return;
+   ignoreClick=false;
    picture.setPointerCapture?.(ev.pointerId);
    beginPreview(picture,picture.exercise,ev.pointerId,ev.clientX,ev.clientY);
   });
   picture.addEventListener('pointermove',ev=>{
    if(held?.anchor!==picture||held.pointer!==ev.pointerId||held.overlay)return;
-   if(Math.hypot(ev.clientX-held.x,ev.clientY-held.y)>10)releasePreview();
+   if(Math.hypot(ev.clientX-held.x,ev.clientY-held.y)>10){ignoreClick=true;releasePreview()}
   });
   for(const type of ['pointerup','pointercancel','lostpointercapture']){
    picture.addEventListener(type,ev=>{
-    if(held?.anchor===picture&&held.pointer===ev.pointerId)releasePreview();
+    if(held?.anchor===picture&&held.pointer===ev.pointerId){ignoreClick=ignoreClick||!!held.overlay||type!=='pointerup';releasePreview()}
    });
   }
+  if(onTap)picture.addEventListener('click',ev=>{
+   if(ignoreClick){ignoreClick=false;return}
+   if(picture.exercise)onTap(picture.exercise);
+  });
   picture.addEventListener('keydown',ev=>{
+   if(onTap&&ev.key==='Enter'&&picture.exercise){ev.preventDefault();if(!ev.repeat)onTap(picture.exercise);return}
    if(ev.key!==' '&&ev.key!=='Enter')return;
    ev.preventDefault();
    if(!ev.repeat)beginPreview(picture,picture.exercise,-1,0,picture.getBoundingClientRect().top);
@@ -148,7 +155,7 @@ const programView=(()=>{
  globalThis.window?.addEventListener?.('scroll',releasePreview,{passive:true});
  globalThis.document?.addEventListener?.('visibilitychange',releasePreview);
  globalThis.document?.addEventListener?.('keydown',ev=>{if(ev.key==='Escape')releasePreview()});
- function target(x){return x.sets+' × '+x.reps+' повт.'+(x.weight!=null?' · '+x.weight+' кг':'')}
+ function target(x){return x.sets&&x.reps?x.sets+' × '+x.reps+' повт.'+(x.weight!=null?' · '+x.weight+' кг':''):'Техника выполнения'}
  function open(x,e){
   const sheet=node('dialog','sheet'),content=node('div','content'),tabs=node('div','tabs');
   sheet.setAttribute('aria-label',x.name);
@@ -171,7 +178,7 @@ const programView=(()=>{
    }
   }
   switcher(tabs,e?['Инструкция','Результаты']:['План','Результаты'],i=>{
-   content.replaceChildren(node('div','target',x.baseReps?progressLabel(x):'По плану · '+target(x)));
+   content.replaceChildren(node('div','target',x.baseReps?progressLabel(x):x.sets&&x.reps?'По плану · '+target(x):'Техника выполнения'));
    if(i)return history();
    if(!e){content.append(node('p','note','Для этого упражнения пока нет инструкции в библиотеке.'));return}
    const visual=figure(e,true),toggle=node('div','toggle'),info=node('div','info');
@@ -199,25 +206,49 @@ const programView=(()=>{
  draw.thumbnail=e=>{
   const pic=node('div','thumb');
   pic.exercise=e;pic.tabIndex=0;pic.setAttribute('role','button');
-  pic.setAttribute('aria-label',(plates[e.id]?'Удерживай для показа техники · ':'Удерживай для показа мышц и подсказки · ')+e.name);
-  pic.append(figure(e));bindPreview(pic);return pic;
+  pic.setAttribute('aria-label','Нажми для инструкции, удерживай для быстрого просмотра · '+e.name);
+  pic.append(figure(e));bindPreview(pic,item=>open({name:item.name},item));return pic;
+ };
+ draw.manualPicture=(heading,field,tracker)=>{
+  const holder=node('div','manual-picture');
+  const refresh=()=>{
+   const e=lookup(field.name.value);holder.replaceChildren();
+   holder.hidden=!e;if(e)holder.append(draw.thumbnail(e));
+  };
+  heading.prepend(holder);field.name.addEventListener('input',refresh);field.name.addEventListener('change',refresh);refresh();
+  if(!tracker.manualEntry)return;
+  field.box.classList.add('gs-manual-card');
+  const mark=button('✓',()=>{
+   const incomplete=field.sets.find(s=>!s.done);
+   if(!field.name.value.trim()){field.name.focus();tracker.notice('Укажи название упражнения.');return}
+   if(incomplete){(!incomplete.reps.value?incomplete.reps:incomplete.weight).focus();tracker.notice('Заполни повторы и вес для всех подходов.');return}
+   field.sets.at(-1)?.mark.click();
+  },'manual-mark');
+  const paint=()=>{
+   const all=!!field.name.value.trim()&&field.sets.length>0&&field.sets.every(s=>s.done);
+   mark.setAttribute('aria-pressed',String(all));
+   mark.setAttribute('aria-label',all?'Подходы заполнены · запустить отдых':'Заполнить все подходы');
+  };
+  heading.append(mark);
+  const base=tracker.refresh;
+  tracker.refresh=()=>{base();paint()};field.name.addEventListener('input',paint);field.name.addEventListener('change',paint);paint();
  };
  draw.bodyweight=name=>/вес тела/i.test(lookup(name)?.equipment||'');
  draw.live=(form,preview,draft,exercises,tracker)=>{
-  const hero=node('div','hero'),total=node('strong','count');
+  const hero=node('div','hero'),total=node('strong','count'),progress=node('progress','progress');progress.max=1;progress.value=0;progress.setAttribute('aria-label','Прогресс упражнений');
   const equipment=node('span','equipment');
   hero.append(node('h3','heading',draft.title),equipment);
   const meta=form.querySelector('details'),rest=form.querySelector('.rest-tracker');
   hero.append(tracker.dial);
   form.classList.add('pv-session','pv-inline');
-  form.replaceChildren(hero,total,exercises,rest,meta);
+  form.replaceChildren(hero,total,progress,exercises,rest,meta);
   const activate=()=>{
    if(journalDraft===draft)return true;
    if(journalBusy||journalDraft||!form.isConnected)return false;
    journalDraft=draft;draft.date=dayKey(Date.now());
    const date=meta.querySelector('input[type=date]');
    date.max=draft.date;date.value=draft.date;
-   form.classList.remove('pv-staged');
+   form.classList.remove('pv-staged');form.classList.add('gs-active-workout');
    launch.remove();
    const board=form.closest('.pv-board');
    const root=journalRoot();
@@ -228,6 +259,7 @@ const programView=(()=>{
    }else{
     for(const child of root.children)if(!child.contains(form))child.hidden=true;
    }
+   tracker.persist?.();
    return true;
   };
   const launch=button('▶ Старт',activate,'start');
@@ -246,7 +278,8 @@ const programView=(()=>{
    });
    const names=Array.from(boxes,box=>box.currentEquipment);
    equipment.textContent=[...new Set(names.flatMap(value=>value?.split(', ')||[]))].join(' · ')||'Силовая тренировка';
-   total.replaceChildren(node('span','summary','Упражнения · '+(completed?completed+'/':'')+boxes.length),node('span','sets','Подходы · '+planned));
+   total.replaceChildren(node('span','summary','Упражнения · '+completed+'/'+boxes.length),node('span','sets','Подходы · '+planned));
+   progress.value=boxes.length?completed/boxes.length:0;
   };
   tracker.wholeExercise=true;
   tracker.decorateSet=(line,set,mark)=>{
@@ -272,14 +305,14 @@ const programView=(()=>{
    extra.open=!name.value||!!source.pending;
    extra.addEventListener('invalid',()=>extra.open=true,true);
    const title=node('strong','name'),picture=node('div','picture');
-   bindPreview(picture);
+   bindPreview(picture,e=>open({name:name.value,sets:sets.length,reps:sets.find(s=>!s.done)?.reps.value??sets[0]?.reps.value,weight:sets.find(s=>!s.done)?.weight.value??sets[0]?.weight.value},e));
    const count=el('input');count.type='number';count.inputMode='numeric';count.min=1;count.max=10;count.step=1;
    count.value=sets.length;count.required=true;count.className='pv-quantity';
    const undo=button('↶',()=>{
     const last=sets.filter(s=>s.done).at(-1);if(last)last.mark.click();
    },'undo');
    const technique=button('Техника и результаты',()=>open({name:name.value,sets:sets.length,reps:source.target??sets[0]?.reps.value,weight:null},lookup(name.value)),'tech');
-   extra.append(technique);
+   extra.append(node('small','uniform-note','Повторы и вес на карточке применяются ко всем ещё не отмеченным подходам.'),technique);
    if(!name.value||source.pending){
     source.pending=true;
     const msg=node('div','feedback');
@@ -309,13 +342,14 @@ const programView=(()=>{
       if(preview?.originalDay)Object.assign(preview.originalDay,saved);
       source.name=exercise.name;
      }
-     source.pending=false;save.remove();msg.remove();extra.open=false;
+     source.pending=false;save.remove();msg.remove();if(extra.closeSettings)extra.closeSettings();else extra.open=false;
      tracker.refresh();tracker.notice(draft.programRef?'Добавлено в программу':'Добавлено в тренировку');
      form.dispatchEvent(new Event('change',{bubbles:true}));
     },'append');
     extra.append(msg,save);
    }
    box.replaceChildren(picture,title,count,node('span','times','×'),rows,undo,extra);
+   journalSettings(extra,'Настройки упражнения');
    const resize=()=>{
     const n=Number(count.value),min=Math.max(1,sets.filter(s=>s.done).length);
     if(!Number.isInteger(n)||n<min||n>10)return;
@@ -328,7 +362,7 @@ const programView=(()=>{
      if(pos<0)break;
      sets[pos].line.remove();sets.splice(pos,1);
     }
-    tracker.refresh();
+    tracker.refresh();tracker.persist?.();
    };
    count.addEventListener('input',resize);
    count.addEventListener('change',()=>{resize();count.value=sets.length});
@@ -343,7 +377,7 @@ const programView=(()=>{
      picture.exercise=e||null;
      picture.tabIndex=picture.exercise?0:-1;
      picture.setAttribute('role',picture.exercise?'button':'presentation');
-     picture.setAttribute('aria-label',picture.exercise?'Удерживайте для показа техники: '+e.name:'');
+     picture.setAttribute('aria-label',picture.exercise?'Нажми для инструкции, удерживай для быстрого просмотра: '+e.name:'');
      picture.replaceChildren(e?figure(e):node('span','num',String(i+1).padStart(2,'0')));
      title.textContent=e?.id==='smith-bench'?e.name:lastName||'Новое упражнение';
     }
@@ -463,3 +497,6 @@ const programView=(()=>{
  };
  return draw;
 })();
+
+const gsProfileSettings=globalThis.document?.querySelector?.('#profile .profile-settings');
+if(gsProfileSettings)journalSettings(gsProfileSettings,'Настройки клуба');

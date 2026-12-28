@@ -3,6 +3,37 @@ let journalData=null,journalBusy=false,journalDraft=null,journalPlanDay=0,journa
 const journalRoot=()=>$('journal-content');
 const jstatus=t=>{$('journal-status').textContent=t||''};
 const jbutton=(text,fn,cls='secondary')=>{const b=el('button',text,cls);b.type='button';b.addEventListener('click',fn);return b};
+// Keep the controls inside their original form while displaying them in the
+// native top layer (not inside a clipped swipe card). Older WebViews fall back
+// to the existing expandable details without losing access to any field.
+function journalSettings(details,title){
+ const summary=details.querySelector?.('summary');
+ if(!summary||typeof document==='undefined')return;
+ const dialog=el('dialog',undefined,'gs-settings-sheet');
+ if(typeof dialog.showModal!=='function')return;
+ dialog.setAttribute('aria-label',title);
+ const body=el('div',undefined,'gs-settings-body');
+ for(const child of [...details.children])if(child!==summary)body.append(child);
+ const head=el('div',undefined,'gs-settings-head');
+ const close=jbutton('Готово',()=>dialog.close(),'gs-settings-close');
+ head.append(el('strong',title),close);
+ dialog.append(head,body);details.append(dialog);details.open=false;
+ const show=()=>{
+  if(dialog.open)return;
+  details.open=true;
+  try{dialog.showModal()}catch{details.open=false;return}
+  summary.setAttribute('aria-expanded','true');
+ };
+ summary.setAttribute('aria-haspopup','dialog');summary.setAttribute('aria-expanded','false');
+ summary.addEventListener('click',ev=>{ev.preventDefault();show()});
+ dialog.addEventListener('close',()=>{details.open=false;summary.setAttribute('aria-expanded','false')});
+ dialog.addEventListener('click',ev=>{if(ev.target===dialog&&ev.clientY<dialog.getBoundingClientRect().top)dialog.close()});
+ details.addEventListener('invalid',show,true);
+ details.openSettings=show;details.closeSettings=()=>dialog.open?dialog.close():details.open=false;
+ details.settingsBody=body;
+ return details;
+}
+
 function jfield(label,type,value,options={}){
  const wrap=el('label',label),input=el('input');input.type=type;input.value=value??'';input.required=options.required!==false;
  for(const [key,val] of Object.entries(options))if(key!=='required')input[key]=val;
@@ -39,7 +70,7 @@ function swipeExercise(container,box,requestRemoval){
  button.tabIndex=-1;button.setAttribute('aria-hidden','true');
  box.addEventListener('pointerdown',ev=>{
   suppress=false;
-  if(journalBusy||ev.button!==0||ev.isPrimary===false||ev.target.closest('.ex-groups,.ex-results,select,textarea,.pv-tools[open]')||ev.target.type==='text')return;
+  if(journalBusy||ev.button!==0||ev.isPrimary===false||ev.target.closest('.ex-groups,.ex-results,input,select,textarea,button,.pv-tools[open],dialog')||ev.target.type==='text')return;
   drag={id:ev.pointerId,x:ev.clientX,y:ev.clientY,active:false};
  });
  box.addEventListener('pointermove',ev=>{
@@ -104,7 +135,8 @@ function trainingFields(container,initial,planMode,tracker=null){
   };
   const requestRemoval=()=>{
    if(journalBusy)return;
-   if(tracker&&field.sets.some(s=>s.done))journalConfirm('Убрать упражнение и его выполненные подходы из текущей тренировки?',remove);
+   if(tracker?.confirmPlanRemoval?.(field))journalConfirm('Удалить упражнение из сохранённой программы?',remove);
+   else if(tracker&&field.sets.some(s=>s.done))journalConfirm('Убрать упражнение и его выполненные подходы из текущей тренировки?',remove);
    else remove();
   };
   heading.append(el('h3','Упражнение'),jbutton('Убрать',requestRemoval,'text-button'));box.append(heading);
@@ -186,7 +218,7 @@ function trainingFields(container,initial,planMode,tracker=null){
 
    };
    (Array.isArray(x.sets)?x.sets:[tracker?.decorateSet?{reps:8}:{}]).forEach(addSet);box.append(jbutton('＋ Подход',()=>{
-    const prev=field.sets.at(-1);addSet(prev?{manual:true,reps:prev.reps.value,weight:prev.weight.value}:{});tracker?.refresh();
+    const prev=field.sets.at(-1);addSet(prev?{manual:true,reps:prev.reps.value,weight:prev.weight.value}:{});tracker?.refresh();tracker?.persist?.();
    },'text-button'));
    if(tracker){
     const last=el('p','','muted'),fill=jbutton('Взять вес и повторы',()=>{
@@ -195,7 +227,7 @@ function trainingFields(container,initial,planMode,tracker=null){
       const value=previous[i]||previous.at(-1);
       if(value&&!set.done){set.weight.value=value.weight;set.reps.value=value.reps;set.syncManual()}
      });
-     tracker.refresh();
+     tracker.refresh();tracker.persist?.();
     },'text-button');
     const hint=el('p','','muted');
     let original=exercise.input.value;
@@ -223,6 +255,7 @@ function trainingFields(container,initial,planMode,tracker=null){
     tracker.decorateExercise?.(field,rows,fields.length-1,addSet);
    }
   }
+  if(tracker&&!tracker.decorateExercise&&typeof programView==='function'&&programView.manualPicture)programView.manualPicture(heading,field,tracker);
   if(tracker)row=swipeExercise(container,box,requestRemoval);
   container.insertBefore(row,add);
   return field;
@@ -245,7 +278,7 @@ function trainingFields(container,initial,planMode,tracker=null){
   tracker?.refresh();
   if(!target||!tracker)return;
   const tools=target.box.querySelector?.('.pv-tools');
-  if(tools)tools.open=true;
+  if(tools){if(tools.openSettings)tools.openSettings();else tools.open=true;}
   target.name.focus?.();
  },'secondary');container.append(add);
  if(tracker)tracker.openExercise=()=>add.click();
@@ -349,6 +382,7 @@ async function journalRequest(action,extra={}){
    if(!out.workout?.exercises?.length)throw Error('Не удалось получить тренировку.');
    jstatus('');return out.workout;
   }
+  if(journalData?.draftKey&&out.journal?.draftKey&&journalData.draftKey!==out.journal.draftKey)journalDraft=null;
   journalData=out.journal;if(typeof syncClubStrength==="function")syncClubStrength(journalData);if(data&&journalData?.progress){data.progress=journalData.progress;renderHomeProgress(data.progress)}jstatus(out.message||'');return true;
  }catch(e){jstatus(e.message||'Не удалось подключиться.');return false}finally{journalBusy=false;inputs.forEach(([x,was])=>x.disabled=was)}
 }
@@ -412,7 +446,8 @@ function strengthDayRows(snapshot,original){
 }
 function renderJournalForm(root,preview=null,draft=journalDraft){
  const form=el('form',undefined,'panel hy-form');
- form.append(el('h2',draft.title),el('p','Каждый заполненный подход попадёт в дневник. Без отягощения укажи 0 кг. Лишний подход можно убрать крестиком.','muted'));const tracker=restTracker(form,draft);
+ form.classList.toggle('gs-active-workout',journalDraft===draft);
+ form.append(el('h2',draft.title),el('p',draft.cards===false&&!draft.programRef?'Заполненные подходы учитываются автоматически. Без отягощения укажи 0 кг.':'Без отягощения укажи 0 кг.','muted'));const tracker=restTracker(form,draft);
  tracker.manualEntry=draft.cards===false&&!draft.programRef;
  form.addEventListener('submit',event=>{
   if(journalDraft!==draft||journalBusy){event.preventDefault();event.stopImmediatePropagation()}
@@ -420,14 +455,16 @@ function renderJournalForm(root,preview=null,draft=journalDraft){
  form.addEventListener('keydown',event=>{
   if(event.key==='Enter'&&event.target.tagName==='INPUT'){event.preventDefault();event.target.blur()}
  });
- const title=jfield('Название','text',draft.title,{maxLength:80,placeholder:'Например, Спина'}),dateInput=jfield('Дата','date',draft.date,{max:dayKey(Date.now()),min:'2000-01-01'});const meta=el('details');meta.append(el('summary','Название и дата'),title.wrap,dateInput.wrap);
+ const title=jfield('Название','text',draft.title,{maxLength:80,placeholder:'Например, Спина'}),dateInput=jfield('Дата','date',draft.date,{max:dayKey(Date.now()),min:'2000-01-01'});const meta=el('details');meta.className='gs-workout-settings';meta.append(el('summary','Настройки тренировки'),title.wrap,dateInput.wrap);
  meta.addEventListener('invalid',()=>meta.open=true,true);form.append(meta);
  const exercises=el('div',undefined,'journal-exercises');form.append(exercises);if(draft.cards&&typeof programView==='function'&&programView.live)programView.live(form,preview,draft,exercises,tracker);
  const ref=draft.programRef;
- if(ref&&preview)tracker.beforeRemove=field=>field.source.pending||journalDraft===draft||
-  removePreviewExercise(ref,field.source.name,preview.originalDay);
+ if(ref&&preview){
+  tracker.confirmPlanRemoval=field=>!field.source.pending&&journalDraft!==draft;
+  tracker.beforeRemove=field=>field.source.pending||journalDraft===draft||removePreviewExercise(ref,field.source.name,preview.originalDay);
+ }
  if(ref&&!draft.until)for(const x of draft.exercises){
-  x.initial={name:x.name,reps:x.sets[0]?.reps,weight:x.sets[0]?.weight??''};
+  x.initial??={name:x.name,reps:x.sets[0]?.reps,weight:x.sets[0]?.weight??''};
  }
  const read=trainingFields(exercises,draft.exercises,false,tracker);tracker.refresh();
  if(ref&&preview)form.canRefine=()=>{
@@ -445,18 +482,31 @@ function renderJournalForm(root,preview=null,draft=journalDraft){
   }
   tracker.openExercise();
  };
- if(draftKey()){
-  const auto=el('input'),wrap=el('label',undefined,'check');auto.type='checkbox';auto.checked=!!draft.until;
-  wrap.append(auto,document.createTextNode('Автосохранение на этом устройстве на 24 часа'));form.append(wrap);
-  const persist=()=>{
-   if(journalDraft!==draft||!auto.checked)return;
-   try{localStorage.setItem(draftKey(),JSON.stringify({programRef:draft.programRef,cards:!!draft.cards,id:draft.id,title:title.input.value,date:dateInput.input.value,exercises:tracker.snapshot(),until:Date.now()+86400000}))}
-   catch{auto.checked=false;clearStrengthDraft();tracker.notice('Не удалось сохранить черновик на устройстве.')}
-  };
-  tracker.persist=persist;
-  auto.addEventListener('change',()=>auto.checked?persist():clearStrengthDraft());
-  for(const event of ['input','change','click'])form.addEventListener(event,persist);
- }
+ const key=draftKey();
+ const auto=el('input'),wrap=el('label',undefined,'check'),saveState=el('small','','gs-save-state');
+ auto.type='checkbox';auto.checked=!!key&&draft.autosave!==false;auto.disabled=!key;
+ wrap.append(auto,document.createTextNode('Автосохранение на этом устройстве на 24 часа'));
+ if(key){meta.append(wrap);form.append(saveState);}
+ saveState.setAttribute('role','status');
+ const updateSaveState=()=>{saveState.textContent=auto.checked?'Черновик сохраняется на этом устройстве':'Автосохранение выключено';};
+ const persist=()=>{
+  if(journalDraft!==draft)return;
+  // Retain live inputs when the user navigates away and returns, even if
+  // device autosave has been disabled. Never write another user's key.
+  const exercises=tracker.snapshot();
+  Object.assign(draft,{title:title.input.value,date:dateInput.input.value,exercises,autosave:auto.checked});
+  if(!auto.checked||!key||key!==draftKey())return;
+  try{
+   const until=Date.now()+86400000;
+   localStorage.setItem(key,JSON.stringify({programRef:draft.programRef,cards:!!draft.cards,id:draft.id,title:draft.title,date:draft.date,exercises,until}));
+   draft.until=until;
+  }catch{auto.checked=false;draft.autosave=false;saveState.textContent='Не удалось обновить черновик на устройстве.';tracker.notice(saveState.textContent)}
+ };
+ tracker.persist=persist;
+ updateSaveState();
+ auto.addEventListener('change',()=>{draft.autosave=auto.checked;updateSaveState();if(auto.checked)persist();else if(key===draftKey())clearStrengthDraft()});
+ for(const event of ['input','change','click'])form.addEventListener(event,persist);
+ journalSettings(meta,'Настройки тренировки');
  const feedback=el('div',undefined,'status');
  feedback.setAttribute('role','status');feedback.hidden=true;
  function showIssue(message){
@@ -498,7 +548,7 @@ function renderJournalForm(root,preview=null,draft=journalDraft){
    tracker.stop();clearStrengthDraft();journalDraft=null;renderJournal();
    showWorkoutResult(journalRoot(),exercises,personalRecords(before,exercises));
   });
-  root.append(form);return form;
+  root.append(form);tracker.persist?.();return form;
  }
  const consent=el('input');consent.type='checkbox';consent.required=true;const label=el('label',undefined,'check');label.append(consent,document.createTextNode('Согласен сохранять личные результаты до 90 дней после последнего изменения. Доступ к сводкам для тренера и ИИ даю отдельно.'));form.append(label);
  const save=el('button','Завершить и сохранить','primary');save.type='submit';
@@ -540,7 +590,7 @@ function renderJournalForm(root,preview=null,draft=journalDraft){
   journalAIDay=nextStrengthDay(journalData.aiPlan,journalData.sessions);
   renderJournal();showWorkoutResult(journalRoot(),completed,pr);
  });
- root.append(form);return form;
+ root.append(form);tracker.persist?.();return form;
 }
 function journalConfirm(message,fn){try{if(tg?.showConfirm){tg.showConfirm(message,ok=>{if(ok)fn()});return}}catch{}if(window.confirm(message))fn()}
 function openJournalAI(){
@@ -767,9 +817,10 @@ function renderJournal(preferAI=false){
 }
 
 function previousStrengthSets(sessions,exercise){
- const key=String(exercise||'').trim().toLocaleLowerCase('ru');if(!key)return [];
+ const canonical=name=>{const literal=String(name||'').trim().toLocaleLowerCase('ru');return literal&&typeof resolveExercise==='function'?resolveExercise(name)?.id||literal:literal};
+ const key=canonical(exercise);if(!key)return [];
  for(const s of sessions){
-  const sets=s.exercises.filter(e=>e.name.trim().toLocaleLowerCase('ru')===key).flatMap(x=>x.sets);
+  const sets=s.exercises.filter(e=>canonical(e.name)===key).flatMap(x=>x.sets);
   if(sets.length)return sets;
  }
  return [];

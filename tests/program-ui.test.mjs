@@ -384,3 +384,40 @@ test('empty calendar has one weekly AI action and no empty menu',()=>{
  assert.ok(find(root,'＋ Вручную'));
  assert.ok(find(root,'✦ План на неделю с ИИ'));
 });
+
+test('active strength drafts autosave immediately per account, restore edits, and allow opt-out without changing the plan',()=>{
+ const {ctx,root,run}=setup(),store=new Map();
+ ctx.el=(tag,text)=>Object.assign(new Node(tag,text),{checkValidity:()=>true,contains:()=>true,isConnected:true,querySelectorAll:()=>[]});
+ ctx.document={createTextNode:t=>new Node('text',t)};ctx.window={scrollTo(){}};
+ ctx.setInterval=()=>1;ctx.clearInterval=()=>{};
+ ctx.localStorage={setItem:(k,v)=>store.set(k,v),getItem:k=>store.get(k)||null,removeItem:k=>store.delete(k)};
+ const exercise={name:'Жим штанги лёжа',sets:2,reps:8,weight:null};
+ ctx.fixture={member:true,draftKey:'member-a',sessions:[{id:'old',exercises:[{name:exercise.name,sets:[{reps:7,weight:42.5}]}]}],plan:{days:[{title:'Грудь',exercises:[exercise]}]}};
+ run('journalData=fixture;journalDraft=buildJournalDraft(fixture.plan.days[0]);renderJournalForm(journalRoot())');
+ const key='gsport:strength:member-a',form=root.children[0],saved=()=>JSON.parse(store.get(key));
+ assert.equal(saved().exercises[0].sets[0].weight,42.5);
+ const auto=all(form,n=>n.tag==='input'&&n.type==='checkbox')[0];
+ assert.equal(auto.checked,true);
+ const weight=all(form,n=>n.tag==='input'&&n.type==='number'&&n.max===1000)[0];
+ weight.value='47.5';form.listeners.input();
+ assert.equal(saved().exercises[0].sets[0].weight,'47.5');
+ assert.equal(run('restoreStrengthDraft().exercises[0].sets[0].weight'),'47.5');
+ assert.equal(exercise.weight,null);
+ run("journalData.draftKey='member-b'");weight.value='55';form.listeners.input();
+ assert.equal(saved().exercises[0].sets[0].weight,'47.5');
+ assert.equal(store.has('gsport:strength:member-b'),false);
+ run("journalData.draftKey='member-a'");auto.checked=false;auto.listeners.change();
+ assert.equal(store.has(key),false);weight.value='50';form.listeners.input();
+ assert.equal(store.has(key),false);assert.equal(run('journalDraft.exercises[0].sets[0].weight'),'50');
+});
+
+test('a staged preview never writes a workout until an actual start',()=>{
+ const {ctx,root,run}=setup(),store=new Map();
+ ctx.el=(tag,text)=>Object.assign(new Node(tag,text),{checkValidity:()=>true,contains:()=>true,isConnected:true,querySelectorAll:()=>[]});
+ ctx.document={createTextNode:t=>new Node('text',t)};ctx.setInterval=()=>1;ctx.clearInterval=()=>{};
+ ctx.localStorage={setItem:(k,v)=>store.set(k,v),getItem:k=>store.get(k)||null,removeItem:k=>store.delete(k)};
+ ctx.fixture={member:true,draftKey:'member-a',sessions:[]};
+ run('journalData=fixture;const staged=buildJournalDraft({title:"Тест",exercises:[{name:"Жим",sets:2,reps:8,weight:30}]});renderJournalForm(journalRoot(),{label:"День"},staged)');
+ root.children[0].listeners.input();
+ assert.equal(store.size,0);assert.equal(run('journalDraft'),null);
+});

@@ -148,3 +148,19 @@ test('all catalog exercises have a visible thumbnail and hold preview using matc
  }
  assert.equal(frames.size,170);
 });
+
+test('short tap opens the existing full technique sheet without starting a workout',()=>{
+ const {context,run}=setup(),body=new Element('body');
+ context.document={body,addEventListener(){}};
+ context.journalData={sessions:[]};
+ context.jbutton=(label,fn)=>{const b=new Element('button',label);b.listeners.click=fn;return b};
+ context.el=(tag,text,cls)=>Object.assign(new Element(tag,text),{className:cls,showModal(){this.open=true},close(){this.open=false;this.listeners.close?.()},remove(){const i=body.children.indexOf(this);if(i>=0)body.children.splice(i,1)}});
+ vm.runInContext(readFileSync(new URL('../public/app/program.js',import.meta.url),'utf8'),context);
+ const pic=run("programView.thumbnail(resolveExercise('Жим штанги лёжа'))");
+ pic.click();
+ const dialog=body.children[0];
+ assert.equal(dialog.tag,'dialog');assert.equal(dialog.open,true);
+ assert.equal(dialog.attrs['aria-label'],'Жим штанги лёжа');
+ assert.ok(dialog.children[2].children.some(n=>n.className==='pv-figure'&&n.innerHTML.includes('/app/images/motion-2.webp')));
+ dialog.children.at(-1).click();assert.equal(body.children.length,0);
+});
