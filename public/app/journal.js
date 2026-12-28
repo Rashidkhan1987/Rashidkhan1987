@@ -474,7 +474,7 @@ function buildJournalDraft(plan){
 }
 function startJournal(plan,adapt=true){
  if(journalBusy)return;
- journalDraft=buildJournalDraft(adapt?adjustedAIDay(plan):plan);
+ journalDraft=buildJournalDraft(adapt?adjustedAIDay(plan):plan);journalDraft.startedAt=Date.now();
  const day=planDays(journalData?.aiPlan).indexOf(plan);
  if(day>=0)journalDraft.programRef={generatedAt:journalData.aiPlan.generatedAt,day,revision:plan.revision??0};
  renderJournal();window.scrollTo(0,0);
@@ -483,14 +483,54 @@ function workoutTotals(exercises){
  const sets=exercises.flatMap(x=>x.sets);
  return {sets:sets.length,reps:sets.reduce((n,s)=>n+s.reps,0),volume:Math.round(sets.reduce((n,s)=>n+s.weight*s.reps,0)*100)/100};
 }
-function showWorkoutResult(root,completed,records){
- const total=workoutTotals(completed),summary=el('div',undefined,'panel workout-result');
- summary.setAttribute('role','status');
- summary.append(el('h2','Тренировка сохранена'),el('p','Упражнений: '+completed.length+' · Подходов: '+total.sets),
-  el('strong',total.reps+' повторений · '+total.volume.toLocaleString('ru-RU')+' кг объёма'));
- if(records.length)summary.append(el('h3','Личные рекорды'),el('p',records.join(' · ')));
- summary.append(jbutton('Готово',()=>summary.remove(),'primary'));
- root.prepend(summary);window.scrollTo(0,0);
+// Elapsed wall-clock time, not active work time or the sum of rest timers.
+function workoutElapsed(draft,date,ended=Date.now()){
+ const started=draft?.startedAt;
+ if(!Number.isFinite(started)||!Number.isFinite(ended)||started>ended||ended-started>86400000||dayKey(started)!==date)return null;
+ return Math.floor((ended-started)/1000);
+}
+function workoutElapsedLabel(seconds){
+ if(seconds<60)return '< 1 мин';
+ const minutes=Math.floor(seconds/60),hours=Math.floor(minutes/60);
+ return hours?hours+' ч '+minutes%60+' мин':minutes+' мин';
+}
+function showWorkoutResult(root,completed,records,{title='Силовая тренировка',date,elapsed=null,local=false}={}){
+ const total=workoutTotals(completed),summary=el('section',undefined,'panel workout-result');
+ summary.setAttribute('aria-label','Итоги тренировки');
+ const fmt=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:2});
+ const head=el('div',undefined,'wr-head'),mark=el('div','✓','wr-check'),heading=el('h2','Тренировка сохранена');
+ mark.setAttribute('aria-hidden','true');heading.tabIndex=-1;
+ head.append(mark,heading,el('p',title,'wr-title'));
+ if(date)head.append(el('small',date.split('-').reverse().join('.')+(local?' · На устройстве':''),'wr-date'));
+ const volume=el('div',undefined,'wr-volume');
+ const value=el('strong',fmt(total.volume));value.append(el('small',' кг'));
+ volume.append(el('span','Общий объём'),value);
+ const metrics=el('div',undefined,'wr-metrics');
+ const metric=(label,value)=>{const item=el('div',undefined,'wr-metric');item.append(el('span',label),el('strong',String(value)));metrics.append(item)};
+ metric('Упражнения',completed.length);metric('Подходы',total.sets);metric('Повторения',total.reps);
+ if(Number.isFinite(elapsed)&&elapsed>=0)metric('С момента старта',workoutElapsedLabel(elapsed));
+ summary.append(head,volume,metrics);
+ if(records.length){
+  const achievements=el('div',undefined,'wr-achievements');
+  achievements.append(el('h3','Новые личные рекорды'));
+  for(const record of records){const row=el('div',undefined,'wr-record');const star=el('span','★');star.setAttribute('aria-hidden','true');row.append(star,el('strong',record));achievements.append(row)}
+  summary.append(achievements);
+ }
+ const detail=el('details',undefined,'wr-details');
+ detail.append(el('summary','Выполненные упражнения · '+completed.length));
+ for(const exercise of completed){
+  const row=el('div',undefined,'wr-exercise'),meta=el('div',undefined,'wr-exercise-meta');
+  const catalog=typeof resolveExercise==='function'?resolveExercise(exercise.name):null;
+  if(catalog&&typeof programView==='function'&&programView.thumbnail)row.append(programView.thumbnail(catalog));
+  meta.append(el('strong',exercise.name),el('small',exercise.sets.map(set=>fmt(set.weight)+' кг × '+set.reps).join(' · ')));
+  row.append(meta);detail.append(row);
+ }
+ summary.append(detail);
+ const actions=el('div',undefined,'wr-actions');
+ actions.append(jbutton('Готово',()=>{summary.remove();window.scrollTo(0,0)},'primary'));
+ if(typeof openStrengthProgress==='function')actions.append(jbutton('Мой прогресс →',()=>{summary.remove();openStrengthProgress('journal')},'secondary'));
+ summary.append(actions);root.prepend(summary);window.scrollTo(0,0);heading.focus?.({preventScroll:true});
+ try{tg?.HapticFeedback?.notificationOccurred('success')}catch{}
 }
 // A program stores one prescription per exercise. Never copy a suggested
 // progression or a previous session's weight into the plan without an edit.
@@ -559,7 +599,7 @@ function renderJournalForm(root,preview=null,draft=journalDraft){
   if(!auto.checked||!key||key!==draftKey())return;
   try{
    const until=Date.now()+86400000;
-   localStorage.setItem(key,JSON.stringify({programRef:draft.programRef,cards:!!draft.cards,id:draft.id,title:draft.title,date:draft.date,exercises,until}));
+   localStorage.setItem(key,JSON.stringify({programRef:draft.programRef,cards:!!draft.cards,id:draft.id,title:draft.title,date:draft.date,exercises,until,startedAt:draft.startedAt}));
    draft.until=until;
   }catch{auto.checked=false;draft.autosave=false;saveState.textContent='Не удалось обновить черновик на устройстве.';tracker.notice(saveState.textContent)}
  };
@@ -603,11 +643,11 @@ function renderJournalForm(root,preview=null,draft=journalDraft){
    e.preventDefault();
    const exercises=completedRows();if(!exercises)return;
    const entry={id:draft.id,title:title.input.value,date:dateInput.input.value,exercises};
-   const before=journalData.sessions;
+   const before=journalData.sessions,elapsed=workoutElapsed(draft,entry.date);
    try{journalData.sessions=saveDeviceSession(journalData.draftKey,entry)}
    catch{tracker.notice('Нет доступа к памяти устройства. Тренировка пока не сохранена.');return}
    tracker.stop();clearStrengthDraft();journalDraft=null;renderJournal();
-   showWorkoutResult(journalRoot(),exercises,personalRecords(before,exercises));
+   showWorkoutResult(journalRoot(),exercises,personalRecords(before,exercises),{title:entry.title,date:entry.date,elapsed,local:true});
   });
   root.append(form);tracker.persist?.();return form;
  }
@@ -642,14 +682,14 @@ function renderJournalForm(root,preview=null,draft=journalDraft){
   e.preventDefault();
   const completed=completedRows();if(!completed)return;
   if(!completed.length&&ref){planSave.click();return}
-  const pr=personalRecords(journalData?.sessions||[],completed);
-  if(!await journalRequest('journal_save',{id:draft.id,title:title.input.value,date:dateInput.input.value,exercises:completed,consent:consent.checked})){
+  const pr=personalRecords(journalData?.sessions||[],completed),result={title:title.input.value,date:dateInput.input.value,elapsed:workoutElapsed(draft,dateInput.input.value)};
+  if(!await journalRequest('journal_save',{id:draft.id,title:result.title,date:result.date,exercises:completed,consent:consent.checked})){
    showIssue($('journal-status').textContent||'Не удалось сохранить. Проверь подключение и повтори попытку.');return;
   }
   tracker.stop();clearStrengthDraft();journalDraft=null;
   journalPlanDay=nextStrengthDay(journalData.plan,journalData.sessions);
   journalAIDay=nextStrengthDay(journalData.aiPlan,journalData.sessions);
-  renderJournal();showWorkoutResult(journalRoot(),completed,pr);
+  renderJournal();showWorkoutResult(journalRoot(),completed,pr,result);
  });
  root.append(form);tracker.persist?.();return form;
 }
@@ -908,8 +948,12 @@ function previousStrengthSets(sessions,exercise){
  return [];
 }
 function personalRecords(sessions,exercises){
- const past=new Map();for(const s of sessions)for(const e of s.exercises){const k=e.name.trim().toLocaleLowerCase('ru');past.set(k,Math.max(past.get(k)??-1,...e.sets.map(x=>x.weight)))}
- return exercises.filter(e=>past.has(e.name.trim().toLocaleLowerCase('ru'))&&Math.max(...e.sets.map(x=>x.weight))>past.get(e.name.trim().toLocaleLowerCase('ru'))).map(e=>e.name+' '+Math.max(...e.sets.map(x=>x.weight))+' кг');
+ const canonical=name=>typeof resolveExercise==='function'?resolveExercise(name)?.id||name.trim().toLocaleLowerCase('ru'):name.trim().toLocaleLowerCase('ru');
+ const past=new Map(),current=new Map();
+ const peak=e=>Math.max(0,...e.sets.map(x=>x.weight).filter(x=>Number.isFinite(x)&&x>0));
+ for(const s of sessions)for(const e of s.exercises){const k=canonical(e.name),value=peak(e);if(value>0)past.set(k,Math.max(past.get(k)||0,value))}
+ for(const e of exercises){const k=canonical(e.name),value=peak(e);if(value>(current.get(k)?.weight||0))current.set(k,{name:e.name,weight:value})}
+ return [...current].filter(([k,e])=>past.has(k)&&e.weight>past.get(k)).map(([,e])=>e.name+' '+e.weight.toLocaleString('ru-RU',{maximumFractionDigits:2})+' кг');
 }
 // Carry the chosen interval between workouts in this WebView. Each new dial starts on its cover.
 let restChoice=90,lastRest=90;

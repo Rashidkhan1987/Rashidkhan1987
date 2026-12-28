@@ -80,3 +80,39 @@ test('progress entry is under profile, back returns to the caller, home stays un
  run("openStrengthProgress('journal')");$('progress-back').click();
  assert.deepEqual(visits,['strength-progress','journal']);
 });
+test('volume buckets cover the selected date range exactly and show actual dates, weights and reps',()=>{
+ const {context,run}=setup();context.rows=fixture;
+ for(const days of [7,30,365]){
+  const m=JSON.parse(run(`JSON.stringify(strengthProgressModel(rows,'2026-12-28',${days}))`));
+  assert.equal(m.activity[0].first,m.first);
+  assert.equal(m.activity.at(-1).last,m.today);
+  assert.equal(m.activity.reduce((sum,b)=>sum+b.count,0),m.count);
+  assert.equal(m.activity.reduce((sum,b)=>sum+b.sets,0),m.sets);
+  assert.equal(m.activity.reduce((sum,b)=>sum+b.volume,0),m.volume);
+  for(let i=1;i<m.activity.length;i++)assert.equal(Date.parse(m.activity[i].first)-Date.parse(m.activity[i-1].last),86400000);
+ }
+ const week=JSON.parse(run("JSON.stringify(strengthProgressModel(rows,'2026-12-28',7))"));
+ assert.equal(week.activity.find(b=>b.first==='2026-12-24').volume,1565);
+ assert.equal(week.activity.find(b=>b.first==='2026-12-28').volume,0);
+});
+test('volume chart responds to tapped columns and never gives zero volume a fabricated height',()=>{
+ const {context,$,run,all}=setup();context.rows=fixture;context.root=$('progress-content');
+ run("renderStrengthProgress(root,rows,{today:'2026-12-28'})");
+ all(context.root,n=>n.tag==='button'&&n.textContent==='Неделя')[0].click();
+ const bars=all(context.root,n=>n.className==='sp-volume-track');
+ assert.equal(bars.length,7);
+ bars[2].click();
+ assert.equal(bars[2].attrs['aria-pressed'],'true');
+ const detail=all(context.root,n=>n.className==='sp-volume-detail')[0];
+ assert.match(detail.children[0].textContent,/24.12 · 2 трен. · 5 подх./);
+ assert.equal(detail.children[1].textContent.replace(/\s/g,''),'1565кг');
+ bars[6].click();assert.equal(bars[6].children[0].attrs.style,'height:0%');
+ assert.equal(detail.children[1].textContent,'0 кг');
+});
+test('bodyweight-only workouts count as activity without inventing external load',()=>{
+ const {context,$,run,all}=setup();context.rows=[row('2026-12-28',[['Отжимания',[[0,12],[0,10]]]])];context.root=$('progress-content');
+ run("renderStrengthProgress(root,rows,{today:'2026-12-28',coachView:true})");
+ assert.equal(all(context.root,n=>n.tag==='polyline').length,0);
+ assert.ok(all(context.root,n=>n.textContent==='Сохранены тренировки без внешнего отягощения.').length);
+ assert.ok(all(context.root,n=>n.className==='sp-volume-fill').every(n=>n.attrs.style==='height:0%'));
+});

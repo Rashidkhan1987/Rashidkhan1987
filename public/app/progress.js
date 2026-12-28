@@ -6,14 +6,19 @@ const strengthProgressFmt=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDi
 function strengthProgressModel(sessions,today,days,canonical=name=>({id:name.trim().toLocaleLowerCase('ru'),name:name.trim()})){
  const first=new Date(Date.parse(today)-(days-1)*86400000).toISOString().slice(0,10);
  const exercises=new Map();let count=0,sets=0,volume=0;
+ // Equal-width time buckets spanning precisely the chosen date range.
+ const bins=days===365?12:days===30?6:7,startMs=Date.parse(first);
+ const dateAt=i=>new Date(startMs+i*86400000).toISOString().slice(0,10);
+ const activity=Array.from({length:bins},(_,i)=>({first:dateAt(Math.ceil(i*days/bins)),last:dateAt(Math.ceil((i+1)*days/bins)-1),count:0,sets:0,volume:0}));
  for(const s of sessions){
   if(typeof s?.date!=='string'||s.date>today||!/^\d{4}-\d{2}-\d{2}$/.test(s.date)||!Array.isArray(s.exercises))continue;
   const included=s.date>=first;
-  if(included)count++;
+  const bucket=included?activity[Math.floor((Date.parse(s.date)-startMs)/86400000*bins/days)]:null;
+  if(included){count++;if(bucket)bucket.count++}
   for(const e of s.exercises){
    if(typeof e?.name!=='string'||!e.name.trim()||!Array.isArray(e.sets))continue;
    const actual=e.sets.filter(x=>Number.isFinite(x?.weight)&&x.weight>=0&&Number.isInteger(x.reps)&&x.reps>0);
-   if(included){sets+=actual.length;volume+=actual.reduce((n,x)=>n+x.weight*x.reps,0)}
+   if(included){const v=actual.reduce((n,x)=>n+x.weight*x.reps,0);sets+=actual.length;volume+=v;if(bucket){bucket.sets+=actual.length;bucket.volume+=v}}
    const max=Math.max(0,...actual.map(x=>x.weight));
    if(max<=0)continue;
    const {id,name}=canonical(e.name);
@@ -38,13 +43,14 @@ function strengthProgressModel(sessions,today,days,canonical=name=>({id:name.tri
  }
  series.sort((a,b)=>b.points.at(-1).date.localeCompare(a.points.at(-1).date)||a.name.localeCompare(b.name,'ru'));
  records.sort((a,b)=>Number(b.newInPeriod)-Number(a.newInPeriod)||b.date.localeCompare(a.date)||a.name.localeCompare(b.name,'ru'));
- return {first,today,count,sets,volume:Math.round(volume*100)/100,newRecords,series,records};
+ return {first,today,count,sets,volume:Math.round(volume*100)/100,newRecords,series,records,activity:activity.map(b=>({...b,volume:Math.round(b.volume*100)/100}))};
 }
 function strengthProgressExercise(name){
  const e=typeof resolveExercise==='function'?resolveExercise(name):null;
  return e?{id:'catalog:'+e.id,name:e.name}:{id:'custom:'+name.trim().toLocaleLowerCase('ru'),name:name.trim()};
 }
 function strengthProgressDate(key){return key.slice(5).split('-').reverse().join('.')}
+let strengthChartId=0;
 function strengthProgressSvg(points){
  const svgNode=(tag,attrs={})=>{
   const n=document.createElementNS('http://www.w3.org/2000/svg',tag);
@@ -54,20 +60,23 @@ function strengthProgressSvg(points){
  const low=Math.min(...points.map(p=>p.value)),high=Math.max(...points.map(p=>p.value));
  const padding=Math.max((high-low)*.15,high*.035,.5),yMin=Math.max(0,low-padding),yMax=high+padding;
  const start=Date.parse(points[0].date),end=Date.parse(points.at(-1).date);
- const coords=points.map(p=>[start===end?170:45+260*(Date.parse(p.date)-start)/(end-start),97-78*(p.value-yMin)/(yMax-yMin)]);
- const svg=svgNode('svg',{viewBox:'0 0 320 117',role:'img','aria-label':'Динамика максимального веса по дням, от '+strengthProgressFmt(points[0].value)+' до '+strengthProgressFmt(points.at(-1).value)+' кг'});
+ const coords=points.map(p=>[start===end?170:45+260*(Date.parse(p.date)-start)/(end-start),128-105*(p.value-yMin)/(yMax-yMin)]);
+ const svg=svgNode('svg',{viewBox:'0 0 320 151',role:'img','aria-label':'Динамика максимального веса по дням, от '+strengthProgressFmt(points[0].value)+' до '+strengthProgressFmt(points.at(-1).value)+' кг'});
  for(let i=0;i<3;i++){
-  const y=19+39*i,v=yMax-(yMax-yMin)*i/2;
-  svg.append(svgNode('line',{x1:45,x2:305,y1:y,y2:y,stroke:'#434343','stroke-dasharray':'3 4'}));
+  const y=23+52.5*i,v=yMax-(yMax-yMin)*i/2;
+  svg.append(svgNode('line',{x1:45,x2:305,y1:y,y2:y,stroke:'#3b3b3b','stroke-dasharray':'3 5'}));
   const label=svgNode('text',{x:40,y:y+4,'text-anchor':'end',fill:'#aaa','font-size':'9.5'});label.textContent=strengthProgressFmt(v);svg.append(label);
  }
  if(coords.length>1){
   const line=coords.map(c=>c.join(',')).join(' ');
-  svg.append(svgNode('polygon',{points:coords[0][0]+',97 '+line+' '+coords.at(-1)[0]+',97',fill:'#ffd500','fill-opacity':'.10'}));
-  svg.append(svgNode('polyline',{points:line,stroke:'#ffd500','stroke-width':2.5,'stroke-linejoin':'round','stroke-linecap':'round',fill:'none'}));
+  const id='sp-gradient-'+(++strengthChartId),defs=svgNode('defs'),gradient=svgNode('linearGradient',{id,x1:'0%',y1:'0%',x2:'0%',y2:'100%'});
+  gradient.append(svgNode('stop',{offset:'0%','stop-color':'#ffd500','stop-opacity':'.25'}),svgNode('stop',{offset:'100%','stop-color':'#ffd500','stop-opacity':'0'}));defs.append(gradient);svg.append(defs);
+  svg.append(svgNode('polygon',{points:coords[0][0]+',128 '+line+' '+coords.at(-1)[0]+',128',fill:'url(#'+id+')'}));
+  svg.append(svgNode('polyline',{points:line,stroke:'#ffdb19','stroke-width':3,'stroke-linejoin':'round','stroke-linecap':'round',fill:'none'}));
  }
  coords.forEach(([cx,cy],i)=>{
-  const dot=svgNode('circle',{cx,cy,r:coords.length>30?2:3.5,fill:'#ffd500'});
+  if(i===coords.length-1)svg.append(svgNode('circle',{cx,cy,r:7,fill:'#ffdb19','fill-opacity':'.22'}));
+  const dot=svgNode('circle',{cx,cy,r:i===coords.length-1?4.5:coords.length>30?2:3,fill:'#ffdb19',stroke:'#1a1a1a','stroke-width':1});
   const title=svgNode('title');title.textContent=points[i].date+' · '+strengthProgressFmt(points[i].value)+' кг';dot.append(title);svg.append(dot);
  });
  return svg;
@@ -82,7 +91,7 @@ function leaveStrengthProgress(){
 }
 function renderStrengthProgress(root,sessions,{local=false,coachView=false,today=dayKey(Date.now())}={}){
  const filters=el('div',undefined,'sp-filters'),range=el('p',undefined,'sp-range'),metrics=el('div',undefined,'sp-metrics');
- const chart=el('article',undefined,'sp-card sp-chart'),records=el('article',undefined,'sp-card sp-records'),note=el('p',local?'Только сохранённые на этом устройстве тренировки (до 30 записей).':'По сохранённому дневнику (до 60 тренировок). Год может быть неполным.','sp-note');
+ const chart=el('article',undefined,'sp-card sp-chart'),activity=el('article',undefined,'sp-card sp-activity'),records=el('article',undefined,'sp-card sp-records'),note=el('p',local?'Только сохранённые на этом устройстве тренировки (до 30 записей).':'По сохранённому дневнику (до 60 тренировок). Год может быть неполным.','sp-note');
  let period=30,selected=null,model,showAll=false;
  const metric=(title,value,unit='')=>{
   const item=el('div',undefined,'sp-metric'),number=el('strong',value);
@@ -110,19 +119,45 @@ function renderStrengthProgress(root,sessions,{local=false,coachView=false,today
    content.append(dates);
    if(points.length>1)content.append(el('small','Изменение с первой записи за выбранный период.','sp-note'));
    const best=points.reduce((a,b)=>b.value>a.value?b:a);
-   content.append(el('p','Максимум за период: '+strengthProgressFmt(best.value)+' кг','sp-best'));
+   const peak=el('div',undefined,'sp-best');
+   peak.append(el('span','Максимум за период'),el('strong',strengthProgressFmt(best.value)+' кг'));content.append(peak);
    const history=el('details',undefined,'sp-history');history.append(el('summary','Записи по упражнению · '+points.length));
    for(const p of [...points].reverse()) {const row=el('div',undefined,'sp-history-row');row.append(el('span',p.date.split('-').reverse().join('.')),el('b',strengthProgressFmt(p.value)+' кг'));history.append(row)}
    content.append(history);
   };
   pick.addEventListener('change',draw);draw();
  };
+ const paintActivity=()=>{
+  activity.replaceChildren(el('h2','Тренировочный объём'));
+  if(!model.count){activity.append(el('p','За этот период нет сохранённых тренировок.','sp-empty'));return}
+  const buckets=model.activity,maximum=Math.max(0,...buckets.map(b=>b.volume));
+  const graph=el('div',undefined,'sp-volume-bars'),detail=el('div',undefined,'sp-volume-detail'),labels=el('div',undefined,'sp-volume-axis');
+  const buttons=[];
+  const volumeText=v=>strengthProgressFmt(v)+' кг';
+  const select=index=>{
+   const b=buckets[index];
+   buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===index)));
+   const periodLabel=b.first===b.last?strengthProgressDate(b.first):strengthProgressDate(b.first)+' — '+strengthProgressDate(b.last);
+   detail.replaceChildren(el('span',periodLabel+' · '+b.count+' трен. · '+b.sets+' подх.'),el('strong',volumeText(b.volume)));
+  };
+  buckets.forEach((b,i)=>{
+   const bar=jbutton('',()=>select(i),'sp-volume-track');
+   bar.setAttribute('aria-label',b.first+' — '+b.last+': '+volumeText(b.volume)+', тренировок '+b.count);
+   const fill=el('span',undefined,'sp-volume-fill');
+   fill.setAttribute('style','height:'+(maximum?b.volume/maximum*100:0)+'%');
+   if(!b.volume)bar.setAttribute('data-empty','true');
+   bar.append(fill);buttons.push(bar);graph.append(bar);
+  });
+  labels.append(el('span',strengthProgressDate(buckets[0].first)),el('span',strengthProgressDate(buckets.at(-1).last)));
+  activity.append(detail,graph,labels,el('small',maximum?'Нажми на столбец, чтобы посмотреть объём.':'Сохранены тренировки без внешнего отягощения.','sp-note'));
+  const last=buckets.findLastIndex(b=>b.count>0);select(last<0?buckets.length-1:last);
+ };
  const paintRecords=()=>{
   records.replaceChildren(el('h2','Личные рекорды'),el('p','Лучшие веса за всю доступную историю. Новый рекорд — улучшение прежнего максимума.','sp-note'));
   if(!model.records.length){records.append(el('p','Пока нет записей с отягощением.','sp-empty'));return;}
   const list=el('div',undefined,'sp-record-list');
   for(const r of model.records.slice(0,showAll?undefined:5)){
-   const row=el('div',undefined,'sp-record-row'),icon=el('span','★','sp-record-icon'),meta=el('div',undefined,'sp-record-meta');
+   const row=el('div',undefined,'sp-record-row'),icon=el('span',r.newInPeriod?'★':'◇','sp-record-icon'+(r.newInPeriod?' sp-record-new':'')),meta=el('div',undefined,'sp-record-meta');
    icon.setAttribute('aria-hidden','true');meta.append(el('strong',r.name),el('small',r.date.split('-').reverse().join('.')+(r.newInPeriod?' · Новый рекорд':'')));
    row.append(icon,meta,el('b',strengthProgressFmt(r.value)+' кг'));list.append(row);
   }
@@ -135,10 +170,10 @@ function renderStrengthProgress(root,sessions,{local=false,coachView=false,today
   range.textContent=model.first.split('-').reverse().join('.')+' — '+model.today.split('-').reverse().join('.');
   const vol=model.volume>=1000?[strengthProgressFmt(model.volume/1000),' т']:[strengthProgressFmt(model.volume),' кг'];
   metrics.replaceChildren(metric('Тренировки',String(model.count)),metric('Объём',...vol),metric('Подходы',String(model.sets)),metric('Новые рекорды',String(model.newRecords)));
-  paintChart();paintRecords();
+  paintChart();paintActivity();paintRecords();
  };
  for(const [days,label] of strengthPeriods){const b=jbutton(label,()=>{period=days;paint()},'sp-filter');b.dataset.days=String(days);filters.append(b)}
- root.replaceChildren(filters,range,metrics,chart,records,note);paint();
+ root.replaceChildren(filters,range,metrics,chart,activity,records,note);paint();
 }
 async function loadStrengthProgress(){
  const generation=++strengthProgressGeneration,root=$('progress-content'),state=$('progress-status');

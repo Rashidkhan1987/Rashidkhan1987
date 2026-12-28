@@ -245,7 +245,7 @@ const programView=(()=>{
   const activate=()=>{
    if(journalDraft===draft)return true;
    if(journalBusy||journalDraft||!form.isConnected)return false;
-   journalDraft=draft;draft.date=dayKey(Date.now());
+   journalDraft=draft;draft.startedAt=Date.now();draft.date=dayKey(draft.startedAt);
    const date=meta.querySelector('input[type=date]');
    date.max=draft.date;date.value=draft.date;
    form.classList.remove('pv-staged');form.classList.add('gs-active-workout');

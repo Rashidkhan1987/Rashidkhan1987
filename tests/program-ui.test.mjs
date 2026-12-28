@@ -478,3 +478,36 @@ test('AI day editor batch opens the chosen day and saves with its revision, neve
  assert.equal(request.values.exercises.map(x=>x.name).join(','),'Упражнение 2,Бицепс');
  assert.equal(run('journalDraft'),null);assert.equal(run('journalData.sessions.length'),0);
 });
+test('completion shows real totals, actual elapsed start time and genuine new records',()=>{
+ const {ctx,root,run}=setup();ctx.el=(tag,text,cls)=>Object.assign(new Node(tag,text),{className:cls});
+ root.prepend=n=>{n.parent=root;root.children.unshift(n)};
+ ctx.window={scrollTo(){}};ctx.visits=[];ctx.openStrengthProgress=back=>ctx.visits.push(back);
+ ctx.dayKey=t=>new Date(t).toISOString().slice(0,10);
+ ctx.rows=[{name:'Жим',sets:[{weight:60,reps:10},{weight:60,reps:8}]},{name:'Отжимания',sets:[{weight:0,reps:12}]}];
+ ctx.start=Date.parse('2026-12-28T10:00:00Z');
+ assert.equal(run("workoutElapsed({startedAt:start},'2026-12-28',start+2750*1000)"),2750);
+ assert.equal(run("workoutElapsed({},'2026-12-28',start+2750*1000)"),null);
+ assert.equal(run("workoutElapsed({startedAt:start},'2026-12-27',start+2750*1000)"),null);
+ assert.equal(run("workoutElapsed({startedAt:start},'2026-12-28',start-1)"),null);
+ run("showWorkoutResult($(),rows,['Жим 60 кг'],{title:'Грудь',date:'2026-12-28',elapsed:2750})");
+ const result=root.children[0],metric=label=>all(result,n=>n.className==='wr-metric').find(n=>n.children[0].textContent===label)?.children[1].textContent;
+ assert.equal(metric('Упражнения'),'2');assert.equal(metric('Подходы'),'3');assert.equal(metric('Повторения'),'30');assert.equal(metric('С момента старта'),'45 мин');
+ assert.equal(all(result,n=>n.className==='wr-volume')[0].children[1].textContent.replace(/\s/g,''),'1080');
+ assert.ok(find(result,'Жим 60 кг'));assert.ok(find(result,'60 кг × 10 · 60 кг × 8'));
+ find(result,'Мой прогресс →').click();assert.deepEqual(ctx.visits,['journal']);assert.equal(root.children.length,0);
+ run("showWorkoutResult($(),rows,[],{title:'Старая запись',date:'2026-12-27',local:true})");
+ assert.ok(find(root,'27.12.2026 · На устройстве'));assert.equal(find(root,'С момента старта'),undefined);assert.equal(find(root,'Новые личные рекорды'),undefined);
+ find(root,'Готово').click();assert.equal(root.children.length,0);
+});
+test('personal records merge catalog aliases, ignore a first positive weight and do not duplicate an achievement',()=>{
+ const {ctx,run}=setup();ctx.resolveExercise=name=>/жим/i.test(name)?{id:'bench'}:null;
+ ctx.past=[{exercises:[{name:'Жим штанги',sets:[{weight:50,reps:10}]},{name:'Отжимания',sets:[{weight:0,reps:10}]}]}];
+ ctx.now=[{name:'Жим лёжа',sets:[{weight:55,reps:8}]},{name:'Жим',sets:[{weight:60,reps:6}]},{name:'Отжимания',sets:[{weight:5,reps:10}]},{name:'Тяга',sets:[{weight:80,reps:8}]}];
+ assert.equal(run('personalRecords(past,now).join(",")'),'Жим 60 кг');
+});
+test('startJournal records the actual start while a staged preview carries no start time',()=>{
+ const {ctx,run}=setup();ctx.window={scrollTo(){}};ctx.Date={now:()=>123456789};
+ run('renderJournal=()=>{};startJournal()');
+ assert.equal(run('journalDraft.startedAt'),123456789);
+ assert.equal(run('buildJournalDraft().startedAt'),undefined);
+});
