@@ -166,14 +166,15 @@ test('trainer profile separates the owner from client controls without modifying
  run('data=fixture;render();selectTab("profile")');
  assert.equal(ids.get('profile-title').textContent,'Профиль тренера');
  for(const id of ['client-profile-booking','client-profile-membership','client-profile-note','client-profile-code','client-profile-reminders','coach-main'])assert.equal(ids.get(id).hidden,true,id);
- for(const id of ['owner-profile-entry','owner-calendar-link'])assert.equal(ids.get(id).hidden,false,id);
+ assert.equal(ids.get('owner-calendar-link').hidden,false);
+ assert.doesNotMatch(section('profile'),/data-tab="coach"|owner-profile-entry/);assert.equal(ids.get('coach-nav').hidden,false);
  assert.equal(ids.get('home-sessions').textContent,3);assert.equal(ids.get('home-sets').textContent,21);
  assert.equal(ids.get('profile-community-label').textContent,'Достижения');
  run('selectTab("schedule");buildSlots()');assert.equal(ids.get('calendar-title').textContent,'Личный календарь');assert.equal(ids.get('slots').hidden,true);assert.equal(ids.get('booking-summary').hidden,true);assert.equal(ids.get('schedule-contact').hidden,true);assert.equal(ids.get('cal-alert').hidden,true);assert.equal(ids.get('cal-days').children.length,7);
  run('selectTab("pass")');assert.equal(run('tab'),'profile');
  assert.equal(ctx.fixture.account.units,8);assert.equal(ctx.fixture.slots.length,2);assert.equal(ctx.fixture.program,'План');
  run('data.isOwner=false;render()');
- assert.equal(ids.get('profile-title').textContent,'Мой профиль');assert.equal(ids.get('owner-profile-entry').hidden,true);assert.equal(ids.get('owner-calendar-link').hidden,true);
+ assert.equal(ids.get('profile-title').textContent,'Мой профиль');assert.equal(ids.get('coach-nav').hidden,true);assert.equal(ids.get('owner-calendar-link').hidden,true);
  for(const id of ['client-profile-booking','client-profile-membership','client-profile-note','client-profile-code','client-profile-reminders','coach-main'])assert.equal(ids.get(id).hidden,false,id);
  assert.equal(ids.get('calendar-title').textContent,'Запись к тренеру');assert.equal(ids.get('slots').hidden,false);assert.equal(ids.get('cal-alert').hidden,false);assert.equal(ids.get('profile-units').textContent,8);
 });

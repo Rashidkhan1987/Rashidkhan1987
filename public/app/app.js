@@ -113,7 +113,7 @@ function renderHomeProgress(progress){
 function renderProfileRole(owner){
  $('profile-title').textContent=owner?'Профиль тренера':'Мой профиль';
  for(const id of ['client-profile-booking','client-profile-membership','client-profile-note','client-profile-code','client-profile-reminders','coach-main'])$(id).hidden=owner;
- for(const id of ['owner-profile-entry','owner-calendar-link'])$(id).hidden=!owner;
+ $('owner-calendar-link').hidden=!owner;
  $('profile-community-label').textContent=owner?'Достижения':'Достижения и сводка тренеру';
  $('calendar-title').textContent=owner?'Личный календарь':'Запись к тренеру';
  $('join-title').textContent=owner?'Подключить личное участие':'Запись в клуб';
