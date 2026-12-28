@@ -239,26 +239,6 @@ function strengthSeries(sessions){
  }
  return [...series.values()].map(({name,days})=>({name,points:[...days].sort(([a],[b])=>a.localeCompare(b)).map(([date,value])=>({date,value}))}));
 }
-$('strength-trends').onclick=async()=>{
- const root=$('trend-content');root.hidden=!root.hidden;
- $('strength-trends').setAttribute('aria-expanded',String(!root.hidden));
- if(root.hidden)return;
- root.textContent='Загружаем дневник…';
- if(!await journalRequest('journal_dashboard')){root.textContent='Не удалось открыть дневник. Попробуй ещё раз.';return}
- const series=strengthSeries(journalData.sessions);
- if(!series.length){root.textContent='Сохрани тренировку с весом в дневнике, чтобы увидеть рекорды.';return}
- const pick=el('select'),chart=el('div'),best=el('div');
- pick.setAttribute('aria-label','Упражнение');
- best.append(el('h3','Личные рекорды'));
- series.forEach(({name,points},i)=>{
-  const option=el('option',name);option.value=i;pick.append(option);
-  const record=points.reduce((a,b)=>a.value>b.value?a:b);
-  best.append(el('p',name+' · '+record.value+' кг · '+record.date));
- });
- pick.onchange=()=>chart.replaceChildren(kiloChart('Лучший вес за день',series[pick.selectedIndex].points));
- root.replaceChildren(pick,chart,best,el('small','По последним 60 тренировкам с записями в дневнике.'));pick.onchange();
-};
-
 // Health Canada DRI EER equations for adults 19+, activity order matches the selector.
 function maintenanceFood(sex,activity,age,height,weight){
  const equations={

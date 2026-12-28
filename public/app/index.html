@@ -11,15 +11,15 @@
 <link rel="stylesheet" href="/app/premium.css?v=header4">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script defer src="/app/network.js"></script>
-<script defer src="/app/app.js?v=contact12"></script>
+<script defer src="/app/app.js?v=strengthProgress1"></script>
 <script defer src="/app/coach.js?v=publication7"></script>
 <script defer src="/app/hyrox.js?v=club7"></script>
 <script defer src="/app/garmin.js"></script>
 <script defer src="/app/exercises.js?v=motionAll1"></script>
-<script defer src="/app/journal.js?v=compactSession1"></script>
+<script defer src="/app/journal.js?v=strengthProgress1"></script>
 <script defer src="/app/hyrox-plan.js?v=club7"></script>
 <script defer src="/app/hyrox-live.js?v=club7"></script>
-<script defer src="/app/personal.js?v=club7"></script>
+<script defer src="/app/personal.js?v=progress1"></script>
 <script defer src="/app/social.js?v=clients6"></script>
 <script defer src="/app/sport-memory.js?v=today1"></script>
 <script defer src="/app/runner.js?v=club7"></script>
@@ -31,6 +31,8 @@
 <script defer src="/app/gforce.js?v=13"></script>
 <link rel="stylesheet" href="/app/program.css?v=compactSession1">
 <script defer src="/app/program.js?v=compactSession1"></script>
+<link rel="stylesheet" href="/app/progress.css?v=1">
+<script defer src="/app/progress.js?v=1"></script>
 </head>
 <body>
 <main class="shell">
@@ -120,8 +122,7 @@
    <div class="stats home-stats"><article><span>Тренировок</span><strong id="home-sessions">—</strong></article><article><span>Подходов</span><strong id="home-sets">—</strong></article></div>
   </div>
   <div class="links profile-links">
-   <button id="strength-trends" aria-expanded="false" aria-controls="trend-content">Рабочие веса и рекорды <b>⌄</b></button>
-   <div id="trend-content" hidden></div>
+   <button id="strength-trends" type="button" aria-controls="strength-progress">Рабочие веса и рекорды <b>→</b></button>
    <button data-diary="body">Вес и замеры <b>→</b></button>
    <button data-diary="photos">Фото до и после <b>→</b></button>
    <button data-tab="community">Достижения и сводка тренеру <b>→</b></button>
@@ -132,6 +133,11 @@
   <button type="button" id="gf-profile" aria-haspopup="dialog"><i>GF</i> GForce VPN <span>→</span></button>
   <details class="profile-disclosure" id="sport-memory-panel"><summary>Память ИИ</summary><div id="sport-memory-content"></div><p id="sport-memory-status" role="status" class="muted"></p></details>
   <details class="profile-disclosure profile-settings"><summary>Настройки клуба</summary><div class="links profile-links"><button data-tab="garmin">Garmin · импорт и анализ →</button><button id="social-profile-link">Профиль сообщества →</button></div><div class="section-title"><strong>Мой код</strong><strong id="profile-code">—</strong></div><div class="reminders"><div><strong>Напоминания</strong><p>За сутки и примерно за 2 часа</p></div><button id="reminder" class="switch" role="switch" aria-checked="false" aria-label="Напоминания"></button></div></details>
+ </section>
+ <section id="strength-progress" class="screen" hidden>
+  <div class="garmin-heading"><button id="progress-back" class="icon" aria-label="Назад">‹</button><div><h1>Мой прогресс</h1><p>Силовые тренировки</p></div></div>
+  <p class="status" id="progress-status" role="status"></p>
+  <div id="progress-content"></div>
  </section>
  <section id="journal" class="screen" hidden>
   <div class="garmin-heading"><button data-tab="home" class="icon" aria-label="На главную">‹</button><div><h1>Силовые тренировки</h1></div></div>

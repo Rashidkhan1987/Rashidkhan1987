@@ -807,7 +807,9 @@ function renderJournal(preferAI=false){
    }
   };
   select.addEventListener('change',update);update();
- }root.append(progress);
+ }
+ if(typeof openStrengthProgress==='function')progress.append(jbutton('Подробный прогресс →',()=>openStrengthProgress('journal'),'secondary'));
+ root.append(progress);
  if(journalLibrary){journalLibrary.hidden=false;root.append(journalLibrary)}
  root.append(trainingAnalytics(sessions),el('h2','История'));
  if(!sessions.length)root.append(el('p','Тренировок пока нет.','empty'));
@@ -1021,6 +1023,7 @@ function renderDevicePlan(root){
  if(typeof programView==='function'&&programView.week){
   programView.week(root,[{id:'local',label:'На телефоне · 3 дня',plan,index}],journalData.sessions);
   root.append(el('small','Временная программа · записи только на этом устройстве.','muted'),jbutton('Начать вручную',()=>startJournal()),jbutton('Библиотека упражнений',()=>openExerciseCatalog('all','journal'),'text-button'));
+  if(typeof openStrengthProgress==='function')root.append(jbutton('Мой прогресс →',()=>openStrengthProgress('journal'),'secondary'));
   deviceHistory(root,journalData.draftKey);return;
  }
  const title=el('h2'),tabs=el('div',undefined,'program-day-choices'),list=el('div');
@@ -1033,5 +1036,5 @@ function renderDevicePlan(root){
  plan.days.forEach((d,i)=>tabs.append(jbutton('День '+(i+1),()=>choose(i),'program-day-button')));
  choose(index);
  panel.append(el('small','Временная программа · 3 дня. План ИИ недоступен.'),tabs,...(typeof programView==='function'?[]:[title,jbutton('Начать тренировку',()=>startJournal(plan.days[index]),'primary')]),list,el('small','Разомнись и выбери посильный вес. Оставь запас в 2–3 повторения. Между занятиями отдыхай.'),jbutton('Начать вручную',()=>startJournal()),jbutton('Библиотека упражнений',()=>openExerciseCatalog('all','journal'),'text-button'));
- root.append(panel);deviceHistory(root,journalData.draftKey);
+ root.append(panel);if(typeof openStrengthProgress==='function')root.append(jbutton('Мой прогресс →',()=>openStrengthProgress('journal'),'secondary'));deviceHistory(root,journalData.draftKey);
 }
