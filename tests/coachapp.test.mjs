@@ -106,3 +106,25 @@ test('owner-only AI day refinement returns an anonymized preview; applying requi
  assert.equal(applied.coach.clients[0].trainingPlan.days[0].exercises.length,6);assert.deepEqual(applied.coach.clients[0].trainingPlan.days[1],original.days[1]);
  await assert.rejects(run('training_plan',{code:c,...original,expectedPlanVersion:version}),{status:409});await assert.rejects(ask(),{status:409});
 }));
+
+test('confirmed no-show is owner-only, reversible and never debits an abonnement',()=>withOwner(async()=>{
+ const {db,run}=fake();await run('new_client',{name:'Тест пропуска',nonce:randomUUID()});const c=(await coachDashboard(token,99,db)).clients[0].code;
+ await run('pack',{code:c,nonce:randomUUID(),units:'3',price:'3000',paid:'3000'});
+ const now=Date.now(),row=await db.read(clubPath(token));
+ row.profile.slots.push({id:'old-missed',at:now-3600000,booked:c,attended:false},{id:'future-missed',at:now+3600000,booked:c,attended:false});
+ await db.write(clubPath(token),row.profile,row.etag);
+ const fields={code:c,slot:'old-missed'};
+ await assert.rejects(coachAction(token,1,{op:'missed',...fields,confirm:true},{db}),{status:403});
+ await assert.rejects(coachAction(token,99,{op:'missed',...fields},{db}),{status:400});
+ await assert.rejects(run('missed',{code:c,slot:'future-missed'}),{status:409});
+ const a=()=>loadFinance(token,db).then(ledger=>account(ledger,c));
+ const out=await run('missed',fields);assert.equal(out.coach.slots.find(s=>s.id===fields.slot).missed,true);
+ await run('missed',fields);assert.equal((await a()).units,3);assert.equal((await a()).visits,0);
+ await assert.rejects(run('attend',fields),{status:409});
+ // A stale button in the older Telegram cabinet cannot debit a missed slot.
+ await clubUpdate({callback_query:{id:'x',data:'club:co:att:old-missed',from:{id:99},message:{chat:{type:'private',id:99},message_id:1}}},token,{db,send:async()=>({}),adminId:99});
+ assert.equal((await a()).units,3);
+ await run('missed_clear',fields);
+ const attended=await run('attend',fields);assert.equal(attended.coach.slots.find(s=>s.id===fields.slot).missed,undefined);assert.equal((await a()).units,2);
+ await run('attend',fields);assert.equal((await a()).units,2);await assert.rejects(run('missed',fields),{status:409});
+}));

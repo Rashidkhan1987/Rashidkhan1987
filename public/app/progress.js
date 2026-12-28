@@ -174,6 +174,8 @@ function renderStrengthProgress(root,sessions,{local=false,coachView=false,today
  };
  for(const [days,label] of strengthPeriods){const b=jbutton(label,()=>{period=days;paint()},'sp-filter');b.dataset.days=String(days);filters.append(b)}
  root.replaceChildren(filters,range,metrics,chart,activity,records,note);paint();
+ if(typeof muscleLoadView==='function')root.append(muscleLoadView(sessions,today));
+ if(!coachView&&typeof trainingAchievementsView==='function')root.append(trainingAchievementsView(sessions,today,local));
 }
 async function loadStrengthProgress(){
  const generation=++strengthProgressGeneration,root=$('progress-content'),state=$('progress-status');

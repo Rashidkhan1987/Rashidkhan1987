@@ -69,9 +69,75 @@ function addCoachSlots(selected){
 function coachStats(items,cls='stats'){
  const stats=el('div',undefined,cls);for(const [name,val] of items){const a=el('article');a.append(el('span',name),el('strong',val));stats.append(a)}return stats;
 }
-function pendingAttendance(){return coachData.slots.filter(s=>s.client&&!s.attended&&s.at<=Date.now()).sort((a,b)=>b.at-a.at)}
+function pendingAttendance(){return coachData.slots.filter(s=>s.client&&!s.attended&&!s.missed&&s.at<=Date.now()).sort((a,b)=>b.at-a.at)}
+function missedAction(s,clear=false){return action(clear?'Снять пропуск':'Отметить пропуск',clear?'Снять отметку пропуска? Запись снова будет ожидать отметки.':'Подтвердить, что клиент не посетил тренировку? Абонемент не изменится.',clear?'missed_clear':'missed',{code:s.client,slot:s.id})}
 function attendanceCard(s){
- const c=card();c.classList.add('coach-attendance');const h=el('div',undefined,'coach-row-head');h.append(el('h3',clientName(s.client)),el('span',cdate(s.at),'coach-time'));c.append(h,action('Отметить посещение','Подтвердить проведённую тренировку? Будет списано не более одного занятия.','attend',{code:s.client,slot:s.id}));return c;
+ const c=card();c.classList.add('coach-attendance');const h=el('div',undefined,'coach-row-head');h.append(el('h3',clientName(s.client)),el('span',cdate(s.at),'coach-time'));c.append(h,action('Отметить посещение','Подтвердить проведённую тренировку? Будет списано не более одного занятия.','attend',{code:s.client,slot:s.id}),missedAction(s));return c;
+}
+// Attendance and diary activity are distinct. A past booking without a mark
+// is not a confirmed absence; never debit or notify anyone from this dashboard.
+function coachActivityModel(clients,slots,now){
+ const today=dayKey(now),week=dayKey(coachMonday(today));
+ return {recent:clients.filter(c=>visitFilter(c,'recent',today)).length,inactive:clients.filter(c=>visitFilter(c,'inactive',today)).length,unmarked:clients.filter(c=>visitFilter(c,'unmarked',today)).length,
+  pending:slots.filter(s=>s.client&&!s.attended&&!s.missed&&s.at<=now).length,missed:slots.filter(s=>s.client&&s.missed&&!s.attended&&s.at<=now&&dayKey(s.at)>=dayKey(now-6*dayms)).sort((a,b)=>b.at-a.at),shared:clients.filter(c=>!c.manual&&c.strengthShared===true),
+  snapshots:clients.filter(c=>!c.manual&&c.progress?.week===week).length};
+}
+function coachActivityPanel(now){
+ const stats=coachActivityModel(coachData.clients,coachData.slots,now),panel=el('div',undefined,'coach-card ca-insights');
+ panel.append(el('h2','Активность клиентов'),el('small','Посещения клуба за 7 дней','muted'));
+ const tiles=el('div',undefined,'ca-tiles');
+ for(const [filter,label,value] of [['recent','Посещали',stats.recent],['inactive','Пауза 7+ дней',stats.inactive],['unmarked','Без отметок',stats.unmarked]]){
+  const b=btn(undefined,()=>{coachFilter=filter;coachQuery='';coachOpenTab('clients')},'ca-tile');
+  b.append(el('strong',String(value)),el('span',label));b.setAttribute('aria-label',label+': '+value);tiles.append(b);
+ }
+ panel.append(tiles);
+ if(stats.pending){
+  const pending=btn('Прошедшие записи без отметки · '+stats.pending,()=>{coachScheduleDay=dayKey(Date.now());coachPendingOpen=true;coachOpenTab('schedule')},'secondary ca-pending');
+  panel.append(pending,el('small','Это неподтверждённые записи, а не установленные пропуски.','muted'));
+ }
+ const misses=el('details',undefined,'ca-rec-panel');misses.append(el('summary','Подтверждённые пропуски · '+stats.missed.length));
+ if(!stats.missed.length)misses.append(el('p','За последние 7 дней подтверждённых пропусков нет.','muted'));
+ for(const s of stats.missed){
+  const row=btn(undefined,()=>{coachScheduleDay=dayKey(s.at);coachOpenTab('schedule')},'ca-record-row'),meta=el('span',undefined,'ca-record-meta');
+  meta.append(el('strong',clientName(s.client)),el('small',cdate(s.at)));row.append(meta,el('span','›','ca-record-score'));misses.append(row);
+ }
+ panel.append(misses);
+ panel.append(el('small','Сводки клиентов за текущую неделю: '+stats.snapshots+' (обновляются самими клиентами).','muted'));
+ const records=el('details',undefined,'ca-rec-panel'),content=el('div',undefined,'ca-records'),notice=el('p','Доступ к рабочим весам разрешили: '+stats.shared.length+'.','muted');
+ records.append(el('summary','Личные рекорды за 7 дней'),notice);
+ if(!stats.shared.length){panel.append(records);return panel}
+ const controls=el('div',undefined,'ca-record-controls'),generation=coachProgressGeneration,perPage=6;
+ let page=0,loading=false;
+ const current=()=>data?.isOwner&&generation===coachProgressGeneration&&coachTab==='today'&&(typeof tab==='undefined'||tab==='coach');
+ const refresh=btn('Проверить рекорды',()=>load(0),'secondary');
+ const prev=btn('‹ Назад',()=>load(page-1),'secondary'),next=btn('Далее ›',()=>load(page+1),'secondary');
+ prev.hidden=next.hidden=true;controls.append(refresh,prev,next);
+ async function load(index){
+  if(!current()||loading||coachBusy||index<0||index*perPage>=stats.shared.length)return;
+  loading=true;page=index;refresh.disabled=prev.disabled=next.disabled=true;
+  content.replaceChildren();notice.textContent='Проверяем доступ и сохранённые тренировки…';
+  const chunk=stats.shared.slice(index*perPage,(index+1)*perPage);
+  const found=await Promise.all(chunk.map(async c=>{
+   try{
+    const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'coach_strength_progress',code:c.code})}),out=await r.json();
+    if(!r.ok||!Array.isArray(out.sessions)||typeof strengthProgressModel!=='function')return {c,unavailable:true};
+    const today=dayKey(now),m=strengthProgressModel(out.sessions,today,7,strengthProgressExercise);
+    const latest=out.sessions.map(s=>s.date).filter(d=>typeof d==='string'&&d<=today).sort().at(-1);
+    return {c,records:m.newRecords,count:m.count,latest};
+   }catch{return {c,unavailable:true}}
+  }));
+  if(!current())return;
+  loading=false;refresh.disabled=false;prev.hidden=page===0;next.hidden=(page+1)*perPage>=stats.shared.length;
+  prev.disabled=prev.hidden;next.disabled=next.hidden;refresh.textContent='Обновить рекорды';
+  notice.textContent='Клиенты '+(index*perPage+1)+'–'+(index*perPage+chunk.length)+' из '+stats.shared.length+'.';
+  for(const x of found.sort((a,b)=>(b.records??-1)-(a.records??-1)||a.c.name.localeCompare(b.c.name,'ru'))){
+   const row=btn(undefined,()=>openCoachClient(x.c.code,'progress'),'ca-record-row');
+   const meta=el('span',undefined,'ca-record-meta');meta.append(el('strong',x.c.name),el('small',x.unavailable?'Доступ закрыт или недоступен':x.count+' трен. за 7 дней'+(x.latest?' · '+x.latest.split('-').reverse().join('.'):'· Нет записей')));
+   row.append(meta,el('span',x.unavailable?'—':x.records+' ★',x.records?'ca-record-score earned':'ca-record-score'));row.setAttribute('aria-label','Прогресс клиента '+x.c.name);content.append(row);
+  }
+  content.append(el('p','★ Число упражнений с улучшенным прежним максимумом. Нет данных — не значит, что клиент не тренировался.','muted'));
+ }
+ records.append(controls,content);panel.append(records);return panel;
 }
 function renderCoachToday(root){
  const now=Date.now(),today=dayKey(now),slots=coachData.slots.filter(s=>dayKey(s.at)===today),pending=pendingAttendance();
@@ -82,6 +148,7 @@ function renderCoachToday(root){
   const section=el('div',undefined,'section-title');section.append(el('h2','Отметить посещение'));if(pending.length>5)section.append(btn('Все '+pending.length,()=>{coachScheduleDay=dayKey(Date.now());coachPendingOpen=true;coachOpenTab('schedule')},'text-button'));root.append(section);
   const list=el('div',undefined,'coach-stack');for(const s of pending.slice(0,5))list.append(attendanceCard(s));root.append(list);
  }
+ root.append(coachActivityPanel(now));
  const section=el('div',undefined,'section-title');section.append(el('h2','Расписание сегодня'),btn('Открыть',()=>{coachScheduleDay=dayKey(Date.now());coachOpenTab('schedule')},'text-button'));root.append(section);
  const upcoming=slots.filter(s=>s.at>now),list=el('div',undefined,'coach-stack');
  if(!upcoming.length){const c=card();c.append(el('p','На сегодня нет предстоящих тренировок.'));const next=coachData.slots.find(s=>s.at>now);if(next)c.append(el('p','Ближайшее время: '+cdate(next.at)));list.append(c)}
@@ -148,6 +215,8 @@ function renderClientSchedule(c,root){
  if(free.length)root.append(btn('＋ Записать на тренировку',()=>showEditor('Выбрать время',[{key:'slot',label:'Свободное время (Сахалин)',options:free}],'book',{code:c.code}),'primary'));
  else root.append(el('p','Нет свободных слотов. Добавить время можно в общем разделе «Запись».','muted'));
  if(pending.length){root.append(el('h3','Ожидают отметки'));for(const s of pending)root.append(attendanceCard(s))}
+ const missed=coachData.slots.filter(s=>s.client===c.code&&s.missed&&!s.attended).sort((a,b)=>b.at-a.at);
+ if(missed.length){const list=card();list.append(el('h3','Подтверждённые пропуски'));for(const s of missed){const row=el('div',undefined,'coach-booking-row');row.append(el('strong',cdate(s.at)),missedAction(s,true));list.append(row)}root.append(list)}
  const bookings=card();bookings.append(el('h3','Ближайшие тренировки'));
  if(!upcoming.length)bookings.append(el('p','Записей пока нет.'));
  for(const s of upcoming){const row=el('div',undefined,'coach-booking-row');row.append(el('strong',cdate(s.at)));if(free.length)row.append(btn('Перенести',()=>showEditor('Перенос записи',[{key:'next',label:'Новое свободное время (Сахалин)',options:free}],'move',{code:c.code,slot:s.id},'Сначала согласуй время с клиентом.'),'secondary'));bookings.append(row)}
@@ -181,7 +250,7 @@ function renderClientProgress(c,root){
 }
 function leaveCoachProgress(){
  coachProgressGeneration++;
- if(coachClientTab==='progress'){coachClientTab='overview';rootCoach().replaceChildren()}
+ if(coachClientTab==='progress'||coachTab==='today'){coachClientTab='overview';rootCoach().replaceChildren()}
 }
 function removeCoachClient(c){
  const question='Удалить клиента «'+c.name+'» ('+c.code.slice(0,8)+')? Карточка, планы и записи в клубе будут удалены без отмены. Финансовый учёт сохранится.';
@@ -309,7 +378,7 @@ function coachScheduleRange(now){
  return {today:dayKey(now),min:dayKey(now-30*dayms),max:dayKey(now+90*dayms)};
 }
 function coachScheduleStatus(slot,now){
- if(slot.client)return slot.attended?'done':slot.at<=now?'pending':'booked';
+ if(slot.client)return slot.attended?'done':slot.missed&&slot.at<=now?'missed':slot.at<=now?'pending':'booked';
  return slot.at>now?'free':null;
 }
 function coachScheduleSlots(now){
@@ -321,7 +390,7 @@ function coachPickDay(key){
  renderCoach();
 }
 function coachScheduleSlot(s,now,{showDate=false}={}){
- const state=coachScheduleStatus(s,now),labels={done:'Посещение отмечено',pending:'Ожидает отметки',booked:'Записан',free:coachData.clients.length?'Записать клиента':'Свободное время'};
+ const state=coachScheduleStatus(s,now),labels={done:'Посещение отмечено',missed:'Пропуск отмечен',pending:'Ожидает отметки',booked:'Записан',free:coachData.clients.length?'Записать клиента':'Свободное время'};
  const row=el('article',undefined,'coach-calendar-slot '+state);
  row.dataset.slot=s.id;row.dataset.state=state;
  const select=()=>{if(s.client)openCoachClient(s.client);else if(coachData.clients.length)showEditor('Запись клиента',[{key:'code',label:'Клиент',options:coachData.clients.map(c=>[c.code,c.name])}],'book',{slot:s.id},cdate(s.at)+' · Сахалин')};
@@ -333,7 +402,8 @@ function coachScheduleSlot(s,now,{showDate=false}={}){
  if(s.client||coachData.clients.length){const arrow=el('span','›','coach-slot-arrow');arrow.setAttribute('aria-hidden','true');main.append(arrow);main.setAttribute('aria-label',s.client?'Карточка клиента '+clientName(s.client)+' · '+cdate(s.at):'Записать клиента · '+cdate(s.at))}
  row.append(main);
  if(state==='pending'){
-  const mark=action('Отметить','Подтвердить проведённую тренировку '+cdate(s.at)+'? Будет списано не более одного занятия.','attend',{code:s.client,slot:s.id});mark.className='coach-slot-action mark';mark.setAttribute('aria-label','Отметить посещение');row.append(mark);
+  const mark=action('Отметить','Подтвердить проведённую тренировку '+cdate(s.at)+'? Будет списано не более одного занятия.','attend',{code:s.client,slot:s.id});mark.className='coach-slot-action mark';mark.setAttribute('aria-label','Отметить посещение');const actions=el('div',undefined,'coach-slot-actions');const miss=missedAction(s);miss.className='coach-slot-action';miss.textContent='Пропуск';miss.setAttribute('aria-label','Отметить пропуск');actions.append(mark,miss);row.append(actions);
+ }else if(state==='missed'){const clear=missedAction(s,true);clear.className='coach-slot-action';row.append(clear);
  }else if(state==='booked'){
   const free=freeOptions();if(free.length){const move=btn('Перенести',()=>showEditor('Перенос записи',[{key:'next',label:'Новое свободное время (Сахалин)',options:free}],'move',{code:s.client,slot:s.id},'Сначала согласуй время с клиентом.'),'coach-slot-action');row.append(move)}
  }else if(state==='free'){
@@ -359,7 +429,7 @@ function renderSchedule(root){
   const at=start+i*dayms,key=dayKey(at),items=slots.filter(s=>dayKey(s.at)===key),active=key===selected,day=btn(undefined,()=>coachPickDay(key),'coach-calendar-day'+(active?' active':'')+(key===today?' today':''));
   day.disabled=coachBusy||key<min||key>max;day.dataset.date=key;day.setAttribute('aria-pressed',String(active));day.setAttribute('aria-label',date(at,{weekday:'long',day:'numeric',month:'long',year:'numeric'})+(key===today?' · сегодня':'')+' · '+items.length+' записей и слотов');
   day.append(el('span',names[i]),el('strong',String(Number(key.slice(-2)))));
-  const dot=el('span',undefined,'coach-day-dot'+(items.some(s=>coachScheduleStatus(s,now)==='pending')?' pending':items.some(s=>coachScheduleStatus(s,now)==='booked')?' booked':items.some(s=>coachScheduleStatus(s,now)==='done')?' done':items.length?' free':' empty'));dot.setAttribute('aria-hidden','true');day.append(dot);days.append(day);
+  const dot=el('span',undefined,'coach-day-dot'+(items.some(s=>coachScheduleStatus(s,now)==='pending')?' pending':items.some(s=>coachScheduleStatus(s,now)==='booked')?' booked':items.some(s=>coachScheduleStatus(s,now)==='done')?' done':items.some(s=>coachScheduleStatus(s,now)==='missed')?' missed':items.length?' free':' empty'));dot.setAttribute('aria-hidden','true');day.append(dot);days.append(day);
  }
  calendar.append(days);
  const tools=el('div',undefined,'coach-calendar-tools');tools.append(el('strong',date(selectedAt,{weekday:'long',day:'numeric',month:'long'})));

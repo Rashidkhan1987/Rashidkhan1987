@@ -151,3 +151,29 @@ test('schedule week navigation covers retained history and 90-day limit; add for
  for(let i=0;i<30;i++)find(root,'Предыдущая неделя').click();
  assert.equal(find(root,'Предыдущая неделя').disabled,true);assert.ok(run('coachScheduleDay>=coachScheduleRange(Date.now()).min'));
 });
+
+test('coach attention links to the existing attendance filters and never labels an unmarked booking a missed workout',()=>{
+ const {root,run}=fixture();
+ run("model.clients[0].lastVisit='2026-12-27';model.clients[1].lastVisit='2026-12-10';renderCoach()");
+ assert.ok(find(root,'Посещали: 1'));assert.ok(find(root,'Пауза 7+ дней: 1'));
+ assert.ok(has(root,'Это неподтверждённые записи, а не установленные пропуски.'));
+ find(root,'Пауза 7+ дней: 1').click();assert.equal(run('coachFilter'),'inactive');assert.equal(all(root,n=>n.className==='coach-client-row').length,1);
+});
+test('quick record overview reads only separately consented clients and discards late replies',async()=>{
+ const {ctx,root,run}=fixture(),calls=[];let resolve;ctx.tg={initData:'signed'};
+ ctx.strengthProgressModel=()=>({newRecords:2,count:3});ctx.strengthProgressExercise=()=>{};
+ ctx.appFetch=async(url,opts)=>{calls.push(JSON.parse(opts.body));return new Promise(r=>resolve=r)};
+ run("model.clients[0].strengthShared=true;model.clients[1].strengthShared=false;renderCoach()");
+ find(root,'Проверить рекорды').click();assert.equal(calls.length,1);assert.equal(calls[0].code,'a000000000000001');assert.equal(calls[0].action,'coach_strength_progress');
+ resolve({ok:true,json:async()=>({sessions:[{date:'2026-12-27',exercises:[]}]})});await new Promise(r=>setImmediate(r));
+ assert.ok(has(root,'2 ★'));assert.ok(find(root,'Прогресс клиента Анна'));assert.equal(find(root,'Прогресс клиента Борис'),undefined);
+ find(root,'Обновить рекорды').click();run("coachOpenTab('clients')");resolve({ok:true,json:async()=>({sessions:[]})});await new Promise(r=>setImmediate(r));assert.equal(has(root,'2 ★'),false);
+});
+test('confirmed no-shows appear separately, and both marking and undo use the exact slot without charging',()=>{
+ const {root,actions,run}=scheduleFixture();
+ const row=slotRow(root,'past');find(row,'Отметить пропуск').click();assert.equal(actions[0].op,'missed');assert.equal(actions[0].b.slot,'past');
+ run("model.slots.find(s=>s.id==='past').missed=true;renderCoach()");
+ assert.equal(slotRow(root,'past').dataset.state,'missed');assert.ok(has(slotRow(root,'past'),'Пропуск отмечен'));
+ assert.equal(find(slotRow(root,'past'),'Отметить посещение'),undefined);find(slotRow(root,'past'),'Снять пропуск').click();assert.equal(actions[1].op,'missed_clear');
+ run("coachOpenTab('today')");assert.ok(has(root,'Подтверждённые пропуски · 1'));
+});

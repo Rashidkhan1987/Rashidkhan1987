@@ -494,7 +494,7 @@ function workoutElapsedLabel(seconds){
  const minutes=Math.floor(seconds/60),hours=Math.floor(minutes/60);
  return hours?hours+' ч '+minutes%60+' мин':minutes+' мин';
 }
-function showWorkoutResult(root,completed,records,{title='Силовая тренировка',date,elapsed=null,local=false}={}){
+function showWorkoutResult(root,completed,records,{title='Силовая тренировка',date,elapsed=null,local=false,badges=[]}={}){
  const total=workoutTotals(completed),summary=el('section',undefined,'panel workout-result');
  summary.setAttribute('aria-label','Итоги тренировки');
  const fmt=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:2});
@@ -510,6 +510,7 @@ function showWorkoutResult(root,completed,records,{title='Силовая тре�
  metric('Упражнения',completed.length);metric('Подходы',total.sets);metric('Повторения',total.reps);
  if(Number.isFinite(elapsed)&&elapsed>=0)metric('С момента старта',workoutElapsedLabel(elapsed));
  summary.append(head,volume,metrics);
+ if(badges.length){const awards=el('div',undefined,'wr-achievements');awards.append(el('h3','Новые награды'));for(const b of badges){const row=el('div',undefined,'wr-record'),mark=el('span',b.mark);mark.setAttribute('aria-hidden','true');row.append(mark,el('strong',b.label));awards.append(row)}summary.append(awards)}
  if(records.length){
   const achievements=el('div',undefined,'wr-achievements');
   achievements.append(el('h3','Новые личные рекорды'));
@@ -529,6 +530,7 @@ function showWorkoutResult(root,completed,records,{title='Силовая тре�
  const actions=el('div',undefined,'wr-actions');
  actions.append(jbutton('Готово',()=>{summary.remove();window.scrollTo(0,0)},'primary'));
  if(typeof openStrengthProgress==='function')actions.append(jbutton('Мой прогресс →',()=>{summary.remove();openStrengthProgress('journal')},'secondary'));
+ if(typeof openWorkoutShare==='function')actions.append(jbutton('Поделиться результатом',()=>openWorkoutShare(completed,elapsed),'secondary'));
  summary.append(actions);root.prepend(summary);window.scrollTo(0,0);heading.focus?.({preventScroll:true});
  try{tg?.HapticFeedback?.notificationOccurred('success')}catch{}
 }
@@ -647,7 +649,7 @@ function renderJournalForm(root,preview=null,draft=journalDraft){
    try{journalData.sessions=saveDeviceSession(journalData.draftKey,entry)}
    catch{tracker.notice('Нет доступа к памяти устройства. Тренировка пока не сохранена.');return}
    tracker.stop();clearStrengthDraft();journalDraft=null;renderJournal();
-   showWorkoutResult(journalRoot(),exercises,personalRecords(before,exercises),{title:entry.title,date:entry.date,elapsed,local:true});
+   showWorkoutResult(journalRoot(),exercises,personalRecords(before,exercises),{title:entry.title,date:entry.date,elapsed,local:true,badges:typeof newlyEarnedTrainingBadges==='function'?newlyEarnedTrainingBadges(before,journalData.sessions,dayKey(Date.now()),true):[]});
   });
   root.append(form);tracker.persist?.();return form;
  }
@@ -682,14 +684,14 @@ function renderJournalForm(root,preview=null,draft=journalDraft){
   e.preventDefault();
   const completed=completedRows();if(!completed)return;
   if(!completed.length&&ref){planSave.click();return}
-  const pr=personalRecords(journalData?.sessions||[],completed),result={title:title.input.value,date:dateInput.input.value,elapsed:workoutElapsed(draft,dateInput.input.value)};
+  const before=journalData?.sessions||[],pr=personalRecords(before,completed),result={title:title.input.value,date:dateInput.input.value,elapsed:workoutElapsed(draft,dateInput.input.value)};
   if(!await journalRequest('journal_save',{id:draft.id,title:result.title,date:result.date,exercises:completed,consent:consent.checked})){
    showIssue($('journal-status').textContent||'Не удалось сохранить. Проверь подключение и повтори попытку.');return;
   }
   tracker.stop();clearStrengthDraft();journalDraft=null;
   journalPlanDay=nextStrengthDay(journalData.plan,journalData.sessions);
   journalAIDay=nextStrengthDay(journalData.aiPlan,journalData.sessions);
-  renderJournal();showWorkoutResult(journalRoot(),completed,pr,result);
+  renderJournal();showWorkoutResult(journalRoot(),completed,pr,{...result,badges:typeof newlyEarnedTrainingBadges==='function'?newlyEarnedTrainingBadges(before,journalData?.sessions||[],dayKey(Date.now())):[]});
  });
  root.append(form);tracker.persist?.();return form;
 }
