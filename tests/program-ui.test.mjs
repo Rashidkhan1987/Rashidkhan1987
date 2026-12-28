@@ -302,6 +302,7 @@ test('plus below the AI plan opens an inline row on the selected day without sta
  assert.equal(all(form,n=>n.cls==='journal-exercise').length,2);
  assert.equal(run('journalDraft'),null);
  assert.ok(find(root,'Отдельная тренировка вручную'));
+ assert.equal(find(root,'Отдельная тренировка с ИИ'),undefined);
 });
 test('rest dial accepts an exact interval, rejects zero, preserves cancellation and switches to stopwatch',()=>{
  const {ctx,run}=setup(),body=new Node('body'),form=new Node('form');
@@ -364,7 +365,7 @@ test('refining a day previews changes and submits only after confirmation',async
  assert.equal(sent[1].action,'ai_program_save_day');assert.equal(sent[1].body.day,1);
  assert.equal(sent[1].body.exercises.length,5);
 });
-test('empty calendar has one weekly AI action and a collapsed separate single session',()=>{
+test('empty calendar has one weekly AI action and no empty menu',()=>{
  const {ctx,run,root}=setup();
  ctx.dayms=86400000;
  ctx.el=(tag,text,cls)=>Object.assign(new Node(tag,text),{cls});
@@ -374,12 +375,12 @@ test('empty calendar has one weekly AI action and a collapsed separate single se
  run(readFileSync(new URL('../public/app/program.js',import.meta.url),'utf8'));
  run('journalData={member:true,sessions:[]};renderJournal()');
  const more=all(root,n=>n.cls==='pv-more')[0];
- assert.ok(!more.open);
+ assert.equal(more,undefined);
+ assert.equal(find(root,'Отдельная тренировка с ИИ'),undefined);
  assert.equal(all(root,n=>n.cls==='panel ai-program-panel').length,0);
  find(root,'✦ План на неделю с ИИ').click();
  assert.ok(find(root,'Дней в неделю'));
  find(root,'Отмена').click();
- find(root,'Отдельная тренировка с ИИ').click();
- assert.ok(find(root,'Тренировка на сегодня'));
- assert.equal(find(root,'Дней в неделю'),undefined);
+ assert.ok(find(root,'＋ Вручную'));
+ assert.ok(find(root,'✦ План на неделю с ИИ'));
 });

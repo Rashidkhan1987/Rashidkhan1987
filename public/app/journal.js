@@ -677,7 +677,6 @@ function renderJournal(preferAI=false){
    window.scrollTo(0,0);
   };
   const actions=el('div',undefined,'pv-actions');
-  const create=()=>{root.replaceChildren();renderAIProgramForm(root,true);window.scrollTo(0,0)};
   const manual=()=>startJournal();
   programView.week(root,sources,sessions,preferAI===true,(add,staged)=>{
    const refine=()=>{if(!journalBusy&&!journalDraft&&staged.canRefine())refineProgramDay(root,journalAIDay)};
@@ -687,11 +686,10 @@ function renderJournal(preferAI=false){
   const more=el('details',undefined,'pv-more');
   more.append(el('summary',sources.length?'Мои программы и настройки':'Другие действия'));
   if(hasAI)more.append(jbutton('Отдельная тренировка вручную',manual));
-  more.append(jbutton('Отдельная тренировка с ИИ',create));
   for(const p of sources)if(p.plan.title)more.append(el('p',p.label+' · '+p.plan.title));
   if(sessions.length)more.append(jbutton('Повторить · '+sessions[0].title,()=>startJournal(sessions[0])));
   if(hasAI)renderAIProgram(more,member,aiPlan,null,true);
-  root.append(more);
+  if(more.children.length>1)root.append(more);
  }else if(member){
   const quick=el('div',undefined,'workout-launch');
   const coachDays=planDays(plan),days=coachDays.length?coachDays:planDays(aiPlan);
