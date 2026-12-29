@@ -83,7 +83,7 @@ function strengthProgressSvg(points,{unit='кг',label='Динамика мак�
 }
 let strengthProgressBack='profile',strengthProgressGeneration=0;
 function openStrengthProgress(back='profile'){
- strengthProgressBack=back==='journal'?'journal':'profile';selectTab('strength-progress');
+ strengthProgressBack=['journal','home'].includes(back)?back:'profile';selectTab('strength-progress');
 }
 function leaveStrengthProgress(){
  strengthProgressGeneration++;

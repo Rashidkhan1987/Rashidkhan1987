@@ -207,24 +207,28 @@ const programView=(()=>{
  // Preserve original illustrated frames, defer their decoding for off-screen lists.
  const pendingThumbs=new Set();
  let thumbObserver=null;
- draw.thumbnail=(e,lazy=false)=>{
-  const pic=node('div','thumb');
-  pic.exercise=e;pic.tabIndex=0;pic.setAttribute('role','button');
-  pic.setAttribute('aria-label','Нажми для инструкции, удерживай для быстрого просмотра · '+e.name);
+ function mountPicture(target,e,lazy=true){
+  pendingThumbs.delete(target);thumbObserver?.unobserve(target);target.exercise=e;
+  target.replaceChildren();
   if(lazy&&typeof window.IntersectionObserver==='function'){
    if(!thumbObserver)thumbObserver=new window.IntersectionObserver(entries=>{
     for(const entry of entries){
-     if(!entry.isIntersecting&&!entry.target.isConnected){pendingThumbs.delete(entry.target);thumbObserver.unobserve(entry.target);continue}
+     const t=entry.target;
+     if(!t.isConnected){pendingThumbs.delete(t);thumbObserver.unobserve(t);continue}
      if(!entry.isIntersecting)continue;
-     const target=entry.target;target.replaceChildren(figure(target.exercise));target.classList.remove('pv-thumb-pending');pendingThumbs.delete(target);thumbObserver.unobserve(target);
+     if(t.exercise)t.replaceChildren(figure(t.exercise));
+     t.classList.remove('pv-thumb-pending');pendingThumbs.delete(t);thumbObserver.unobserve(t);
     }
-   },{rootMargin:'220px'});
-   // Search/paging replaces cards. Drop detached targets before observing new ones.
-   // A newly created target is attached by the caller in the same JS turn.
-   for(const target of pendingThumbs)if(!target.isConnected){thumbObserver.unobserve(target);pendingThumbs.delete(target)}
-   pic.classList.add('pv-thumb-pending');pendingThumbs.add(pic);thumbObserver.observe(pic);
-  }else pic.append(figure(e));
-  bindPreview(pic,item=>open({name:item.name},item));return pic;
+   },{rootMargin:'140px'});
+   for(const t of pendingThumbs)if(!t.isConnected){thumbObserver.unobserve(t);pendingThumbs.delete(t)}
+   target.classList.add('pv-thumb-pending');pendingThumbs.add(target);thumbObserver.observe(target);
+  }else{target.classList?.remove('pv-thumb-pending');if(e)target.append(figure(e))}
+ }
+ draw.thumbnail=(e,lazy=false)=>{
+  const pic=node('div','thumb');
+  pic.tabIndex=0;pic.setAttribute('role','button');
+  pic.setAttribute('aria-label','Нажми для инструкции, удерживай для быстрого просмотра · '+e.name);
+  mountPicture(pic,e,lazy);bindPreview(pic,item=>open({name:item.name},item));return pic;
  };
  draw.manualPicture=(heading,field,tracker)=>{
   const holder=node('div','manual-picture');
@@ -259,7 +263,33 @@ const programView=(()=>{
   const meta=form.querySelector('details'),rest=form.querySelector('.rest-tracker');
   hero.append(tracker.dial);
   form.classList.add('pv-session','pv-inline');
-  form.replaceChildren(hero,total,progress,exercises,rest,meta);
+  const focusBar=node('div','focus-bar'),focusStep=node('strong','focus-step'),mode=button('Все упражнения',()=>{focused=!focused;syncFocus()},'focus-mode'),
+   controls=node('div','focus-nav'),prev=button('‹ Предыдущее',()=>shiftFocus(-1),'focus-prev'),next=button('Следующее ›',()=>shiftFocus(1),'focus-next'),
+   previousResult=node('small','focus-previous');
+  focusBar.append(focusStep,mode);controls.append(prev,next);
+  let focused=!draft.exercises?.some(e=>typeof strengthBlockLabel==='function'&&strengthBlockLabel(e.block)),activeBox=null;
+  const boxesFor=()=>Array.from(exercises.querySelectorAll('.journal-exercise'));
+  const rowFor=box=>box.closest?.('.exercise-swipe')||box;
+  function syncFocus(){
+   const active=journalDraft===draft&&!form.classList.contains('pv-staged'),boxes=boxesFor();
+   if(!boxes.includes(activeBox))activeBox=boxes.find(b=>!b.classList.contains('pv-finished'))||boxes[0]||null;
+   const index=boxes.indexOf(activeBox),single=active&&focused&&index>=0;
+   form.classList.toggle('pv-focused',single);focusBar.hidden=!active||!boxes.length;controls.hidden=!single;previousResult.hidden=!single||!activeBox?.previousResult;
+   previousResult.textContent=single?activeBox?.previousResult||'':'';
+   focusStep.textContent=single?'Упражнение '+(index+1)+' / '+boxes.length:'Все упражнения';
+   mode.textContent=single?'Список':'По одному';mode.setAttribute('aria-pressed',String(single));
+   prev.disabled=index<=0;next.disabled=index>=boxes.length-1;
+   for(const b of boxes)rowFor(b).hidden=single&&b!==activeBox;
+   // If the current row becomes visible, decode just its illustration.
+   if(single)activeBox?.ensurePicture?.();
+  }
+  function shiftFocus(delta){
+   const boxes=boxesFor(),i=boxes.indexOf(activeBox)+delta;if(i<0||i>=boxes.length)return;
+   exercises.openSwipe?.close();activeBox=boxes[i];syncFocus();
+  }
+  tracker.showExerciseList=()=>{focused=false;syncFocus()};
+  tracker.focusInvalid=box=>{if(journalDraft!==draft)return;activeBox=box;syncFocus()};
+  form.replaceChildren(hero,total,progress,focusBar,previousResult,exercises,controls,rest,meta);
   const activate=()=>{
    if(journalDraft===draft)return true;
    if(journalBusy||journalDraft||!form.isConnected)return false;
@@ -277,7 +307,7 @@ const programView=(()=>{
    }else{
     for(const child of root.children)if(!child.contains(form))child.hidden=true;
    }
-   tracker.persist?.();
+   tracker.persist?.();syncFocus();
    return true;
   };
   const launch=button('▶ Старт',activate,'start');
@@ -297,7 +327,7 @@ const programView=(()=>{
    const names=Array.from(boxes,box=>box.currentEquipment);
    equipment.textContent=[...new Set(names.flatMap(value=>value?.split(', ')||[]))].join(' · ')||'Силовая тренировка';
    total.replaceChildren(node('span','summary','Упражнения · '+completed+'/'+boxes.length),node('span','sets','Подходы · '+planned));
-   progress.value=boxes.length?completed/boxes.length:0;
+   progress.value=boxes.length?completed/boxes.length:0;syncFocus();
   };
   tracker.wholeExercise=true;
   tracker.decorateSet=(line,set,mark)=>{
@@ -323,7 +353,8 @@ const programView=(()=>{
    extra.open=!name.value||!!source.pending;
    extra.addEventListener('invalid',()=>extra.open=true,true);
    const title=node('strong','name'),picture=node('div','picture');
-   bindPreview(picture,e=>open({name:name.value,sets:sets.length,reps:sets.find(s=>!s.done)?.reps.value??sets[0]?.reps.value,weight:sets.find(s=>!s.done)?.weight.value??sets[0]?.weight.value},e));
+   bindPreview(picture,e=>open({name:name.value,sets:sets.length,reps:sets.find(s=>!s.done)?.reps.value??sets[0]?.reps.value,weight:sets.find(s=>!s.done)?.weight.value??sets[0]?.weight.value,restSeconds:source.restSeconds},e));
+   box.addEventListener('invalid',()=>tracker.focusInvalid?.(box),true);
    const count=el('input');count.type='number';count.inputMode='numeric';count.min=1;count.max=10;count.step=1;
    count.value=sets.length;count.required=true;count.className='pv-quantity';
    const undo=button('↶',()=>{
@@ -396,7 +427,8 @@ const programView=(()=>{
      picture.tabIndex=picture.exercise?0:-1;
      picture.setAttribute('role',picture.exercise?'button':'presentation');
      picture.setAttribute('aria-label',picture.exercise?'Нажми для инструкции, удерживай для быстрого просмотра: '+e.name:'');
-     picture.replaceChildren(e?figure(e):node('span','num',String(i+1).padStart(2,'0')));
+     if(e){mountPicture(picture,e,true);box.ensurePicture=()=>{if(pendingThumbs.has(picture)){mountPicture(picture,e,false)}}}else{pendingThumbs.delete(picture);thumbObserver?.unobserve(picture);picture.replaceChildren(node('span','num',String(i+1).padStart(2,'0')));box.ensurePicture=null}
+    const past=typeof previousStrengthSets==='function'?previousStrengthSets(journalData?.sessions||[],lastName):[];const prior=past.at(-1);box.previousResult=prior&&Number.isFinite(prior.weight)&&Number.isFinite(prior.reps)?'Последний подход · '+prior.weight+' кг × '+prior.reps:'';
      title.textContent=e?.id==='smith-bench'?e.name:lastName||'Новое упражнение';
      const block=typeof strengthBlockLabel==='function'?strengthBlockLabel(source.block):'';
      if(block)title.append(node('small','block-label',block));

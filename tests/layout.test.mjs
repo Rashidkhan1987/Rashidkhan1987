@@ -15,7 +15,7 @@ function setup(telegram){
 test('home contains no profile information and personal routes remain accessible',()=>{
  const home=section('home'),profile=section('profile');assert.ok(home&&profile);
  for(const id of ['next-value','next-caption','profile-units','profile-visits','profile-code','program']){assert.ok(profile.includes('id="'+id+'"'));assert.ok(!home.includes('id="'+id+'"'))}
- assert.doesNotMatch(home,/data-tab="schedule"/);assert.match(home,/quick-ai/);assert.match(home,/data-tab="run"/);
+ assert.match(home,/data-tab="schedule" id="home-calendar"/);assert.match(home,/quick-ai/);assert.match(home,/data-tab="run"/);
  assert.match(profile,/data-tab="schedule"/);assert.match(profile,/data-tab="pass"/);
  assert.match(section('schedule'),/data-tab="profile"/);assert.match(section('pass'),/data-tab="profile"/);
  for(const id of ['run','journal','garmin','exercises'])assert.ok(section(id));
@@ -65,7 +65,8 @@ test('HYROX no longer offers a live simulation but race date is retained in My p
  assert.doesNotMatch(section('hyrox'),/Таймер симуляции/);
 });
 test('home starts with workouts and profile retains food without stories',()=>{
- assert.match(section('home'),/^\s*<div class="sport-directions">/);
+ assert.match(section('home'),/^\s*<div class="home-workout"/);
+ assert.match(section('home'),/id="home-progress-link"/);assert.match(section('home'),/id="home-library-link"/);
  assert.doesNotMatch(section('home'),/today-panel|id="stories"/);
  assert.doesNotMatch(section('profile'),/id="stories"/);
  assert.match(section('profile'),/data-diary="food"/);
@@ -191,4 +192,15 @@ test('background dashboard refresh does not reopen the current screen or rebuild
  run('selectTab("schedule")');assert.equal(ids.get('cal-days').children.length,7);
  await run('refreshDashboardIfStale()');assert.equal(requests,1);await run('request("dashboard")');assert.equal(requests,2);
  await run('lastDashboardAt=Date.now()-6000;refreshDashboardIfStale()');assert.equal(requests,3);
+});
+
+test('home uses real assigned plans, prioritizes unfinished drafts and respects dated workouts',()=>{
+ const {ctx,run}=setup();ctx.now=Date.now();const today=run('dayKey(now)');
+ ctx.fixture={homePlan:{strength:'План А',aiToday:'ИИ'},activity:{planned:[{date:today,kind:'HYROX'}]}};
+ assert.equal(run('homeWorkoutChoice(fixture,now).kind'),'hyrox');
+ assert.equal(run('homeWorkoutChoice(fixture,now,{title:"Черновик"}).title'),'Черновик');
+ ctx.fixture.activity.planned=[];ctx.fixture.runWorkouts=[{date:today,type:'interval',km:8}];
+ assert.match(run('homeWorkoutChoice(fixture,now).title'),/8 км/);
+ ctx.fixture.runWorkouts=[];ctx.fixture.homePlan.aiToday=null;
+ assert.equal(run('homeWorkoutChoice(fixture,now).label'),'План тренера');
 });

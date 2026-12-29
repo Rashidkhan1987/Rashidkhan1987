@@ -12,7 +12,7 @@ const date=(at,opts)=>{const key=JSON.stringify(opts);let fmt=dateFormats.get(ke
 const dayKey=at=>dayFormatter.format(new Date(at));
 const rub=value=>value==null?'—':rubFormatter.format(value);
 const status=t=>{$('status').textContent=t||''};
-function selectTab(name){if(tab==='personal'&&name!==tab&&typeof leavePersonal==='function')leavePersonal();if(tab==='coach'&&name!==tab&&typeof leaveCoachProgress==='function')leaveCoachProgress();if(tab==='strength-progress'&&name!==tab&&typeof leaveStrengthProgress==='function')leaveStrengthProgress();if(name==='feed')name='home';if(name==='coach'&&!data?.isOwner)name='home';if(name==='pass'&&data?.isOwner)name='profile';tab=name;if(name==='schedule'&&data&&!data.limited)buildSlots();if(name==='run'&&typeof runIndex!=='undefined'&&runIndex<0){refreshRun();refreshDashboardIfStale(20000)}for(const t of ['home','run','schedule','pass','hyrox','profile','garmin','journal','exercises','coach','personal','community','social','strength-progress'])$(t).hidden=t!==name;window.scrollTo(0,0);if(name==='social'&&typeof enterSocial==='function')enterSocial(name);else if(typeof exitSocial==='function')exitSocial();if(name==='personal'&&typeof loadPersonal==='function')loadPersonal();if(name==='community'&&typeof loadCommunity==='function')loadCommunity();if(name==='coach'&&typeof loadCoach==='function')loadCoach();if(name==='hyrox'&&typeof loadHyrox==='function'){
+function selectTab(name){if(tab==='personal'&&name!==tab&&typeof leavePersonal==='function')leavePersonal();if(tab==='coach'&&name!==tab&&typeof leaveCoachProgress==='function')leaveCoachProgress();if(tab==='strength-progress'&&name!==tab&&typeof leaveStrengthProgress==='function')leaveStrengthProgress();if(name==='feed')name='home';if(name==='coach'&&!data?.isOwner)name='home';if(name==='pass'&&data?.isOwner)name='profile';if(name==='schedule'&&tab!==name){const back=$('calendar-back');if(back)back.dataset.tab=tab==='home'?'home':'profile'}if(name==='personal'&&tab!==name){const back=$('personal-back');if(back)back.dataset.tab=tab==='home'?'home':'profile'}tab=name;if(name==='home')renderHomeWorkout();if(name==='schedule'&&data&&!data.limited)buildSlots();if(name==='run'&&typeof runIndex!=='undefined'&&runIndex<0){refreshRun();refreshDashboardIfStale(20000)}for(const t of ['home','run','schedule','pass','hyrox','profile','garmin','journal','exercises','coach','personal','community','social','strength-progress'])$(t).hidden=t!==name;window.scrollTo(0,0);if(name==='social'&&typeof enterSocial==='function')enterSocial(name);else if(typeof exitSocial==='function')exitSocial();if(name==='personal'&&typeof loadPersonal==='function')loadPersonal();if(name==='community'&&typeof loadCommunity==='function')loadCommunity();if(name==='coach'&&typeof loadCoach==='function')loadCoach();if(name==='hyrox'&&typeof loadHyrox==='function'){
  if(data?.limited){hyData={limited:true,member:false,workout:data.workout};hySelectTab('today');hyRender();$('wod-content').querySelector('button')?.remove();$('hy-join').hidden=true;hyStatus('Доступна общая тренировка дня. Личные результаты временно недоступны.')}
  else loadHyrox();
 }if(name==='garmin'&&typeof loadGarmin==='function')loadGarmin();if(name==='journal'&&typeof loadJournal==='function')loadJournal();if(name==='exercises'&&typeof renderExerciseCatalog==='function')renderExerciseCatalog();if(name==='strength-progress'&&typeof loadStrengthProgress==='function')loadStrengthProgress()}
@@ -111,6 +111,37 @@ function confirmAction(action,slot){
  const text=from?'Перенести с '+slotLabel(from)+' на '+slotLabel(slot)+'?':(action==='cancel'?'Отменить тренировку':'Записаться на тренировку')+' '+date(slot.at,{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+'?';
  try{if(tg?.showConfirm){tg.showConfirm(text,ok=>{if(ok)send()});return}}catch{}if(confirm(text))send();
 }
+// The home shortcut represents saved/assigned work, never starts a workout
+// or fabricates a date. A stored draft is only a hint; the journal validates it.
+function homeDraftHint(d,now){
+ if(!d?.draftKey||!d.member&&!d.isOwner&&!d.limited)return null;
+ if(typeof journalData!=='undefined'&&journalData?.draftKey===d.draftKey&&typeof journalDraft!=='undefined'&&journalDraft)return journalDraft;
+ try{
+  const x=JSON.parse(localStorage.getItem('gsport:strength:'+d.draftKey)||'null');
+  return x&&Number.isFinite(x.until)&&x.until>now&&typeof x.title==='string'&&Array.isArray(x.exercises)&&x.exercises.length<=12?x:null;
+ }catch{return null}
+}
+function homeWorkoutChoice(d,now,draft=null,activeRun=false){
+ const today=dayKey(now),a=d?.activity||{},plans=(a.planned||[]).filter(x=>x.date===today&&!x.done),assigned=(d?.runWorkouts||[]).find(x=>x.date===today);
+ if(draft)return {kind:'journal',label:draft.pendingSave?'Не отправленная тренировка':'Незавершённая тренировка',title:draft.title||'Силовая тренировка',button:draft.pendingSave?'Проверить сохранение':'Продолжить тренировку'};
+ if(activeRun)return {kind:'run',label:'Незавершённая тренировка',title:'Running',button:'Продолжить тренировку'};
+ const plan=plans[0]?.kind;
+ if(plan==='Силовые')return {kind:'journal',label:'Сегодня · Strength',title:d.homePlan?.aiToday||d.homePlan?.strength||'Силовые тренировки',button:'Открыть программу'};
+ if(plan==='HYROX')return {kind:'hyrox',label:'Сегодня',title:'HYROX',button:'Открыть тренировку'};
+ if(assigned&&!assigned.result&&assigned.type!=='rest'||plan==='Бег'&&!assigned?.result&&assigned?.type!=='rest')return {kind:'run',label:'Сегодня · Running',title:assigned?(assigned.type==='interval'?'Интервалы':assigned.type==='tempo'?'Темповый бег':assigned.type==='long'?'Длительный бег':'Беговая тренировка')+(assigned.km?' · '+assigned.km+' км':''):'Беговая тренировка',button:'Открыть тренировку'};
+ if(d?.homePlan?.aiToday&&!plans.length&&!a.planned?.some(x=>x.date===today&&x.kind==='Силовые'&&x.done))return {kind:'journal',label:'Сегодня · Strength',title:d.homePlan.aiToday,button:'Открыть программу'};
+ if(assigned?.type==='rest')return {kind:'run',label:'План тренера · сегодня',title:'Отдых от бега',button:'Посмотреть план'};
+ if(d?.homePlan?.strength)return {kind:'journal',label:'План тренера',title:d.homePlan.strength,button:'Открыть программу'};
+ return {kind:'journal',label:'Тренировки',title:'Выбери свою тренировку',button:'Открыть силовые'};
+}
+function renderHomeWorkout(){
+ const panel=$('home-workout');if(!panel||!data)return;
+ const choice=homeWorkoutChoice(data,Date.now(),homeDraftHint(data,Date.now()),typeof runIndex!=='undefined'&&runIndex>=0);
+ panel.hidden=false;if(panel.dataset)panel.dataset.kind=choice.kind;
+ $('home-workout-eyebrow').textContent=choice.label;$('home-workout-title').textContent=choice.title;
+ $('home-workout-note').textContent=data.limited?'Локальные записи доступны на устройстве.':'';
+ $('home-workout-start').textContent=choice.button;$('home-workout-start').onclick=()=>selectTab(choice.kind);
+}
 function renderHomeProgress(progress){
  const valid=progress&&progress.month===dayKey(Date.now()).slice(0,7);
  $('home-sessions').textContent=valid?progress.sessions:'—';$('home-sets').textContent=valid?progress.sets:'—';
@@ -129,6 +160,8 @@ function renderProfileRole(owner){
 }
 function render(){
  if(!data)return;
+ renderHomeWorkout();
+ const nav=$('home-nav');if(nav)nav.hidden=!!data.limited;const progressLink=$('home-progress-link');if(progressLink)progressLink.disabled=false;const food=$('home')?.querySelector?.('[data-diary]');if(food)food.disabled=!!data.limited;
  renderProfileRole(data.isOwner===true&&!data.limited);
  $('quick-ai').hidden=!!data.limited;
  const contact=$('direct-contact');if(contact){contact.hidden=!data.limited||!data.coachUrl;contact.onclick=contact.hidden?null:coach}
@@ -183,6 +216,8 @@ else{tg.ready();try{tg.expand();tg.setHeaderColor('#0d0d0d');tg.setBackgroundCol
 
 
 $('quick-ai').addEventListener('click',()=>openJournalAI());
+$('home-progress-link')?.addEventListener('click',()=>openStrengthProgress('home'));
+$('home-library-link')?.addEventListener('click',()=>openExerciseCatalog('all','home'));
 window.addEventListener?.('online',()=>{if(typeof syncPendingStrength==='function')syncPendingStrength()});
 document.addEventListener?.('visibilitychange',()=>{
  if(!document.hidden){if(tab!=='journal'&&typeof syncPendingStrength==='function')syncPendingStrength();if(['home','schedule'].includes(tab)||tab==='run'&&runIndex<0)refreshDashboardIfStale(tab==='run'?20000:5000);else if(tab==='journal'&&typeof loadJournal==='function')loadJournal();else if(tab==='hyrox'&&typeof loadHyrox==='function'&&!data?.limited)loadHyrox();else if(tab==='personal'&&typeof loadPersonal==='function')loadPersonal()}

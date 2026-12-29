@@ -51,20 +51,34 @@
  <header><div class="brand"><img class="mark" src="/app/images/rr-monogram.svg" alt="" width="48" height="48"><div><strong>GSPORT<span>.</span></strong><small>FITNESS CLUB</small></div></div><div class="top-actions"><button id="coach-nav" data-tab="coach" hidden>Тренер</button><button id="avatar" data-tab="profile" aria-label="Мой профиль" hidden><span aria-hidden="true"></span></button></div><button hidden id="refresh" class="icon" aria-label="Обновить">↻</button></header>
  <p id="status" role="status" class="status">Загружаем твой кабинет…</p>
  <section id="home" class="screen" hidden>
+  <div class="home-workout" id="home-workout" data-kind="journal" hidden>
+   <div class="home-workout-photo"><span id="home-workout-eyebrow">Сегодня</span><strong id="home-workout-title">Тренировки</strong><small id="home-workout-note"></small></div>
+   <button id="home-workout-start" class="primary" type="button">Открыть тренировку</button>
+  </div>
   <div class="sport-directions">
    <button class="sport-card sport-strength" data-tab="journal">
-    <img src="/app/images/strength.webp" width="1000" height="563" alt="" decoding="async" fetchpriority="high">
+    <img src="/app/images/strength.webp" width="1000" height="563" alt="" decoding="async" loading="lazy">
     <span class="sport-card-copy"><span class="sport-card-title" lang="en">STRENGTH</span></span>
    </button>
+   <button data-tab="run" class="sport-card sport-run"><img src="/app/images/running.webp" alt="" width="1050" height="350" decoding="async" loading="lazy"><span class="sport-card-copy"><span class="sport-card-title" lang="en">RUNNING</span><span id="run-summary">Сегодня</span></span></button>
    <button class="sport-card sport-hybrid" data-tab="hyrox">
-    <img src="/app/images/hybrid.webp" width="1000" height="563" alt="" decoding="async">
+    <img src="/app/images/hybrid.webp" width="1000" height="563" alt="" decoding="async" loading="lazy">
     <span class="sport-card-copy"><span class="sport-card-title">HYROX</span></span>
    </button>
+   <button class="home-tile" type="button" data-diary="food"><span class="home-tile-icon" aria-hidden="true">🍴</span><strong>Питание</strong></button>
+   <button class="home-tile" id="home-progress-link" type="button"><span class="home-tile-icon" aria-hidden="true">↗</span><strong>Прогресс</strong></button>
+   <button class="home-tile" id="home-library-link" type="button"><span class="home-tile-icon" aria-hidden="true">▤</span><strong>Библиотека</strong></button>
   </div>
-  <button data-tab="run" class="sport-card sport-run"><img src="/app/images/running.webp" alt="" width="1050" height="350" decoding="async" loading="lazy"><span class="sport-card-copy"><span class="sport-card-title" lang="en">RUNNING</span><span id="run-summary">Сегодня</span></span></button>
-  <button id="quick-ai"><strong>✦ ИИ-тренер</strong><span aria-hidden="true">→</span></button>
-  <button type="button" id="gf-home" aria-haspopup="dialog"><strong>✦ GForce VPN</strong><span aria-hidden="true">→</span></button>
+  <div class="home-extra">
+   <button id="quick-ai"><strong>✦ ИИ-тренер</strong><span aria-hidden="true">→</span></button>
+   <button type="button" id="gf-home" aria-haspopup="dialog"><strong>✦ GForce VPN</strong><span aria-hidden="true">→</span></button>
+  </div>
   <button id="direct-contact" hidden class="secondary">Открыть чат с тренером в Telegram</button>
+  <div class="home-nav" id="home-nav" aria-label="Разделы">
+   <span class="home-nav-current" aria-current="page"><span aria-hidden="true">⌂</span>Главная</span>
+   <button type="button" data-tab="schedule" id="home-calendar"><span aria-hidden="true">▦</span>Календарь</button>
+   <button type="button" data-tab="profile" id="home-profile"><span aria-hidden="true">◉</span>Профиль</button>
+  </div>
  </section>
  <section id="run" class="screen" hidden>
   <div class="garmin-heading"><button data-tab="home" class="icon" aria-label="На главную">‹</button><h1>Бег</h1></div>
@@ -75,7 +89,7 @@
   <ol id="run-list"></ol><p id="run-hint" class="muted">Переключай этапы вручную по времени или дистанции на часах. Прогресс сохраняется до закрытия приложения.</p>
  </section>
  <section id="schedule" class="screen" hidden>
-  <div class="garmin-heading"><button data-tab="profile" class="icon" aria-label="Назад в профиль">‹</button><div><h1 id="calendar-title">Запись к тренеру</h1><p class="muted">Время по Сахалину</p></div></div>
+  <div class="garmin-heading"><button id="calendar-back" data-tab="profile" class="icon" aria-label="Назад">‹</button><div><h1 id="calendar-title">Запись к тренеру</h1><p class="muted">Время по Сахалину</p></div></div>
   <div id="join-box" class="panel" hidden><h2 id="join-title">Запись в клуб</h2><p id="join-description">Для записи мы сохраняем Telegram ID, код клиента и бронирования до 90 дней после активности. Тренер видит код и время записи. Финансовый учёт хранится отдельно; зашифрованные резервные копии — до 30 дней. Удаление данных доступно в боте.</p><label class="check"><input id="consent" type="checkbox"> <span id="join-consent-label">Согласен на участие и обработку данных для бронирования.</span></label><button id="join" class="primary" disabled>Подключить запись</button></div>
   <div class="quick-book" id="booking-summary" hidden><button id="quick-date"><small id="quick-label"></small><strong id="quick-time"></strong></button><button id="quick-action">Календарь</button></div>
   <div class="week"><button id="prev" aria-label="Предыдущая неделя">‹</button><strong id="week-label">—</strong><button id="next" aria-label="Следующая неделя">›</button></div><div id="cal-days"></div>
@@ -191,7 +205,7 @@
   <p id="coach-status" class="status" role="status"></p><div id="coach-content"></div>
  </section>
  <section id="personal" class="screen" hidden>
-  <div class="garmin-heading"><button data-tab="profile" class="icon" aria-label="Назад">‹</button><h1>Мой прогресс</h1></div>
+  <div class="garmin-heading"><button id="personal-back" data-tab="profile" class="icon" aria-label="Назад">‹</button><h1>Мой прогресс</h1></div>
   <div class="personal-tabs"><button data-personal-tab="food" class="active">Питание</button><button data-personal-tab="body">Замеры</button><button data-personal-tab="photos">Фото</button></div>
   <p id="personal-status" class="status" role="status"></p><div id="personal-content"></div>
  </section>

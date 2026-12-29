@@ -387,3 +387,40 @@ dialog.pv-sheet{background:#181818;color:#f5f5f5;color-scheme:dark}
 #journal .gs-manual-card .journal-set>.set-mark{display:none!important}
 #journal .gs-manual-card .pv-manual-mark{flex:0 0 44px;width:44px;min-height:44px;border-radius:50%;border:1px solid #666;background:#292929;color:#ccc;font-size:21px}
 #journal .gs-manual-card .pv-manual-mark[aria-pressed=true]{background:#217849;color:#fff;border-color:#4bae74}
+
+/* The active workout uses one exercise at a time (or the original full list).
+   All inputs stay mounted, so set history and offline drafts are unchanged. */
+#journal .pv-focus-bar,#journal .pv-focus-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+#journal .pv-focus-bar[hidden],#journal .pv-focus-nav[hidden],#journal .pv-focus-previous[hidden]{display:none!important}
+#journal .pv-focus-step{font-size:14px;color:#f2f2f2}
+#journal .pv-focus-mode,#journal .pv-focus-prev,#journal .pv-focus-next{min-height:42px;padding:8px 12px;background:#262626;border:1px solid #414141;border-radius:11px;color:#ffd500;font-weight:700;font-size:13px}
+#journal .pv-focus-nav>*{flex:1}
+#journal .pv-focus-nav button:disabled{opacity:.42}
+#journal .pv-focus-previous{color:#b6b6b6;font-size:12px;padding:2px 0}
+#journal .pv-focused .journal-exercises>.secondary{display:none}
+#journal .pv-focused .exercise-swipe>.journal-exercise{
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:auto auto auto auto auto;gap:9px;padding:12px;position:relative
+}
+#journal .pv-focused .journal-exercise .pv-picture{grid-area:1/1/2/5;display:block;width:100%;max-width:none;min-height:140px;border-radius:11px;margin:0}
+#journal .pv-focused .pv-picture .pv-figure>svg,#journal .pv-focused .pv-picture .pv-map>svg{display:block;width:100%;height:clamp(135px,22vh,220px);max-height:none}
+#journal .pv-focused .journal-exercise .pv-name{grid-area:2/1/3/5;padding:3px 34px 3px 0;font-size:21px;line-height:1.15}
+#journal .pv-focused .journal-exercise .pv-quantity{grid-area:3/1;min-height:46px}
+#journal .pv-focused .journal-exercise .pv-times{grid-area:3/2;text-align:left;align-self:center}
+#journal .pv-focused .journal-exercise .pv-undo{grid-area:3/4;min-height:46px}
+#journal .pv-focused .journal-exercise .journal-set>input:first-child{grid-area:4/1}
+#journal .pv-focused .journal-exercise .journal-set>input:nth-child(3){grid-area:4/3}
+#journal .pv-focused .journal-exercise .pv-unit:nth-child(2){grid-area:4/2;align-self:center}
+#journal .pv-focused .journal-exercise .pv-unit:nth-child(4){grid-area:4/4;align-self:center}
+#journal .pv-focused .journal-exercise .journal-set>input{height:48px;font-size:20px;border:1px solid #505050}
+#journal .pv-focused .journal-exercise .journal-set button.set-mark{grid-area:5/1/6/5;width:100%;height:48px;min-height:48px;border-radius:12px;margin:0;background:#ffd500;color:#131313;border-color:#ffd500;font-size:20px}
+#journal .pv-focused .journal-exercise .journal-set button.set-mark::after{content:" Выполнить упражнение";font-size:15px}
+#journal .pv-focused .journal-exercise .journal-set.done button.set-mark{background:#217849;color:#fff;border-color:#4bae74}
+#journal .pv-focused .journal-exercise .journal-set.done button.set-mark::after{content:" Выполнено"}
+#journal .pv-focused .pv-score{grid-area:3/3;align-self:center;font-size:13px}
+#journal .pv-focused .journal-exercise .pv-tools{grid-area:6/1/7/5}
+#journal .pv-focused .journal-exercise .pv-tools summary{right:12px;top:calc(clamp(135px,22vh,220px) + 25px)}
+#journal .pv-picture.pv-thumb-pending{min-height:48px}
+#journal .pv-focused .journal-exercise:has(.pv-undo:not([hidden])) .pv-picture{grid-area:1/1/2/5}
+#journal .pv-focused .journal-exercise:has(.pv-undo:not([hidden])) .pv-picture .pv-figure>svg{height:clamp(135px,22vh,220px)}
+#journal .pv-focused .journal-exercise .journal-set button.set-mark{display:flex;align-items:center;justify-content:center;gap:6px}
+#journal .pv-focused .pv-picture .pv-num{display:grid;place-items:center;min-height:140px;color:#222;font-size:32px}
