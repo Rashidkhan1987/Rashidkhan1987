@@ -12,7 +12,7 @@ async function personalRequest(action,fields={},paint=true){
  try{const r=await appFetch('/api/personal',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({action,initData:session,...fields})}),out=await r.json();
   if(tg.initData!==session)return null;
   if(!r.ok){if(r.status===401)clearPersonalRead();throw Error(out.error||'Ошибка запроса')}
-  if(acceptPersonal(out))cache.mark(session,day);
+  if(acceptPersonal(out)){cache.mark(session,day);if(action!=='personal_dashboard'&&typeof gsUI!=='undefined')gsUI.feedback('success')}
   ps(out.message||'');if(paint&&out.personal){if(typeof tab==='undefined'||tab==='personal')renderPersonal();else personalPaintedTab=null}return out
  }catch(e){ps(e.message||'Ошибка соединения');return null}finally{personalBusy=false}
 }
@@ -210,7 +210,7 @@ function renderPhotos(root,p){
  ordered.forEach((node,i)=>node.lastChild.textContent=(i?'После · ':'До · ')+node.dataset.date)},'secondary'),jbutton('Удалить',()=>deleteItem('photos',photo.id),'text-button'));root.append(c)}
  if(!p.photos.length)compare.append(el('p','Добавь два фото, чтобы сравнить их рядом.'));
 }
-function renderPersonal(){personalCache?.rendered();personalPaintedTab=personalTab;const root=personalRoot();root.replaceChildren();if(!personalData)return;for(const b of document.querySelectorAll('[data-personal-tab]'))b.classList.toggle('active',b.dataset.personalTab===personalTab);if(personalTab==='food')renderFood(root,personalData);else if(personalTab==='body')renderBody(root,personalData);else renderPhotos(root,personalData)}
+function renderPersonal(){personalCache?.rendered();personalPaintedTab=personalTab;const root=personalRoot();root.replaceChildren();if(!personalData)return;if(typeof gsUI!=='undefined')gsUI.enter(root,personalTab);for(const b of document.querySelectorAll('[data-personal-tab]'))b.classList.toggle('active',b.dataset.personalTab===personalTab);if(personalTab==='food')renderFood(root,personalData);else if(personalTab==='body')renderBody(root,personalData);else renderPhotos(root,personalData)}
 for(const b of document.querySelectorAll('[data-personal-tab]'))b.addEventListener('click',()=>{if(personalBusy)return;personalTab=b.dataset.personalTab;renderPersonal()});
 function clientRecoveryPanel(c){
  const box=el('div',undefined,'panel gs-recovery-panel'),today=dayKey(Date.now()),latest=(c.recovery||[]).find(x=>x.date===today);

@@ -320,8 +320,8 @@ function trainingFields(container,initial,planMode,tracker=null,blockMode=false,
         row.paint(true);
        }
        tracker.complete(box);
-       try{tg?.HapticFeedback?.impactOccurred('light')}catch{}
-      }else{paint(true);tracker.complete(mark)}
+       if(typeof gsUI!=='undefined')gsUI.feedback('light');else try{tg?.HapticFeedback?.impactOccurred('light')}catch{}
+      }else{paint(true);tracker.complete(mark);if(typeof gsUI!=='undefined')gsUI.feedback('light')}
      },'set-mark');
      line.append(mark);
      set.mark=mark;set.line=line;set.paint=paint;
@@ -836,7 +836,7 @@ function showWorkoutResult(root,completed,records,{title='Силовая тре�
  if(typeof openStrengthProgress==='function')actions.append(jbutton('Мой прогресс →',()=>{summary.remove();openStrengthProgress('journal')},'secondary'));
  if(typeof openWorkoutShare==='function')actions.append(jbutton('Поделиться результатом',()=>openWorkoutShare(completed,elapsed),'secondary'));
  summary.append(actions);root.prepend(summary);window.scrollTo(0,0);heading.focus?.({preventScroll:true});
- try{tg?.HapticFeedback?.notificationOccurred('success')}catch{}
+ if(typeof gsUI!=='undefined')gsUI.feedback('success');else try{tg?.HapticFeedback?.notificationOccurred('success')}catch{}
 }
 // A program stores one prescription per exercise. Never copy a suggested
 // progression or a previous session's weight into the plan without an edit.
@@ -1336,7 +1336,7 @@ function restTracker(form,draft){
   const ms=duration-elapsed;
   if(ms>0){paint(ms);return}
   stop();paint(0);note.textContent='Отдых завершён';
-  try{tg?.HapticFeedback?.notificationOccurred('success')}catch{}
+  if(typeof gsUI!=='undefined')gsUI.feedback('success');else try{tg?.HapticFeedback?.notificationOccurred('success')}catch{}
  }
  function refresh(){
   if(current&&!form.contains(current)){stop();paint(0)}

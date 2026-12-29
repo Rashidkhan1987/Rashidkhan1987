@@ -472,3 +472,32 @@ test('rapid swipe back and forth shares one pending photo authorization and neve
  result(1,{revision:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',unchanged:true});
  await new Promise(r=>setImmediate(r));assert.equal(all(root,n=>n.tag==='img').length,1);
 });
+
+test('a private thumbnail is revealed only after decoding and cannot appear on a different card',async()=>{
+ const {root,ctx,run}=fixture(),network=[],decodes=[];
+ ctx.tg={initData:'signed'};ctx.appFetch=async()=>new Promise(resolve=>network.push(resolve));
+ const create=ctx.document.createElement;
+ ctx.document.createElement=tag=>{const n=create(tag);if(tag==='img')n.decode=()=>new Promise(resolve=>decodes.push(resolve));return n};
+ run("model.clients[0].customPhoto=true;coachOpenTab('clients')");
+ network[0]({ok:true,json:async()=>({revision:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',photo:'/9j/2Q=='})});
+ await new Promise(r=>setImmediate(r));assert.equal(decodes.length,1);assert.equal(all(root,n=>n.tag==='img').length,0);
+ const jump=all(root,n=>n.attributes['aria-label']==='Выбрать клиента из карточек')[0];
+ jump.value='b000000000000002';jump.listeners.change();decodes[0]();await new Promise(r=>setImmediate(r));assert.equal(all(root,n=>n.tag==='img').length,0);
+ jump.value='a000000000000001';jump.listeners.change();
+ network[1]({ok:true,json:async()=>({revision:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',unchanged:true})});
+ await new Promise(r=>setImmediate(r));assert.equal(decodes.length,2);assert.equal(all(root,n=>n.tag==='img').length,0);
+ decodes[1]();await new Promise(r=>setImmediate(r));assert.equal(all(root,n=>n.tag==='img').length,1);
+});
+
+test('swipe drag batches pointer updates per animation frame, and cancels a pending frame on completed swipe',()=>{
+ const {root,ctx,run}=fixture(),frames=new Map();let serial=0;
+ ctx.window.requestAnimationFrame=fn=>{frames.set(++serial,fn);return serial};ctx.window.cancelAnimationFrame=id=>frames.delete(id);
+ run("coachOpenTab('clients')");
+ const view=all(root,n=>n.className==='coach-player-viewport')[0],card=()=>all(root,n=>n.className==='coach-player-card')[0];
+ const down=()=>view.listeners.pointerdown({pointerId:1,clientX:200,clientY:100,button:0,isPrimary:true});
+ const move=x=>view.listeners.pointermove({pointerId:1,clientX:x,clientY:100});
+ down();move(175);move(140);move(120);assert.equal(frames.size,1);
+ const [id,fn]=[...frames][0];frames.delete(id);fn();assert.equal(parseFloat(card().style['--swipe-x']),-57.599999999999994);
+ move(100);assert.equal(frames.size,1);view.listeners.pointerup({pointerId:1,clientX:90,clientY:100});
+ assert.equal(frames.size,0);assert.equal(card().dataset.code,'b000000000000002');
+});

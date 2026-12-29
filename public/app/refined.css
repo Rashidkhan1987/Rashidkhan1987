@@ -74,7 +74,7 @@
 #coach .coach-quick button{min-height:44px}
 #profile .profile-links>button{min-height:46px}
 #profile .profile-links,#profile .home-progress{border-radius:var(--ui-radius)}
-/* Small transitions; respect reduced-motion, never animate the home. */
+/* Small transitions; respect reduced-motion, keep the home layout unchanged. */
 #journal .pv-finished .set-mark{transition:background-color 160ms ease,color 160ms ease}
 #journal .workout-result .wr-check{animation:ui-check-in 260ms cubic-bezier(.2,.85,.3,1) both}
 @keyframes ui-check-in{from{opacity:.35;transform:scale(.88)}to{opacity:1;transform:scale(1)}}
@@ -88,6 +88,23 @@
  #exercises .exercise-play,#exercises .exercise-star{width:38px;min-width:38px}
  #coach .coach-client-avatar{width:31px;height:31px;font-size:15px}
 }
-.shell>.screen:not(#home,#outside):not([hidden]){animation:ui-screen-in 140ms ease-out both}
-@keyframes ui-screen-in{from{opacity:.85}to{opacity:1}}
+.shell>.screen:not(#home,#outside):not([hidden]){animation:ui-screen-in 150ms cubic-bezier(.2,.7,.3,1)}
+@keyframes ui-screen-in{from{opacity:.94}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.shell>.screen:not(#home,#outside):not([hidden]){animation:none!important}}
+
+/* Immediate, consistent touch feedback without changing geometry, layout or labels. */
+.shell :is(button,summary,[role="button"]),dialog :is(button,summary,[role="button"]){-webkit-tap-highlight-color:transparent}
+.shell :is(button,summary,[role="button"]):focus-visible,dialog :is(button,summary,[role="button"]):focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+.shell button:not(:disabled):not([aria-disabled=true]):active,dialog button:not(:disabled):not([aria-disabled=true]):active{opacity:.83}
+.shell summary:active,.shell [role="button"]:not([aria-disabled=true]):active{opacity:.86}
+@media(prefers-reduced-motion:no-preference){
+ .shell :is(.primary,.secondary,.sport-card,.home-tile,.profile-action,.coach-client-link,.coach-client-row,.coach-settings-control,.hy-back,.coach-back){transition:opacity 100ms ease,transform 120ms ease,background-color 120ms ease,border-color 120ms ease}
+ .shell :is(.primary,.secondary,.sport-card,.home-tile,.profile-action,.coach-client-link,.coach-client-row):not(:disabled):active{transform:scale(.985)}
+}
+@media(prefers-reduced-motion:reduce){
+ .shell :is(.primary,.secondary,.sport-card,.home-tile,.profile-action,.hy-feature,.coach-client-link,.coach-client-row):active{transform:none}
+ .shell :is(button,summary,[role="button"]),dialog :is(button,summary,[role="button"]){transition:none!important}
+}
+@media(prefers-reduced-motion:reduce){
+ #home button:active,.shell :is(.primary,.secondary,.sport-card,.home-tile,.profile-action,.hy-feature,.coach-client-link,.coach-client-row):active{transform:none!important}
+}

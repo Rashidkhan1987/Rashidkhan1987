@@ -105,7 +105,7 @@ function muscleLoadView(sessions,today){
  function draw(){
   // Only static known paths and numbers are interpolated into the SVG.
   const overlays=model.groups.filter(g=>g.sets>0).map(g=>'<g fill="'+color(g)+'" opacity="'+(selected&&selected!==g.id ? .12 : opacity(g))+'">'+musclePaths[g.id].map(([axis,d])=>'<path d="'+d+'"/><path transform="translate('+axis+' 0) scale(-1 1)" d="'+d+'"/>').join('')+'</g>').join('');
-  visual.innerHTML='<svg viewBox="0 0 1254 1254" role="img" aria-label="Передняя и задняя проекции, подсвечены записанные группы мышц"><image href="/app/images/motion-7.webp" width="1254" height="1254" class="ti-anatomy-base"/>'+overlays+'</svg>';
+  visual.innerHTML='<svg viewBox="0 0 1254 1254" role="img" aria-label="Передняя и задняя проекции, подсвечены записанные группы мышц"><image href="'+(typeof gsUI!=='undefined'?gsUI.imageUrl(7):'/app/images/motion-7.webp')+'" width="1254" height="1254" class="ti-anatomy-base"/>'+overlays+'</svg>';
   buttons.forEach(([b,id])=>b.setAttribute('aria-pressed',String(id===selected)));
   const g=model.groups.find(x=>x.id===selected);
   if(!g){detail.replaceChildren(el('p',model.sets?'Нажми на группу, чтобы увидеть упражнения.':'Нет сохранённых силовых тренировок за 7 дней.','sp-note'));return}

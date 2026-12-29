@@ -1,5 +1,6 @@
 'use strict';
 const programView=(()=>{
+ const motionImage=n=>typeof gsUI!=='undefined'?gsUI.imageUrl(n):'/app/images/motion-'+n+'.webp';
  const node=(tag,cls,txt)=>el(tag,txt,'pv-'+cls);
  const button=(label,fn,cls)=>jbutton(label,fn,'pv-'+cls);
  function lookup(name){
@@ -33,7 +34,7 @@ const programView=(()=>{
    back(/задняя поверхность|ноги/i,'M839 649 Q811 700 824 858 L874 772 876 657Z M880 657 Q882 750 880 873 Q936 735 897 654Z'),
    front(/квадрицепс|ноги/i,'M195 600 L216 532 Q240 565 205 645 L207 810 Q160 743 195 600Z M238 551 Q284 685 234 766 Q191 676 238 551Z M266 646 Q304 734 259 827 Q223 846 253 723Z')
   ].join('');
-  box.innerHTML='<svg viewBox="0 0 1254 1254" aria-hidden="true"><image href="/app/images/motion-7.webp" width="1254" height="1254"/><g fill="#ef3c37" opacity=".92">'+zones+'</g></svg>';
+  box.innerHTML='<svg viewBox="0 0 1254 1254" aria-hidden="true"><image href="'+motionImage(7)+'" width="1254" height="1254"/><g fill="#ef3c37" opacity=".92">'+zones+'</g></svg>';
   return box;
  }
  // Plate number, top and bottom row boundaries, preferred thumbnail column.
@@ -80,7 +81,7 @@ const programView=(()=>{
   const box=node('div','figure'),[plate,top,end,col]=plates[e.id];
   const width=plate>=13?720:plate===8?1254:1024;
   const height=plate>=13?motionRows[plate-13].length*360:plate===12?512:plate===8?1254:1536;
-  const frame=(x,w)=>'<svg aria-hidden="true" overflow="hidden" viewBox="0 0 '+w+' '+(end-top)+'"><svg width="'+w+'" height="'+(end-top)+'" overflow="hidden"><image x="'+(-x)+'" y="'+(-top)+'" href="/app/images/motion-'+plate+'.webp" width="'+width+'" height="'+height+'"/></svg></svg>';
+  const frame=(x,w)=>'<svg aria-hidden="true" overflow="hidden" viewBox="0 0 '+w+' '+(end-top)+'"><svg width="'+w+'" height="'+(end-top)+'" overflow="hidden"><image x="'+(-x)+'" y="'+(-top)+'" href="'+motionImage(plate)+'" width="'+width+'" height="'+height+'"/></svg></svg>';
   box.innerHTML=steps?frame(0,width):frame(width/2*(column??col),width/2);
   return box;
  }

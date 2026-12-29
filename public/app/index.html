@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="/app/premium.css?v=header4">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script defer src="/app/network.js?v=coachDay1"></script>
+<script defer src="/app/interaction.js?v=1"></script>
 <script defer src="/app/app.js?v=coachRun1"></script>
 <script defer src="/app/coach.js?v=coachRun1"></script>
 <script defer src="/app/coach-report-pdf.js?v=1"></script>
@@ -52,15 +53,15 @@
  <section id="home" class="screen" hidden>
   <div class="sport-directions">
    <button class="sport-card sport-strength" data-tab="journal">
-    <img src="/app/images/strength.webp" width="1000" height="563" alt="">
+    <img src="/app/images/strength.webp" width="1000" height="563" alt="" decoding="async" fetchpriority="high">
     <span class="sport-card-copy"><span class="sport-card-title" lang="en">STRENGTH</span></span>
    </button>
    <button class="sport-card sport-hybrid" data-tab="hyrox">
-    <img src="/app/images/hybrid.webp" width="1000" height="563" alt="">
+    <img src="/app/images/hybrid.webp" width="1000" height="563" alt="" decoding="async">
     <span class="sport-card-copy"><span class="sport-card-title">HYROX</span></span>
    </button>
   </div>
-  <button data-tab="run" class="sport-card sport-run"><img src="/app/images/running.webp" alt=""><span class="sport-card-copy"><span class="sport-card-title" lang="en">RUNNING</span><span id="run-summary">Сегодня</span></span></button>
+  <button data-tab="run" class="sport-card sport-run"><img src="/app/images/running.webp" alt="" width="1050" height="350" decoding="async" loading="lazy"><span class="sport-card-copy"><span class="sport-card-title" lang="en">RUNNING</span><span id="run-summary">Сегодня</span></span></button>
   <button id="quick-ai"><strong>✦ ИИ-тренер</strong><span aria-hidden="true">→</span></button>
   <button type="button" id="gf-home" aria-haspopup="dialog"><strong>✦ GForce VPN</strong><span aria-hidden="true">→</span></button>
   <button id="direct-contact" hidden class="secondary">Открыть чат с тренером в Telegram</button>

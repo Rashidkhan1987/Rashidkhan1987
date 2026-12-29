@@ -86,7 +86,7 @@
 #coach .coach-player-filter-panel{border:1px solid #343434;border-radius:12px;padding:0 8px;background:#1b1b1b}
 #coach .coach-player-filter-panel summary{cursor:pointer;min-height:42px;padding:12px 3px;font-size:13px;color:#c9c9c9}
 #coach .coach-player-deck{display:grid;gap:10px;min-width:0;max-width:450px;width:100%;margin:7px auto 0}
-#coach .coach-player-viewport{position:relative;padding:0 12px 9px;touch-action:pan-y;user-select:none;outline-offset:4px;isolation:isolate}
+#coach .coach-player-viewport{position:relative;padding:0 12px 9px;touch-action:pan-y pinch-zoom;user-select:none;outline-offset:4px;isolation:isolate}
 #coach .coach-player-viewport::before,#coach .coach-player-viewport::after{content:"";position:absolute;inset:15px 0 13px;border:1px solid #544920;background:#211e17;border-radius:20px;z-index:-1;transform:rotate(-2deg)}
 #coach .coach-player-viewport::after{transform:rotate(2deg);inset:13px 0 10px;border-color:#665321;background:#292419}
 #coach .coach-player-card{position:relative;border-radius:19px;overflow:hidden;background:#1b1b1b;border:1px solid #8b742d;box-shadow:0 12px 24px #0007;min-width:0}
@@ -119,11 +119,11 @@
 #coach>.garmin-heading .coach-settings-control{flex:0 0 44px;min-width:44px;width:44px;min-height:44px;padding:0;font-size:25px;line-height:1;background:#1112;color:#111;border:0;border-radius:50%}
 #coach .coach-tabs button{font-size:clamp(10px,3.2vw,13px);padding-inline:3px}
 @media(prefers-reduced-motion:no-preference){
- #coach .coach-player-card[data-dragging="false"]{transition:transform .18s ease-out}
- @keyframes coach-card-next{from{opacity:.4;transform:translateX(18px) rotate(1deg)}to{opacity:1;transform:translateX(0) rotate(0)}}
- @keyframes coach-card-prev{from{opacity:.4;transform:translateX(-18px) rotate(-1deg)}to{opacity:1;transform:translateX(0) rotate(0)}}
- #coach .coach-player-card[data-direction="1"]{animation:coach-card-next .18s ease-out}
- #coach .coach-player-card[data-direction="-1"]{animation:coach-card-prev .18s ease-out}
+ #coach .coach-player-card[data-dragging="false"]{transition:transform .16s cubic-bezier(.2,.7,.3,1)}
+ @keyframes coach-card-next{from{opacity:.78;transform:translateX(12px) rotate(.6deg)}to{opacity:1;transform:translateX(0) rotate(0)}}
+ @keyframes coach-card-prev{from{opacity:.78;transform:translateX(-12px) rotate(-.6deg)}to{opacity:1;transform:translateX(0) rotate(0)}}
+ #coach .coach-player-card[data-direction="1"]{animation:coach-card-next .16s cubic-bezier(.2,.7,.3,1)}
+ #coach .coach-player-card[data-direction="-1"]{animation:coach-card-prev .16s cubic-bezier(.2,.7,.3,1)}
 }
 @media(max-width:360px){#coach .coach-player-photo{aspect-ratio:1.23;min-height:174px}#coach .coach-player-viewport{padding-inline:9px}}
 

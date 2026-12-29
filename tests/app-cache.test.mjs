@@ -17,10 +17,22 @@ test('build fingerprints only public assets, preserves order, resolves CSS and c
   for(const a of assets){const bytes=readFileSync(join(dir,a.url));assert.ok(a.url.includes(createHash('sha256').update(bytes).digest('hex').slice(0,20)));assert.equal(a.bytes,bytes.length)}
   const css=assets.find(x=>x.url.startsWith('/app-cache/program.'));
   assert.match(readFileSync(join(dir,css.url),'utf8'),/url\(\/app\/images\/strength\.webp\)/);
+  const atlases=assets.filter(x=>/^\/app-cache\/motion-\d+\.[a-f0-9]+\.webp$/.test(x.url));
+  assert.equal(atlases.length,30);
+  const interaction=assets.find(x=>x.url.startsWith('/app-cache/interaction.'));
+  const manifest=JSON.parse(readFileSync(join(dir,interaction.url),'utf8').match(/const gsMotionAssets=(\{[^;]+\});/)[1]);
+  assert.equal(Object.keys(manifest).length,30);
+  for(const url of Object.values(manifest)){assert.ok(atlases.some(x=>x.url===url));assert.ok(!html.includes(url))}
   const prior=assets.find(x=>x.url.startsWith('/app-cache/app.'));
   writeFileSync(index,original);const js=join(dir,'app/app.js');writeFileSync(js,readFileSync(js,'utf8')+'\n// updated');
-  const after=cacheAppAssets(dir).find(x=>x.url.startsWith('/app-cache/app.'));
+  const next=cacheAppAssets(dir),after=next.find(x=>x.url.startsWith('/app-cache/app.'));
   assert.notEqual(after.url,prior.url);
+  assert.equal(next.find(x=>x.url.startsWith('/app-cache/interaction.')).url,interaction.url);
+  assert.ok(next.some(x=>x.url===manifest[7]));
+  writeFileSync(index,original);const plate=join(dir,'app/images/motion-7.webp');writeFileSync(plate,Buffer.concat([readFileSync(plate),Buffer.from([0])]));
+  const changed=cacheAppAssets(dir),newInteraction=changed.find(x=>x.url.startsWith('/app-cache/interaction.'));
+  const newManifest=JSON.parse(readFileSync(join(dir,newInteraction.url),'utf8').match(/const gsMotionAssets=(\{[^;]+\});/)[1]);assert.notEqual(newManifest[7],manifest[7]);assert.equal(newManifest[8],manifest[8]);assert.notEqual(newInteraction.url,interaction.url);
+  
   const config=JSON.parse(readFileSync(new URL('../vercel.json',import.meta.url),'utf8'));
   assert.equal(config.headers.find(h=>h.source==='/app-cache/(.*)').headers[0].value,'public, max-age=31536000, immutable');
   assert.equal(config.headers.find(h=>h.source==='/app/(.*)').headers[0].value,'no-cache');

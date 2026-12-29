@@ -46,7 +46,7 @@ async function coachRequest(action,extra={}){
   if(!current())return false;
   if(!r.ok){if(r.status===401||r.status===403){coachAccessLost(out.error);return false}throw Error(out.error||'Ошибка запроса')}
   if(!coachValidSnapshot(out))throw Error('Не удалось получить данные кабинета.');
-  acceptCoachSnapshot(out,session);cs(out.message||'');return true;
+  acceptCoachSnapshot(out,session);cs(out.message||'');if(action==='coach_action'&&typeof gsUI!=='undefined')gsUI.feedback('success');return true;
  }catch(e){if(current())cs(e.message||'Ошибка соединения. Перед повтором проверь записи.');return false}
  finally{coachBusy=false;for(const [b,disabled] of controls)if(b.isConnected)b.disabled=disabled}
 }
@@ -826,25 +826,38 @@ async function coachDeckPhoto(c,host,generation,photoStatus){
  if(!current())return;
  if(!entry?.photo){photoStatus.textContent='Фото недоступно';return}
  const img=el('img');img.alt='';img.src='data:image/jpeg;base64,'+entry.photo;img.decoding='async';
- img.addEventListener('error',()=>{img.remove();if(current())photoStatus.textContent='Фото недоступно'});host.append(img);photoStatus.textContent='';
+ img.addEventListener('error',()=>{img.remove();if(current())photoStatus.textContent='Фото недоступно'});
+ // Decode before reveal so the placeholder remains stable, including on slow devices.
+ if(typeof img.decode==='function'){try{await img.decode()}catch{if(current())photoStatus.textContent='Фото недоступно';return}}
+ if(!current())return;host.append(img);photoStatus.textContent='';
 }
 function renderCoachDeck(list,items){
  const deck=el('div',undefined,'coach-player-deck'),viewport=el('div',undefined,'coach-player-viewport'),nav=el('div',undefined,'coach-player-navigation');
  const indicator=el('span','','coach-player-index'),jump=el('select',undefined,'coach-player-jump');
  jump.setAttribute('aria-label','Выбрать клиента из карточек');
  for(const c of items){const option=el('option',c.name);option.value=c.code;jump.append(option)}
- jump.addEventListener('change',()=>{const next=items.findIndex(c=>c.code===jump.value);if(!coachBusy&&next>=0&&next!==index){const direction=Math.sign(next-index);index=next;paint(direction)}});indicator.setAttribute('aria-live','polite');
+ jump.addEventListener('change',()=>{const next=items.findIndex(c=>c.code===jump.value);if(!coachBusy&&next>=0&&next!==index){const direction=Math.sign(next-index);index=next;paint(direction);if(typeof gsUI!=='undefined')gsUI.feedback('selection')}});indicator.setAttribute('aria-live','polite');
  viewport.setAttribute('aria-label','Карточки клиентов, листай влево или вправо');viewport.tabIndex=0;
- let index=coachDeckIndex(items,coachDeckCode),gesture=null,activeCard=null;coachDeckGestureActive=false;
- function step(delta){if(coachBusy)return false;const n=Math.max(0,Math.min(items.length-1,index+delta));if(n===index)return false;index=n;paint(delta);return true}
- function drag(dx){if(!activeCard)return;const edge=dx>0&&index===0||dx<0&&index===items.length-1,offset=Math.max(-150,Math.min(150,dx*(edge ? 0.22 : 0.72)));
-  activeCard.dataset.direction='0';activeCard.dataset.dragging='true';activeCard.style?.setProperty('--swipe-x',offset+'px');activeCard.style?.setProperty('--swipe-rotation',Math.max(-7,Math.min(7,offset/22))+'deg');
+ let index=coachDeckIndex(items,coachDeckCode),gesture=null,activeCard=null,dragFrame=null,dragDx=0;coachDeckGestureActive=false;
+ function step(delta){if(coachBusy)return false;const n=Math.max(0,Math.min(items.length-1,index+delta));if(n===index)return false;index=n;paint(delta);if(typeof gsUI!=='undefined')gsUI.feedback('selection');return true}
+ function cancelDragFrame(){if(dragFrame!==null){window.cancelAnimationFrame?.(dragFrame);dragFrame=null}}
+ function drag(dx){
+  if(!activeCard)return;dragDx=dx;
+  activeCard.dataset.direction='0';activeCard.dataset.dragging='true';
+  const target=activeCard,apply=()=>{
+   dragFrame=null;if(target!==activeCard||!gesture||gesture.axis!=='x'||target.isConnected===false)return;
+   const d=dragDx,edge=d>0&&index===0||d<0&&index===items.length-1,offset=Math.max(-150,Math.min(150,d*(edge ? 0.22 : 0.72)));
+   target.style?.setProperty('--swipe-x',offset+'px');target.style?.setProperty('--swipe-rotation',Math.max(-7,Math.min(7,offset/22))+'deg');
+  };
+  // A burst of pointer events can update at most once per rendered frame.
+  if(typeof window.requestAnimationFrame!=='function')apply();
+  else if(dragFrame===null)dragFrame=window.requestAnimationFrame(apply);
  }
- function settle(){if(activeCard){activeCard.dataset.dragging='false';activeCard.style?.setProperty('--swipe-x','0px');activeCard.style?.setProperty('--swipe-rotation','0deg')}}
+ function settle(){cancelDragFrame();if(activeCard){activeCard.dataset.dragging='false';activeCard.style?.setProperty('--swipe-x','0px');activeCard.style?.setProperty('--swipe-rotation','0deg')}}
  function cancel(e){if(!gesture||e?.pointerId!==undefined&&gesture.id!==e.pointerId)return;gesture=null;coachDeckGestureActive=false;settle()}
 
  function paint(direction=0){
-  const c=items[index];coachDeckCode=c.code;jump.value=c.code;const generation=++coachPhotoGeneration;
+  cancelDragFrame();const c=items[index];coachDeckCode=c.code;jump.value=c.code;const generation=++coachPhotoGeneration;
   const item=el('article',undefined,'coach-player-card');activeCard=item;item.dataset.direction=String(direction);item.dataset.code=c.code;item.dataset.dragging='false';
   const photo=el('div',undefined,'coach-player-photo'),photoStatus=el('span','','coach-photo-status');photoStatus.setAttribute('aria-live','polite');photo.append(el('span',coachCardInitials(c.name),'coach-player-initials'),photoStatus);
   const header=el('div',undefined,'coach-player-name');header.append(el('h2',c.name),el('small',c.manual?'Ручная карточка':'Telegram'));photo.append(header,coachPhotoControls(c,{compact:true}));
@@ -1116,6 +1129,7 @@ function renderCoach(){
  for(const b of document.querySelectorAll('[data-coach-tab]')){const active=b.dataset.coachTab===coachTab||(b.dataset.coachTab==='today'&&coachTab==='schedule');b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))}
  const title=document.getElementById?.('coach-title');if(title)title.textContent=({today:'Кабинет тренера',clients:'Клиенты',programs:'Программы',schedule:'Расписание',finance:'Финансы',settings:'Кабинет тренера','ai-usage':'Расходы ИИ'})[coachTab]||'Кабинет тренера';
  coachDeckGestureActive=false;coachProgressGeneration++;coachPhotoGeneration++;const root=rootCoach();root.replaceChildren();
+ if(typeof gsUI!=='undefined')gsUI.enter(root,[coachTab,coachClient,coachClientTab,coachEditor?.op,coachTemplatesOpen].join('|'));
  if(coachTab==='clients'&&coachData.clients.some(c=>c.code===coachClient)){renderClients(root);return}
  if(coachTab==='schedule'){if(!coachEditor)root.append(btn('‹ Сегодня',()=>coachOpenTab('today'),'text-button'));renderSchedule(root);return}
  if(coachTab==='today')renderCoachToday(root);else if(coachTab==='clients')renderClients(root);else if(coachTab==='programs')renderCoachPrograms(root);else if(coachTab==='settings')renderCoachSettings(root);else if(coachTab==='ai-usage')renderCoachAIUsage(root);else renderFinance(root);
