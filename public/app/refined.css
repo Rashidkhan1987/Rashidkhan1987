@@ -120,10 +120,10 @@
 #home .sport-directions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(5px,1.8vw,9px);align-items:stretch;flex:1 1 auto;min-height:200px;grid-template-rows:minmax(0,1fr)}
 #home .sport-card{height:100%;min-height:0;aspect-ratio:auto;max-height:none;border-radius:clamp(11px,3.4vw,17px);border:1px solid #343434}
 #home .sport-card::after{display:none}
-#home .sport-card .sport-card-fill{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;filter:blur(13px) brightness(.72);transform:scale(1.1)}
-#home .sport-card .sport-card-photo{position:absolute;inset:0;margin:auto;width:100%;height:auto;max-height:100%;object-fit:contain;object-position:center;-webkit-mask-image:linear-gradient(0deg,transparent,#000 9%,#000 91%,transparent);mask-image:linear-gradient(0deg,transparent,#000 9%,#000 91%,transparent)}
-#home .sport-card:active .sport-card-fill{transform:scale(1.1)}
-#home .sport-card:active .sport-card-photo{transform:scale(.985)}
+/* Single crisp image with explicit box dimensions. Override the legacy 16:9
+   image ratio so the browser cannot shrink a portrait into a landscape strip. */
+#home .sport-card .sport-card-photo{position:absolute;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;aspect-ratio:auto;object-fit:cover;object-position:center;filter:none;transform:none}
+#home .sport-card:active .sport-card-photo{transform:scale(1.015)}
 #home .sport-card .sport-card-copy{flex-direction:column;align-items:center;justify-content:flex-end;gap:0;padding:12px 2px clamp(12px,4vw,21px);background:linear-gradient(0deg,#080808f0 0%,#090909ad 8%,transparent 23%);box-shadow:none}
 #home .sport-card-title{max-width:100%;font-size:clamp(11px,3.65vw,19px);line-height:1.15;letter-spacing:-.035em;text-align:center;white-space:nowrap;overflow-wrap:normal}
  /* Preserve current-draft and running details for accessibility without visual clutter. */

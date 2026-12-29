@@ -55,7 +55,7 @@ test('approved home concept preserves the clean brand-first layout and concise t
  assert.ok(!home.includes('class="home-title"'));assert.ok(!home.includes('sport-arrow'));
  assert.doesNotMatch(home,/Программа · Дневник|Подготовка · Результаты/);
  assert.ok(html.includes('<img class="mark" src="/app/images/rr-monogram.svg" alt="" width="48" height="48">'));
- assert.equal([...home.matchAll(/class="sport-card-photo"[^>]*width="300" height="1100"/g)].length,3);
+ assert.equal([...home.matchAll(/class="sport-card-photo"[^>]*width="250" height="1420"/g)].length,3);
 });
 test('HYROX no longer offers a live simulation but race date is retained in My plan',()=>{
  const live=readFileSync(new URL('../public/app/hyrox-live.js',import.meta.url),'utf8');
@@ -228,7 +228,8 @@ test('approved portrait cards are all in one row, with compressed local images a
  assert.match(css,/#home \.sport-directions\{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
  assert.match(css,/height:var\(--tg-viewport-stable-height,100dvh\)/);
  assert.match(css,/#home \.sport-card\{[^}]*height:100%[^}]*max-height:none/);
- assert.match(css,/\.sport-card-photo\{[^}]*object-fit:contain/);
+ assert.match(css,/\.sport-card-photo\{[^}]*width:100%;height:100%[^}]*aspect-ratio:auto;object-fit:cover/);
+ assert.doesNotMatch(section('home'),/sport-card-fill/);assert.doesNotMatch(css,/sport-card-fill|mask-image/);
  assert.match(css,/#home \.sport-card-title\{[^}]*white-space:nowrap/);
  for(const name of ['strength','running','hyrox']){
   const bytes=readFileSync(new URL('../public/app/images/fullscreen-'+name+'.webp',import.meta.url));
