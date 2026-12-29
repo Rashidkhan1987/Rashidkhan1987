@@ -182,17 +182,32 @@
 /* Trainer finance: compact one-column mobile workspace, yellow/black identity. */
 #coach #coach-content:has(.coach-finance){display:grid;grid-template-columns:minmax(0,1fr);width:100%;min-width:0}
 #coach .coach-finance{display:grid;gap:12px;min-width:0;width:100%;max-width:580px;margin:0 auto}
-#coach .coach-finance-hero{display:grid;gap:8px;background:#ffd500;color:#15120a;padding:17px;border-radius:17px;min-width:0}
+#coach .coach-finance-hero{display:grid;gap:10px;background:#212121;color:#f5f5f5;border:1px solid #373737;padding:14px;border-radius:17px;min-width:0}
+#coach .coach-finance-segments{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:#111;border-radius:12px;padding:4px}
+#coach .coach-finance-segment{min-height:44px;padding:6px 3px;border:0;border-radius:9px;background:transparent;color:#bdbdbd;font-size:14px;font-weight:700}
+#coach .coach-finance-segment.active{background:#ffd500;color:#111}
+#coach .coach-finance-period-caption{font-size:14px;font-weight:700;color:#eee;min-width:0}
 #coach .coach-finance-period{display:flex;align-items:center;gap:8px;justify-content:space-between;min-width:0}
-#coach .coach-finance-period select{border:0;border-radius:9px;color:#15120a;background:#15120a12;min-height:44px;min-width:0;max-width:calc(100% - 52px);padding:8px 10px;font-size:15px;font-weight:750}
-#coach .coach-finance-refresh{width:44px;min-height:44px;border-radius:50%;color:#15120a;background:#15120a12;padding:0;font-size:23px}
-#coach .coach-finance-eyebrow{font-size:12px;font-weight:650;color:#4c4000}
-#coach .coach-finance-total{display:block;color:#15120a;font-size:clamp(29px,9vw,43px);line-height:1.12;letter-spacing:-.045em;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-#coach .coach-finance-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border-top:1px solid #15120a26;padding-top:11px}
+#coach .coach-finance-period select{border:0;border-radius:9px;color:#eee;background:#303030;min-height:44px;min-width:0;max-width:calc(100% - 52px);padding:8px 10px;font-size:15px;font-weight:750}
+#coach .coach-finance-refresh{width:44px;min-height:44px;border-radius:50%;color:#ffd500;background:#303030;padding:0;font-size:23px}
+#coach .coach-finance-eyebrow{font-size:12px;font-weight:650;color:#bdbdbd}
+#coach .coach-finance-total{display:block;color:#fff;font-size:clamp(29px,9vw,43px);line-height:1.12;letter-spacing:-.045em;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#coach .coach-finance-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border-top:1px solid #404040;padding-top:11px}
 #coach .coach-finance-metrics>div{display:grid;gap:3px;min-width:0}
-#coach .coach-finance-metrics span{font-size:12px;color:#4c4000}
-#coach .coach-finance-metrics strong{font-size:clamp(17px,5vw,22px);color:#15120a;overflow-wrap:anywhere}
-#coach .coach-finance-correction{font-size:12px;color:#4c4000}
+#coach .coach-finance-metrics span{font-size:12px;color:#bdbdbd}
+#coach .coach-finance-metrics strong{font-size:clamp(17px,5vw,22px);color:#f5f5f5;overflow-wrap:anywhere}
+#coach .coach-finance-correction{font-size:12px;color:#bdbdbd}
+#coach .coach-finance-chart-caption,#coach .coach-finance-chart-detail{color:#bdbdbd;font-size:11px;min-height:15px}
+#coach .coach-finance-chart{display:flex;align-items:stretch;gap:3px;min-width:0}
+#coach .coach-finance-chart-col{display:grid;grid-template-rows:24px 88px 24px;gap:4px;flex:1;min-width:0;min-height:112px;padding:3px 1px;background:transparent;border:0;border-radius:7px;color:#ddd;text-align:center}
+#coach .coach-finance-chart.has-negative .coach-finance-chart-col{grid-template-rows:24px 104px 24px}
+#coach .coach-finance-chart-value,#coach .coach-finance-chart-label{font-size:10px;line-height:1.3;overflow-wrap:anywhere;color:#d2d2d2;font-variant-numeric:tabular-nums}
+#coach .coach-finance-chart-plot{display:flex;flex-direction:column;height:100%;min-width:0}
+#coach .coach-finance-chart-up,#coach .coach-finance-chart-down{display:flex;flex:1;min-height:0;justify-content:center;align-items:flex-end;border-bottom:1px solid #656565}
+#coach .coach-finance-chart-down{align-items:flex-start;border-bottom:0}
+#coach .coach-finance-chart-bar{height:var(--bar-height,0%);width:76%;max-width:44px;background:#ffd500;border-radius:5px 5px 0 0;min-width:0}
+#coach .coach-finance-chart-bar.negative{background:#ff9292;border-radius:0 0 5px 5px}
+#coach .coach-finance-chart-col:focus-visible{outline:2px solid #ffd500;outline-offset:1px}
 #coach .coach-finance-balances{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #coach .coach-finance-balance{display:grid;gap:5px;text-align:left;min-width:0;background:#1c1c1c;color:#fff;border:1px solid #373737;border-radius:13px;padding:12px;min-height:96px}
 #coach .coach-finance-balance span,#coach .coach-finance-balance small{font-size:12px;color:#c4c4c4;overflow-wrap:anywhere}
@@ -206,7 +221,13 @@
 #coach .coach-finance-search{margin:0;max-width:100%;min-width:0;font-size:16px}
 #coach .coach-finance-list{display:grid;gap:8px;min-width:0}
 #coach .coach-finance-client{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);align-items:center;gap:8px;border-top:1px solid #383838;padding-top:9px;min-width:0}
-#coach .coach-finance-client-name{display:grid;gap:3px;text-align:left;padding:3px 0;background:none;color:#eee;min-width:0;min-height:44px}
+#coach .coach-finance-client-name{display:flex;align-items:center;gap:10px;text-align:left;padding:3px 0;background:none;color:#eee;min-width:0;min-height:44px}
+#coach .coach-finance-initials{display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;border-radius:50%;background:#383838;color:#ffd500;font-size:14px;font-weight:850}
+#coach .coach-finance-client-copy{display:grid;gap:3px;min-width:0}
+#coach .coach-finance-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#coach .coach-finance-filter{min-height:44px;padding:6px 4px;background:#242424;border:1px solid #404040;border-radius:9px;color:#ccc;font-size:12px}
+#coach .coach-finance-filter.active{border-color:#ffd500;color:#ffd500;background:#ffd5000c}
+@media(min-width:390px){#coach .coach-finance-filters{grid-template-columns:repeat(4,minmax(0,1fr))}}
 #coach .coach-finance-client-name strong{font-size:14px;overflow-wrap:anywhere}
 #coach .coach-finance-client-name small,#coach .coach-finance-settled{font-size:12px;color:#bbb}
 #coach .coach-finance-due{color:#ffd500;font-size:15px;overflow-wrap:anywhere;text-align:right}

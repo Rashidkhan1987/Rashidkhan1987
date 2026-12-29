@@ -382,14 +382,14 @@ test('finance month and current debt are separate, filters and direct edit prese
  const month=all(root,n=>n.attributes['aria-label']==='Месяц финансов')[0];month.value='2026-11';month.listeners.change();
  assert.ok(has(root,'3000 ₽'));assert.ok(has(root,'800 ₽'));assert.equal(run('coachFinanceMonth'),'2026-11');
  assert.ok(has(root,'Финансовых операций за этот месяц нет.'));
- const filter=all(root,n=>n.attributes['aria-label']==='Фильтр абонементов')[0];
- assert.equal(all(root,n=>n.className==='coach-finance-client').length,1);
+ assert.equal(all(root,n=>n.className==='coach-finance-client').length,2);
+ find(root,'Долги').click();assert.equal(all(root,n=>n.className==='coach-finance-client').length,1);
  const pay=find(root,'Записать оплату');pay.click();
  assert.equal(run('coachEditor.op'),'payment');assert.equal(run('coachEditor.base.code'),'b000000000000002');assert.equal(run('coachEditor.fields[0].max'),500);
  const form=all(root,n=>n.tag==='form')[0],paid=all(form,n=>n.tag==='input')[0];paid.value='250';ctx.window.confirm=()=>false;form.listeners.submit({preventDefault(){}});assert.equal(actions.length,0);
  ctx.window.confirm=()=>true;form.listeners.submit({preventDefault(){}});assert.equal(actions[0].op,'payment');assert.equal(actions[0].b.code,'b000000000000002');assert.equal(actions[0].b.paid,'250');
  find(root,'Отмена').click();find(root,'К финансам').click();assert.equal(run('coachTab'),'finance');assert.equal(run('coachFinanceMonth'),'2026-11');
- const f=all(root,n=>n.attributes['aria-label']==='Фильтр абонементов')[0];f.value='renew';f.listeners.change();assert.equal(all(root,n=>n.className==='coach-finance-client').length,1);
+ find(root,'Абонементы').click();assert.equal(all(root,n=>n.className==='coach-finance-client').length,1);
  const search=all(root,n=>n.attributes['aria-label']==='Поиск клиента в финансах')[0];search.value='Борис';search.listeners.input();assert.equal(all(root,n=>n.className==='coach-finance-client').length,0);
  search.value='Анна';search.listeners.input();find(root,'＋ Абонемент').click();assert.equal(run('coachEditor.op'),'pack');assert.equal(run('coachEditor.base.code'),'a000000000000001');assert.equal(actions.length,1);
 });
@@ -513,4 +513,18 @@ test('receipt editor and delete are available directly in finance, use the exact
  ctx.window.confirm=()=>true;form.listeners.submit({preventDefault(){}});assert.equal(actions[0].op,'receipt_edit');assert.equal(actions[0].b.paid,'1200');assert.equal(actions[0].b.code,'b000000000000002');assert.equal(actions[0].b.method,'sbp');
  find(root,'Отмена').click();ctx.window.confirm=()=>false;find(root,'Удалить').click();assert.equal(actions.length,1);
  ctx.window.confirm=()=>true;find(root,'Удалить').click();assert.equal(actions[1].op,'receipt_delete');assert.equal(actions[1].b.target,'p1');assert.equal(actions[1].b.expectedVersion,'v2');
+});
+
+test('finance period controls change real graph values without a request and attention uses debt or ending subscription',()=>{
+ const {ctx,root,run,actions}=fixture();
+ run("model.clients.push({code:'c000000000000003',name:'Новый',units:0,debt:0,hasSubscription:false,history:[]});model.months=[{month:'2026-12',receipts:1900,charged:3000,visits:2,operations:[],series:[{start:'2026-12-01',end:'2026-12-07',receipts:1000},{start:'2026-12-08',end:'2026-12-14',receipts:900}]}];model.financePeriods={day:{start:'2026-12-28',end:'2026-12-28',receipts:600,charged:0,visits:1,received:900,correction:-300,methods:{cash:200,sbp:700,transfer:0,unspecified:0}},week:{start:'2026-12-22',end:'2026-12-28',receipts:900,charged:0,visits:2,days:[{date:'2026-12-27',receipts:300},{date:'2026-12-28',receipts:600}]}};coachOpenTab('finance')");
+ assert.ok(has(root,'1900 ₽'));assert.equal(all(root,n=>n.className==='coach-finance-chart-col').length,2);assert.ok(has(root,'Требуют внимания'));
+ assert.equal(all(root,n=>n.className==='coach-finance-client').length,2);assert.equal(has(root,'Новый'),false);
+ find(root,'День').click();assert.equal(run('coachFinancePeriod'),'day');assert.ok(has(root,'600 ₽'));assert.equal(all(root,n=>n.className==='coach-finance-chart-col').length,5);
+ assert.ok(all(root,n=>n.className==='coach-finance-chart-bar negative').some(n=>n.style['--bar-height']!=='0%'));
+ find(root,'Корректировки · -300 ₽').click();assert.ok(has(root,'Корректировки · -300 ₽'));
+ find(root,'Неделя').click();assert.equal(run('coachFinancePeriod'),'week');assert.ok(has(root,'900 ₽'));assert.equal(all(root,n=>n.className==='coach-finance-chart-col').length,2);
+ find(root,'Месяц').click();assert.equal(run('coachFinancePeriod'),'month');assert.ok(has(root,'1900 ₽'));assert.equal(actions.length,0);
+ find(root,'Абонементы').click();assert.equal(all(root,n=>n.className==='coach-finance-client').length,1);assert.equal(has(root,'Новый'),false);
+ find(root,'Все').click();assert.ok(has(root,'Новый'));assert.ok(has(root,'Нет абонемента'));assert.equal(all(root,n=>n.className==='coach-finance-client').length,3);
 });

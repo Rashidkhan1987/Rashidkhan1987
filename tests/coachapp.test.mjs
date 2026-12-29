@@ -4,7 +4,7 @@ import {createHmac,randomUUID} from 'node:crypto';
 import {coachDashboard,coachFinanceHistory,coachAction,coachClientPhoto,coachStrengthProgress,coachRefineDay,coachInsights} from '../lib/coachapp.mjs';
 import {miniDashboard} from '../lib/miniapp.mjs';
 import {clubPath,clubUpdate} from '../lib/club.mjs';
-import {loadFinance,account,financePath,financeMonth,monthlyReport} from '../lib/finance.mjs';
+import {loadFinance,account,financePath,financeMonth,monthlyReport,financeDailyIndex,financeCurrentPeriods,financeMonthSeries} from '../lib/finance.mjs';
 import {communityAction} from '../lib/community.mjs';
 import {journalPath} from '../lib/journal.mjs';
 import handler from '../api/miniapp.js';
@@ -389,4 +389,33 @@ test('legacy full reversal uses corrected receipt amount instead of original and
  await assert.rejects(run('void',{code,target,expectedVersion:version,nonce:randomUUID()}),{status:409});
  await run('void',{code,target,expectedVersion:c.voidVersion,nonce:randomUUID()});
  const ledger=await loadFinance(token,db),a=account(ledger,code);assert.deepEqual([a.units,a.price,a.paid],[0,0,0]);assert.equal(financeMonth(ledger,date.slice(0,7)).receipts,0);
+}));
+
+test('finance periods reconcile corrected cash by Sakhalin date, including cross-month weeks and negative adjustments',()=>{
+ const code='aaaaaaaaaaaaaaaa',ledger={version:1,events:[
+  {id:'pack',code,date:'2026-11-30',kind:'pack',units:4,price:3000,paid:1000,method:'cash'},
+  {id:'move',code,date:'2026-11-30',kind:'payment',units:0,price:0,paid:500,method:'transfer'},
+  {id:'later-delete',code,date:'2026-11-30',kind:'payment',units:0,price:0,paid:300,method:'cash'},
+  {id:'edit',code,date:'2026-12-01',kind:'receipt_change',units:0,price:0,paid:200,target:'move',newPaid:700,receiptDate:'2026-12-01',receiptMethod:'sbp'},
+  {id:'new',code,date:'2026-12-01',kind:'payment',units:0,price:0,paid:200,method:'cash'},
+  {id:'void',code,date:'2026-12-01',kind:'void',units:0,price:0,paid:-300,target:'later-delete'},
+  {id:'visit',code,date:'2026-12-01',kind:'visit',units:-1,price:0,paid:0}
+ ]};
+ const index=financeDailyIndex(ledger),periods=financeCurrentPeriods(index,'2026-12-01');
+ assert.deepEqual({receipts:periods.day.receipts,received:periods.day.received,correction:periods.day.correction,visits:periods.day.visits,methods:periods.day.methods},{receipts:600,received:900,correction:-300,visits:1,methods:{cash:200,transfer:0,sbp:700,unspecified:0}});
+ assert.equal(periods.week.start,'2026-11-30');assert.equal(periods.week.end,'2026-12-01');
+ assert.equal(periods.week.receipts,1900);assert.equal(periods.week.charged,3000);
+ assert.deepEqual(periods.week.days,[{date:'2026-11-30',receipts:1300},{date:'2026-12-01',receipts:600}]);
+ for(const m of ['2026-11','2026-12'])assert.equal(financeMonthSeries(index,m,'2026-12-01').reduce((n,e)=>n+e.receipts,0),financeMonth(ledger,m).receipts);
+ assert.deepEqual(financeMonthSeries(index,'2026-12','2026-12-01'),[{start:'2026-12-01',end:'2026-12-01',receipts:600}]);
+ const empty=financeCurrentPeriods(new Map(),'2026-12-06');assert.equal(empty.week.days.length,7);assert.equal(empty.week.receipts,0);
+});
+test('dashboard period totals respect Sakhalin midnight and distinguish clients without an abonnement',()=>withOwner(async()=>{
+ const {db,run}=fake();await run('new_client',{name:'Новый',nonce:randomUUID()});await run('new_client',{name:'Действующий',nonce:randomUUID()});
+ const before=await coachDashboard(token,99,db),code=before.clients.find(c=>c.name==='Действующий').code,now=Date.parse('2026-11-30T13:30:00Z');
+ const events=[{id:'p1',code,date:'2026-11-30',kind:'pack',units:1,price:1000,paid:1000},{id:'p2',code,date:'2026-12-01',kind:'pack',units:1,price:500,paid:500}];
+ await db.write(financePath(token),{version:1,events});const result=await coachDashboard(token,99,db,now);
+ assert.equal(result.financePeriods.day.start,'2026-12-01');assert.equal(result.financePeriods.day.receipts,500);assert.equal(result.financePeriods.week.receipts,1500);
+ assert.equal(result.months.at(-1).series.reduce((n,e)=>n+e.receipts,0),500);
+ assert.equal(result.clients.find(c=>c.name==='Новый').hasSubscription,false);assert.equal(result.clients.find(c=>c.code===code).hasSubscription,true);
 }));
