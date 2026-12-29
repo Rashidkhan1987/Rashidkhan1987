@@ -109,7 +109,8 @@ function coachContactControls(input,host,editorRef){
   catch(e){if(active()&&e.name!=='AbortError')coachPickContactLink('phone',target)}
   finally{picking=false;if(active()){phone.disabled=coachBusy;telegramButton.disabled=coachBusy}}
  },'secondary');
- box.append(telegramButton,phone);return box;
+ box.append(telegramButton,phone);
+ const help=el('small','Выбери один контакт. Если телефонная книга недоступна в Mini App, откроется личный чат с ботом. В карточке сохраняется только имя.','coach-contact-help');box.append(help);return box;
 }
 function addCoachClient(){
  coachTab='clients';coachClient=null;coachClientTab='overview';
@@ -605,6 +606,13 @@ function coachMembershipStatus(c){
 function coachCardInitials(name){
  return String(name||'Клиент').trim().split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]||'').join('').toUpperCase()||'К';
 }
+function coachSearchKey(value){
+ return String(value||'').normalize('NFKC').toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/[\s-]+/g,' ').trim();
+}
+function coachMatchesClient(c,query){
+ const hay=coachSearchKey(c.name+' '+c.code);
+ return coachSearchKey(query).split(' ').every(part=>hay.includes(part));
+}
 function coachDeckIndex(items,code){
  const i=items.findIndex(c=>c.code===code);return i<0?0:i;
 }
@@ -653,8 +661,8 @@ const validCoachImage=photo=>typeof photo==='string'&&photo.length<=220000&&/^[A
 function coachCachedPhoto(code){
  const entry=coachPhotoCache.get(code);if(entry&&entry.until>Date.now())return entry;if(entry)coachPhotoCache.delete(code);return null;
 }
-async function coachPhotoRequest(c,checkOnly=false){
- const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action:'coach_client_photo',code:c.code,...(checkOnly?{checkOnly:true}:{versioned:true})}),cache:'no-store'});
+async function coachPhotoRequest(c,knownRevision){
+ const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action:'coach_client_photo',code:c.code,versioned:true,...(knownRevision?{knownRevision}:{})}),cache:'no-store'},15000);
  const out=await r.json();if(!r.ok)throw Error('Фото недоступно.');
  return out;
 }
@@ -667,7 +675,7 @@ function coachPhotoFetch(c){
    const out=await coachPhotoRequest(c);
    if(epoch!==coachPhotoEpoch||!coachPhotoScope()||!coachPhotoEnabled(coachData?.clients.find(x=>x.code===c.code)))return null;
    const revision=out.revision;if(typeof revision!=='string'||revision!=='telegram'&&!/^[a-f0-9-]{36}$/.test(revision))return null;
-   const entry={photo:validCoachImage(out.photo)?out.photo:null,revision,until:Date.now()+30000};
+   const entry={photo:validCoachImage(out.photo)?out.photo:null,revision,until:Date.now()+(out.photo?60000:10000)};
    coachPhotoCache.delete(c.code);coachPhotoCache.set(c.code,entry);while(coachPhotoCache.size>6)coachPhotoCache.delete(coachPhotoCache.keys().next().value);
    return entry;
   }catch{return null}
@@ -685,8 +693,13 @@ async function coachDeckPhoto(c,host,generation,photoStatus){
   let entry=coachCachedPhoto(c.code);
   if(entry){
    // Never display a prefetched or cached photo without a fresh permission and version check.
-   const checked=await coachPhotoRequest(c,true);if(!current())return;
-   if(checked.revision!==entry.revision){coachPhotoCache.delete(c.code);entry=await coachPhotoFetch(c)}
+   const checked=await coachPhotoRequest(c,entry.revision);if(!current())return;
+   if(checked.unchanged!==true||checked.revision!==entry.revision){
+    // A changed photo is delivered by the same authorized request. Never paint an old revision.
+    if(typeof checked.revision!=='string'||checked.revision!=='telegram'&&!/^[a-f0-9-]{36}$/.test(checked.revision))throw Error('Фото недоступно.');
+    entry={revision:checked.revision,photo:validCoachImage(checked.photo)?checked.photo:null,until:Date.now()+(checked.photo?60000:10000)};
+    coachPhotoCache.set(c.code,entry);
+   }
   }else entry=await coachPhotoFetch(c);
   if(!current())return;
   if(!entry?.photo){photoStatus.textContent='Фото недоступно';return}
@@ -696,7 +709,10 @@ async function coachDeckPhoto(c,host,generation,photoStatus){
 }
 function renderCoachDeck(list,items){
  const deck=el('div',undefined,'coach-player-deck'),viewport=el('div',undefined,'coach-player-viewport'),nav=el('div',undefined,'coach-player-navigation');
- const indicator=el('span','','coach-player-index');indicator.setAttribute('aria-live','polite');
+ const indicator=el('span','','coach-player-index'),jump=el('select',undefined,'coach-player-jump');
+ jump.setAttribute('aria-label','Выбрать клиента из карточек');
+ for(const c of items){const option=el('option',c.name);option.value=c.code;jump.append(option)}
+ jump.addEventListener('change',()=>{const next=items.findIndex(c=>c.code===jump.value);if(!coachBusy&&next>=0&&next!==index){const direction=Math.sign(next-index);index=next;paint(direction)}});indicator.setAttribute('aria-live','polite');
  viewport.setAttribute('aria-label','Карточки клиентов, листай влево или вправо');viewport.tabIndex=0;
  let index=coachDeckIndex(items,coachDeckCode),gesture=null,activeCard=null;
  function step(delta){if(coachBusy)return false;const n=Math.max(0,Math.min(items.length-1,index+delta));if(n===index)return false;index=n;paint(delta);return true}
@@ -707,7 +723,7 @@ function renderCoachDeck(list,items){
  function cancel(e){if(!gesture||e?.pointerId!==undefined&&gesture.id!==e.pointerId)return;gesture=null;settle()}
 
  function paint(direction=0){
-  const c=items[index];coachDeckCode=c.code;const generation=++coachPhotoGeneration;
+  const c=items[index];coachDeckCode=c.code;jump.value=c.code;const generation=++coachPhotoGeneration;
   const item=el('article',undefined,'coach-player-card');activeCard=item;item.dataset.direction=String(direction);item.dataset.code=c.code;item.dataset.dragging='false';
   const photo=el('div',undefined,'coach-player-photo'),photoStatus=el('span','','coach-photo-status');photoStatus.setAttribute('aria-live','polite');photo.append(el('span',coachCardInitials(c.name),'coach-player-initials'),photoStatus);
   const header=el('div',undefined,'coach-player-name');header.append(el('h2',c.name),el('small',c.manual?'Ручная карточка':'Telegram'));photo.append(header,coachPhotoControls(c,{compact:true}));
@@ -715,7 +731,8 @@ function renderCoachDeck(list,items){
   const balance=el('div',undefined,'coach-player-metrics'),membership=el('div'),visits=el('div');
   membership.append(el('strong',String(c.units)),el('span','Осталось занятий'));visits.append(el('strong',String(c.monthVisits??'—')),el('span','За месяц'));balance.append(membership,visits);item.append(balance);
   const plans=[c.trainingPlan?'Силовые':null,c.hyroxPlan?'HYROX':null].filter(Boolean);
-  const info=el('div',undefined,'coach-player-info');info.append(el('span',plans.join(' · ')||'Нет программы'),el('small',visitLabel(c)));
+  const info=el('div',undefined,'coach-player-info');info.append(el('span',plans.join(' · ')||'Нет программы'));
+  const next=clientUpcoming(c)[0];info.append(el('small',next?'Ближайшая · '+cdate(next.at):visitLabel(c)));
   if(c.debt>0)info.append(el('small','К оплате '+rub(c.debt),'coach-player-debt'));item.append(info);
   viewport.replaceChildren(item);indicator.textContent=(index+1)+' / '+items.length;
   coachDeckPhoto(c,photo,generation,photoStatus);
@@ -732,7 +749,7 @@ function renderCoachDeck(list,items){
  viewport.addEventListener('pointerup',e=>{if(!gesture||gesture.id!==e.pointerId)return;const delta=gesture.axis==='y'?0:coachDeckSwipe(e.clientX-gesture.x,e.clientY-gesture.y);gesture=null;if(!delta||!step(delta))settle()});
  viewport.addEventListener('pointercancel',cancel);viewport.addEventListener('lostpointercapture',cancel);
  viewport.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();step(e.key==='ArrowRight'?1:-1)}});
- nav.append(indicator);
+ nav.append(indicator);if(items.length>1)nav.append(jump);
  const open=btn('Открыть клиента',()=>{const c=items[index];if(c&&coachData.clients.some(x=>x.code===c.code))openCoachClient(c.code)},'primary');
  const plan=btn('Программа',()=>{const c=items[index];if(c&&coachData.clients.some(x=>x.code===c.code))openCoachClient(c.code,'plans')},'secondary');
  const actions=el('div',undefined,'coach-player-actions');actions.append(open,plan);deck.append(viewport,nav,actions);list.append(deck);paint();
@@ -741,8 +758,8 @@ function renderClients(root){
  const c=coachData.clients.find(c=>c.code===coachClient);if(c){renderClient(c,root);return}
  if(coachEditor){root.append(editor());return}
  const header=el('div',undefined,'coach-player-toolbar'),toggle=btn(coachDeckMode==='cards'?'Список':'Карточки',()=>{clearCoachPhotos();coachDeckMode=coachDeckMode==='cards'?'list':'cards';coachPhotoGeneration++;renderCoach()},'secondary');toggle.setAttribute('aria-label',coachDeckMode==='cards'?'Показать списком':'Показать карточками');
- header.append(btn('＋ Клиент',addCoachClient,'secondary'),toggle);root.append(header);
- const search=el('input',undefined,'coach-search');search.type='search';search.setAttribute('aria-label','Поиск клиента');search.placeholder='Имя или код клиента';search.value=coachQuery;root.append(search);
+ header.append(btn('＋ Клиент',addCoachClient,'primary'),toggle);root.append(header);
+ const search=el('input',undefined,'coach-search');search.type='search';search.setAttribute('aria-label','Поиск клиента');search.placeholder='Найти клиента';search.value=coachQuery;root.append(search);
  const list=el('div',undefined,'coach-stack coach-client-results'),count=el('span',undefined,'coach-list-count'),summary=el('summary',undefined,'coach-filter-summary');
  const sort=el('select',undefined,'coach-client-sort');sort.setAttribute('aria-label','Сортировка клиентов');
  const sortChoices=[['default','По умолчанию'],['name','По имени'],['units','Меньше занятий'],['debt','Сначала с долгом']];
@@ -753,13 +770,17 @@ function renderClients(root){
  const filter=el('select',undefined,'coach-client-filter');filter.setAttribute('aria-label','Фильтр клиентов');
  for(const [id,label] of choices){const o=el('option',label);o.value=id;filter.append(o)}filter.value=coachFilter;
  const filterLabel=el('label','Показать'),sortLabel=el('label','Сортировать');filterLabel.append(filter);sortLabel.append(sort);
- const summaryLabel=el('span','Фильтры и сортировка');
+ const summaryLabel=el('span','Фильтры');
+ let previousResults=null;
  const update=()=>{
-  coachPhotoGeneration++;list.replaceChildren();const today=dayKey(Date.now()),query=coachQuery.trim().toLowerCase(),filtered=coachData.clients.filter(c=>(c.name+' '+c.code).toLowerCase().includes(query)&&(coachFilter==='all'||visitFilter(c,coachFilter,today)||coachFilter==='low'&&c.units<=1||coachFilter==='debt'&&c.debt>0||coachFilter==='review'&&coachPlanReview(c).length>0));
+  const today=dayKey(Date.now()),query=coachSearchKey(coachQuery),filtered=coachData.clients.filter(c=>coachMatchesClient(c,query)&&(coachFilter==='all'||visitFilter(c,coachFilter,today)||coachFilter==='low'&&c.units<=1||coachFilter==='debt'&&c.debt>0||coachFilter==='review'&&coachPlanReview(c).length>0));
   if(sort.value==='name')filtered.sort((a,b)=>a.name.localeCompare(b.name,'ru'));
   if(sort.value==='units')filtered.sort((a,b)=>a.units-b.units||a.name.localeCompare(b.name,'ru'));
   if(sort.value==='debt')filtered.sort((a,b)=>(b.debt||0)-(a.debt||0)||a.name.localeCompare(b.name,'ru'));
-  count.textContent=filtered.length+' / '+coachData.clients.length;summaryLabel.textContent=coachFilter==='all'&&sort.value==='default'?'Фильтры и сортировка':(choices.find(x=>x[0]===coachFilter)?.[1]||'Все')+(sort.value==='default'?'':' · '+(sortChoices.find(x=>x[0]===sort.value)?.[1]||'Сортировка'));
+  count.textContent=filtered.length+' / '+coachData.clients.length;summaryLabel.textContent=coachFilter==='all'&&sort.value==='default'?'Фильтры':(choices.find(x=>x[0]===coachFilter)?.[1]||'Все')+(sort.value==='default'?'':' · '+(sortChoices.find(x=>x[0]===sort.value)?.[1]||'Сортировка'));
+  const resultKey=JSON.stringify([coachDeckMode,limit,filtered.map(c=>c.code)]);
+  if(resultKey===previousResults)return;previousResults=resultKey;
+  coachPhotoGeneration++;list.replaceChildren();
   if(coachDeckMode==='cards'&&filtered.length)renderCoachDeck(list,filtered);
   else for(const c of filtered.slice(0,limit)){
    const item=btn(undefined,()=>openCoachClient(c.code),'coach-client-row'),initial=el('span',(c.name||'К').trim().slice(0,1).toUpperCase(),'coach-client-avatar'),main=el('span',undefined,'coach-client-main'),right=el('span',undefined,'coach-client-right');

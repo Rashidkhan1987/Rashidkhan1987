@@ -293,11 +293,11 @@ test('nearby consented photos prefetch once; cached photo is checked before show
  const view=all(root,n=>n.className==='coach-player-viewport')[0],swipe=(x1,x2)=>{view.listeners.pointerdown({pointerId:1,clientX:x1,clientY:100,button:0,isPrimary:true});view.listeners.pointerup({pointerId:1,clientX:x2,clientY:100})};
  const flush=()=>new Promise(r=>setImmediate(r));
  resolvers[1]({ok:true,json:async()=>({photo:'/9j/2Q==',revision:'telegram'})});await flush();assert.equal(all(root,n=>n.tag==='img').length,0);
- swipe(200,100);assert.equal(calls.length,3);assert.equal(calls[2].checkOnly,true);assert.equal(calls[2].code,'b000000000000002');
+ swipe(200,100);assert.equal(calls.length,3);assert.equal(calls[2].knownRevision,'telegram');assert.equal(calls[2].code,'b000000000000002');
  assert.equal(all(root,n=>n.tag==='img').length,0);
- resolvers[2]({ok:true,json:async()=>({revision:'telegram'})});await flush();assert.equal(all(root,n=>n.tag==='img')[0].src,'data:image/jpeg;base64,/9j/2Q==');
+ resolvers[2]({ok:true,json:async()=>({revision:'telegram',unchanged:true})});await flush();assert.equal(all(root,n=>n.tag==='img')[0].src,'data:image/jpeg;base64,/9j/2Q==');
  resolvers[0]({ok:true,json:async()=>({photo:'/9j/8Q==',revision:'telegram'})});await flush();assert.equal(all(root,n=>n.tag==='img')[0].src,'data:image/jpeg;base64,/9j/2Q==');
- swipe(100,200);assert.equal(calls[3].checkOnly,true);
+ swipe(100,200);assert.equal(calls[3].knownRevision,'telegram');
  resolvers[3]({ok:false,status:403,json:async()=>({error:'Фото не разрешено'})});await flush();assert.equal(all(root,n=>n.tag==='img').length,0);assert.ok(has(root,'Фото недоступно'));
  run("coachOpenTab('today')");assert.equal(run('coachPhotoCache.size'),0);assert.equal(all(root,n=>n.tag==='img').length,0);
 });
@@ -349,4 +349,27 @@ test('rename uses exact client code for both Telegram fallback routes',async()=>
  const {root,ctx,run}=fixture(),links=[];ctx.tg={openTelegramLink:url=>links.push(url)};
  run("coachOpenTab('clients');openCoachClient('a000000000000001')");find(root,'Изменить имя').click();find(root,'Контакты телефона').click();find(root,'Контакты Telegram').click();
  assert.match(links[0],/start=gsport_phone_a000000000000001$/);assert.match(links[1],/start=gsport_client_a000000000000001$/);
+});
+
+test('card selector jumps directly, search normalizes names and avoids repaint of unchanged results',()=>{
+ const {root,run}=fixture();run("model.clients[0].name='Семён Иванов';coachOpenTab('clients')");
+ const jump=all(root,n=>n.attributes['aria-label']==='Выбрать клиента из карточек')[0];
+ jump.value='b000000000000002';jump.listeners.change();assert.equal(run('coachDeckCode'),'b000000000000002');
+ const search=all(root,n=>n.attributes['aria-label']==='Поиск клиента')[0];search.value='  ИВАНОВ   семен ';search.listeners.input();
+ assert.equal(run('coachDeckCode'),'a000000000000001');const generation=run('coachPhotoGeneration');
+ search.value='семён иванов';search.listeners.input();assert.equal(run('coachPhotoGeneration'),generation);
+});
+test('changed cached photo is returned in one authorized request and replaces the old image',async()=>{
+ const {root,ctx,run}=fixture(),calls=[],responses=[];ctx.tg={initData:'signed'};
+ ctx.appFetch=async(url,opt)=>{calls.push(JSON.parse(opt.body));return {ok:true,json:async()=>responses.shift()}};
+ const old='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',fresh='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+ responses.push({revision:old,photo:'/9j/2Q=='});
+ run("model.clients[0].customPhoto=true;coachOpenTab('clients')");
+ await new Promise(r=>setImmediate(r));
+ const jump=all(root,n=>n.attributes['aria-label']==='Выбрать клиента из карточек')[0];
+ jump.value='b000000000000002';jump.listeners.change();
+ responses.push({revision:fresh,photo:'/9j/8Q=='});
+ jump.value='a000000000000001';jump.listeners.change();
+ await new Promise(r=>setImmediate(r));assert.equal(calls.length,2);assert.equal(calls[1].knownRevision,old);
+ assert.equal(all(root,n=>n.tag==='img')[0].src,'data:image/jpeg;base64,/9j/8Q==');
 });

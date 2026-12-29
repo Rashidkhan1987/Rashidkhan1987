@@ -167,3 +167,14 @@
 @media(max-width:360px){#coach .coach-player-actions{padding-inline:8px}#coach .coach-player-viewport{padding-inline:8px}#coach .coach-filter-controls select{font-size:13px}}
 
 #coach .coach-contact-tools>.secondary{min-height:52px;text-align:left;font-size:15px;padding:12px 16px;color:#f4f4f4;background:#242424;border:1px solid #4a4a4a}
+
+/* One compact selector under the swipe deck; no arrow buttons or horizontal overflow. */
+#coach .coach-player-navigation{gap:10px;min-height:40px;padding-inline:10px}
+#coach .coach-player-index{flex:none;white-space:nowrap}
+#coach .coach-player-jump{flex:1;min-width:0;width:0;max-width:100%;min-height:44px;border-radius:10px;border:1px solid #393939;background:#1b1b1b;color:#f4f4f4;padding:8px 10px;font:inherit;font-size:14px}
+#coach .coach-player-toolbar .primary{background:var(--lime);color:#111;font-weight:800}
+#coach .coach-player-filter-panel .coach-filter-summary{min-height:44px}
+#coach .coach-contact-help{display:block;color:#bdbdbd;font-size:12px;line-height:1.45;padding:2px 3px}
+#coach .coach-player-photo img{animation:coach-photo-appear .14s ease-out}
+@keyframes coach-photo-appear{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){#coach .coach-player-photo img{animation:none}}
