@@ -106,8 +106,10 @@
 #coach .coach-player-info>span{font-size:13px;font-weight:700;color:#eee}
 #coach .coach-player-info small{font-size:11px;color:#bdbdbd;overflow-wrap:anywhere}
 #coach .coach-player-info .coach-player-debt{color:#ffd500}
-#coach .coach-player-navigation{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;justify-items:center;gap:10px;padding:0 13px}
-#coach .coach-player-arrow{width:44px;height:44px;min-width:44px;border:1px solid #665321;border-radius:50%;background:#24211a;color:#ffd500;font-size:30px;line-height:1;padding:0}
+#coach .coach-player-navigation{display:flex;align-items:center;justify-content:center;min-height:24px;padding:0 13px}
+#coach .coach-player-viewport{overflow:clip;cursor:grab}
+#coach .coach-player-card{transform:translateX(var(--swipe-x,0px)) rotate(var(--swipe-rotation,0deg))}
+#coach .coach-player-card[data-dragging="true"]{animation:none!important;transition:none;cursor:grabbing}
 #coach .coach-player-index{font-size:14px;color:#d2d2d2;font-variant-numeric:tabular-nums;font-weight:650}
 #coach .coach-player-actions{display:grid;grid-template-columns:1.3fr 1fr;gap:7px;padding:0 12px}
 #coach .coach-player-actions button{min-height:48px;padding:8px 7px;font-size:13px}
@@ -117,9 +119,12 @@
 #coach>.garmin-heading .coach-settings-control{flex:0 0 44px;min-width:44px;width:44px;min-height:44px;padding:0;font-size:25px;line-height:1;background:#1112;color:#111;border:0;border-radius:50%}
 #coach .coach-tabs button{font-size:clamp(10px,3.2vw,13px);padding-inline:3px}
 @media(prefers-reduced-motion:no-preference){
+ #coach .coach-player-card[data-dragging="false"]{transition:transform .18s ease-out}
  @keyframes coach-card-next{from{opacity:.4;transform:translateX(18px) rotate(1deg)}to{opacity:1;transform:translateX(0) rotate(0)}}
  @keyframes coach-card-prev{from{opacity:.4;transform:translateX(-18px) rotate(-1deg)}to{opacity:1;transform:translateX(0) rotate(0)}}
  #coach .coach-player-card[data-direction="1"]{animation:coach-card-next .18s ease-out}
  #coach .coach-player-card[data-direction="-1"]{animation:coach-card-prev .18s ease-out}
 }
 @media(max-width:360px){#coach .coach-player-photo{aspect-ratio:1.23;min-height:174px}#coach .coach-player-viewport{padding-inline:9px}}
+
+@media(prefers-reduced-motion:reduce){#coach .coach-player-card{transform:translateX(var(--swipe-x,0px))}}

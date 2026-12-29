@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {webcrypto} from 'node:crypto';
 const src=readFileSync(new URL('../public/app/coach.js',import.meta.url),'utf8');
 class Node{
- constructor(tag){this.tag=tag;this.textContent='';this.children=[];this.listeners={};this.dataset={};this.attributes={};this.classes=new Set();this.classList={add:k=>this.classes.add(k),toggle:(k,v)=>v?this.classes.add(k):this.classes.delete(k)};this.disabled=false}
+ constructor(tag){this.tag=tag;this.textContent='';this.children=[];this.listeners={};this.dataset={};this.attributes={};this.classes=new Set();this.style={setProperty:(k,v)=>{this.style[k]=v}};this.classList={add:k=>this.classes.add(k),toggle:(k,v)=>v?this.classes.add(k):this.classes.delete(k)};this.disabled=false}
  append(...items){this.children.push(...items)}
  replaceChildren(...items){this.children=[];this.append(...items)}
  addEventListener(k,fn){this.listeners[k]=fn}
@@ -267,7 +267,7 @@ test('trainer daily home is uncluttered, preserves weekly schedule, and programs
  tabs[2].click();assert.equal(run('coachTab'),'programs');assert.ok(find(root,'Мои шаблоны'));assert.ok(has(root,'Программы клиентов'));
  run("coachOpenTab('settings')");assert.ok(has(root,'GS AI COACH'));assert.ok(has(root,'Активность клиентов'));
 });
-test('client cards swipe, arrows, vertical gestures, search and open exact client; list mode works',()=>{
+test('client cards swipe without arrows, drag and vertical gestures, search and open exact client; list mode works',()=>{
  const {root,run,actions}=fixture();run("coachOpenTab('clients')");
  const current=()=>all(root,n=>n.className==='coach-player-card')[0]?.dataset.code;
  assert.equal(current(),'a000000000000001');assert.ok(has(root,'1 / 2'));
@@ -275,9 +275,12 @@ test('client cards swipe, arrows, vertical gestures, search and open exact clien
  const down=(x,y)=>view.listeners.pointerdown({pointerId:1,clientX:x,clientY:y,button:0,isPrimary:true});
  const up=(x,y)=>view.listeners.pointerup({pointerId:1,clientX:x,clientY:y});
  down(150,100);up(145,190);assert.equal(current(),'a000000000000001');
- down(200,100);up(100,104);assert.equal(current(),'b000000000000002');assert.equal(find(root,'Следующий клиент').disabled,true);
- find(root,'Предыдущий клиент').click();assert.equal(current(),'a000000000000001');
- find(root,'Следующий клиент').click();find(root,'Открыть клиента').click();assert.equal(run('coachClient'),'b000000000000002');assert.equal(actions.length,0);
+ down(200,100);view.listeners.pointermove({pointerId:1,clientX:130,clientY:101});assert.equal(all(root,n=>n.className==='coach-player-card')[0].dataset.dragging,'true');
+ assert.ok(Math.abs(parseFloat(all(root,n=>n.className==='coach-player-card')[0].style['--swipe-x'])+50.4)<0.001);up(100,104);assert.equal(current(),'b000000000000002');assert.equal(find(root,'Следующий клиент'),undefined);assert.equal(find(root,'Предыдущий клиент'),undefined);
+ down(200,100);up(100,100);assert.equal(current(),'b000000000000002'); // edge clamps, not wrap
+ down(80,100);up(180,105);assert.equal(current(),'a000000000000001');
+ down(200,100);view.listeners.pointermove({pointerId:1,clientX:100,clientY:101});view.listeners.pointercancel({pointerId:1});assert.equal(current(),'a000000000000001');assert.equal(all(root,n=>n.className==='coach-player-card')[0].dataset.dragging,'false');
+ down(200,100);up(100,100);find(root,'Открыть клиента').click();assert.equal(run('coachClient'),'b000000000000002');assert.equal(actions.length,0);
  find(root,'К списку клиентов').click();assert.equal(current(),'b000000000000002');
  const search=all(root,n=>n.attributes['aria-label']==='Поиск клиента')[0];search.value='Анна';search.listeners.input();assert.equal(current(),'a000000000000001');assert.ok(has(root,'1 / 1'));
  find(root,'Показать списком').click();assert.equal(all(root,n=>n.className==='coach-client-row').length,1);
@@ -287,9 +290,10 @@ test('photos are requested only for selected consented cards, late data cannot a
  ctx.appFetch=async(url,opt)=>{calls.push(JSON.parse(opt.body));return new Promise(r=>resolvers.push(r))};
  run("model.clients[0].photoShared=true;model.clients[1].photoShared=false;coachOpenTab('clients')");
  assert.equal(calls.length,1);assert.deepEqual(calls[0],{initData:'signed',action:'coach_client_photo',code:'a000000000000001'});
- find(root,'Следующий клиент').click();assert.equal(calls.length,1);
+ const view=all(root,n=>n.className==='coach-player-viewport')[0],swipe=(x1,x2)=>{view.listeners.pointerdown({pointerId:1,clientX:x1,clientY:100,button:0,isPrimary:true});view.listeners.pointerup({pointerId:1,clientX:x2,clientY:100})};
+ swipe(200,100);assert.equal(calls.length,1);
  resolvers[0]({ok:true,json:async()=>({photo:'/9j/2Q=='})});await new Promise(r=>setImmediate(r));assert.equal(all(root,n=>n.tag==='img').length,0);
- find(root,'Предыдущий клиент').click();assert.equal(calls.length,2);resolvers[1]({ok:true,json:async()=>({photo:'/9j/2Q=='})});await new Promise(r=>setImmediate(r));
+ swipe(100,200);assert.equal(calls.length,2);resolvers[1]({ok:true,json:async()=>({photo:'/9j/2Q=='})});await new Promise(r=>setImmediate(r));
  assert.equal(all(root,n=>n.tag==='img')[0].src,'data:image/jpeg;base64,/9j/2Q==');
  run("coachOpenTab('today')");assert.equal(all(root,n=>n.tag==='img').length,0);assert.equal(calls.length,2);
 });

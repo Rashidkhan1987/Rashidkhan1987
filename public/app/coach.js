@@ -575,12 +575,17 @@ function renderCoachDeck(list,items){
  const deck=el('div',undefined,'coach-player-deck'),viewport=el('div',undefined,'coach-player-viewport'),nav=el('div',undefined,'coach-player-navigation');
  const indicator=el('span','','coach-player-index');indicator.setAttribute('aria-live','polite');
  viewport.setAttribute('aria-label','Карточки клиентов, листай влево или вправо');viewport.tabIndex=0;
- let index=coachDeckIndex(items,coachDeckCode),gesture=null;
- const prev=btn('‹',()=>step(-1),'coach-player-arrow'),next=btn('›',()=>step(1),'coach-player-arrow');prev.setAttribute('aria-label','Предыдущий клиент');next.setAttribute('aria-label','Следующий клиент');
- function step(delta){if(coachBusy)return;const n=Math.max(0,Math.min(items.length-1,index+delta));if(n!==index){index=n;paint(delta)}}
+ let index=coachDeckIndex(items,coachDeckCode),gesture=null,activeCard=null;
+ function step(delta){if(coachBusy)return false;const n=Math.max(0,Math.min(items.length-1,index+delta));if(n===index)return false;index=n;paint(delta);return true}
+ function drag(dx){if(!activeCard)return;const edge=dx>0&&index===0||dx<0&&index===items.length-1,offset=Math.max(-150,Math.min(150,dx*(edge ? 0.22 : 0.72)));
+  activeCard.dataset.direction='0';activeCard.dataset.dragging='true';activeCard.style?.setProperty('--swipe-x',offset+'px');activeCard.style?.setProperty('--swipe-rotation',Math.max(-7,Math.min(7,offset/22))+'deg');
+ }
+ function settle(){if(activeCard){activeCard.dataset.dragging='false';activeCard.style?.setProperty('--swipe-x','0px');activeCard.style?.setProperty('--swipe-rotation','0deg')}}
+ function cancel(e){if(!gesture||e?.pointerId!==undefined&&gesture.id!==e.pointerId)return;gesture=null;settle()}
+
  function paint(direction=0){
   const c=items[index];coachDeckCode=c.code;const generation=++coachPhotoGeneration;
-  const item=el('article',undefined,'coach-player-card');item.dataset.direction=String(direction);item.dataset.code=c.code;
+  const item=el('article',undefined,'coach-player-card');activeCard=item;item.dataset.direction=String(direction);item.dataset.code=c.code;item.dataset.dragging='false';
   const photo=el('div',undefined,'coach-player-photo');photo.append(el('span',coachCardInitials(c.name),'coach-player-initials'));
   const header=el('div',undefined,'coach-player-name');header.append(el('h2',c.name),el('small',c.manual?'Ручная карточка':'Telegram'));photo.append(header);
   item.append(photo);
@@ -589,14 +594,20 @@ function renderCoachDeck(list,items){
   const plans=[c.trainingPlan?'Силовые':null,c.hyroxPlan?'HYROX':null].filter(Boolean);
   const info=el('div',undefined,'coach-player-info');info.append(el('span',plans.join(' · ')||'Нет программы'),el('small',visitLabel(c)));
   if(c.debt>0)info.append(el('small','К оплате '+rub(c.debt),'coach-player-debt'));item.append(info);
-  viewport.replaceChildren(item);indicator.textContent=(index+1)+' / '+items.length;prev.disabled=coachBusy||index===0;next.disabled=coachBusy||index===items.length-1;
+  viewport.replaceChildren(item);indicator.textContent=(index+1)+' / '+items.length;
   coachDeckPhoto(c,photo,generation);
  }
- viewport.addEventListener('pointerdown',e=>{if(coachBusy||e.isPrimary===false||e.button!==0)return;gesture={id:e.pointerId,x:e.clientX,y:e.clientY};viewport.setPointerCapture?.(e.pointerId)});
- viewport.addEventListener('pointerup',e=>{if(!gesture||gesture.id!==e.pointerId)return;const delta=coachDeckSwipe(e.clientX-gesture.x,e.clientY-gesture.y);gesture=null;if(delta)step(delta)});
- viewport.addEventListener('pointercancel',()=>gesture=null);viewport.addEventListener('lostpointercapture',()=>gesture=null);
+ viewport.addEventListener('pointerdown',e=>{if(coachBusy||e.isPrimary===false||e.button!==0)return;gesture={id:e.pointerId,x:e.clientX,y:e.clientY,axis:null};viewport.setPointerCapture?.(e.pointerId)});
+ viewport.addEventListener('pointermove',e=>{
+  if(!gesture||gesture.id!==e.pointerId||coachBusy)return;
+  const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y,ax=Math.abs(dx),ay=Math.abs(dy);
+  if(!gesture.axis&&Math.max(ax,ay)>=8){if(ax>ay*1.3)gesture.axis='x';else if(ay>ax*1.2)gesture.axis='y'}
+  if(gesture.axis==='x')drag(dx);
+ });
+ viewport.addEventListener('pointerup',e=>{if(!gesture||gesture.id!==e.pointerId)return;const delta=gesture.axis==='y'?0:coachDeckSwipe(e.clientX-gesture.x,e.clientY-gesture.y);gesture=null;if(!delta||!step(delta))settle()});
+ viewport.addEventListener('pointercancel',cancel);viewport.addEventListener('lostpointercapture',cancel);
  viewport.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();step(e.key==='ArrowRight'?1:-1)}});
- nav.append(prev,indicator,next);
+ nav.append(indicator);
  const open=btn('Открыть клиента',()=>{const c=items[index];if(c&&coachData.clients.some(x=>x.code===c.code))openCoachClient(c.code)},'primary');
  const plan=btn('Программа',()=>{const c=items[index];if(c&&coachData.clients.some(x=>x.code===c.code))openCoachClient(c.code,'plans')},'secondary');
  const actions=el('div',undefined,'coach-player-actions');actions.append(open,plan);deck.append(viewport,nav,actions);list.append(deck);paint();
