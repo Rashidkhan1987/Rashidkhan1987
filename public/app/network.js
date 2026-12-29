@@ -45,3 +45,21 @@ async function appFetchOnce(url,options={},timeoutMs=65000){
   throw error;
  }finally{clearTimeout(timeout)}
 }
+
+// Preserve the attempt ID when a response is lost. A new goal or a definite
+// response starts a new attempt, whereas a duplicate still running does not.
+function createAIRequestTracker(createId=()=>nonce(),clock=Date.now){
+ let pending=null;
+ return {
+  prepare(payload){
+   const signature=JSON.stringify(payload),now=clock();
+   if(!pending||pending.signature!==signature||now-pending.at>=15*60*1000)pending={signature,id:createId(),at:now};
+   return {...payload,requestId:pending.id};
+  },
+  received(status,message=''){
+   if(status===409&&/уже составляет|уже обрабатывает/.test(message))return;
+   if(status===503)return; // an uncertain server response might have saved the plan
+   pending=null;
+  }
+ };
+}

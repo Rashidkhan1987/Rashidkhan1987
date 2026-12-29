@@ -60,7 +60,7 @@ test('model call uses bounded structured output and sends only supplied training
  let calls=0;
  const result=await generateWeeklyProgram(parseAIProgramRequest(request),'key',async(url,opts)=>{
   calls++;assert.equal(url,'https://ai-gateway.vercel.sh/v1/chat/completions');const body=JSON.parse(opts.body);
-  assert.equal(body.model,'openai/gpt-4.1-mini');assert.equal(body.max_tokens,1800);assert.equal(body.response_format.type,'json_object');
+  assert.equal(body.model,'openai/gpt-4.1-mini');assert.equal(body.max_tokens,1120);assert.equal(body.response_format.type,'json_object');
   const input=JSON.parse(body.messages[1].content);assert.equal(input.goal,request.goal);assert.equal(input.trainingDays,3);
   assert.ok(!opts.body.includes(token));assert.ok(!opts.body.includes('secret-auth'));
   return Response.json({choices:[{message:{content:JSON.stringify(sample())}}]});
@@ -165,4 +165,38 @@ test('reject short generations and preview edits privately before a versioned da
  assert.deepEqual(result.journal.aiPlan.days[1].exercises,workout.exercises);
  await assert.rejects(attempt(async()=>patch),{status:409});
  await assert.rejects(f.run(2,body),{status:409});
+});
+
+test('concurrent program generation is locked across instances before quota; same request replays saved week, changed payload is rejected',async()=>{
+ const f=fixture(),requestId=randomUUID(),body={...request,requestId};
+ let finish,entered;const begun=new Promise(resolve=>entered=resolve);
+ const generate=async input=>{f.calls.push(['model',input.days]);entered();return new Promise(resolve=>finish=()=>resolve(sample(input.days)))};
+ const first=f.run(1,body,undefined,{generate});await begun;
+ await assert.rejects(f.run(1,body),{status:409});
+ await assert.rejects(f.run(1,{...body,requestId:randomUUID(),single:true,days:1}),{status:409});
+ const other=await f.run(2,{...body,days:1,single:true});assert.equal(other.workout.exercises.length,5);
+ finish();const original=await first;
+ const replay=await f.run(1,body);
+ assert.deepEqual(replay.journal.aiPlan,original.journal.aiPlan);
+ assert.deepEqual(f.calls,[['quota','program'],['model',3],['quota','program'],['model',1]]);
+ await assert.rejects(f.run(1,{...body,goal:'Другая цель'}),{status:409});
+ const guards=[...f.rows].filter(([k])=>k.startsWith('program-guard/'));
+ assert.equal(guards.length,2);assert.ok(guards.every(([,r])=>r.ttl===1));
+ assert.doesNotMatch(JSON.stringify(guards),/Общая форма|airsquat|Личное|secret-auth/);
+ // A deliberate new request still generates a new plan, with no extra daily limit for the owner.
+ await f.run(1,{...body,requestId:randomUUID(),days:2});
+ assert.equal(f.calls.filter(x=>x[0]==='model').length,3);
+});
+test('preview retries do not repeat a paid call, and model budget depends on days and edit payload',async()=>{
+ const f=fixture(),body={...request,days:1,single:true,requestId:randomUUID()};
+ await f.run(1,body);await assert.rejects(f.run(1,body),{status:409});assert.equal(f.calls.filter(x=>x[0]==='model').length,1);
+ const captures=[];const transport=async(url,opt)=>{captures.push(JSON.parse(opt.body));return Response.json({choices:[{message:{content:'{"ok":true}'}}]})};
+ for(const days of [1,2,3,4,5])await generateWeeklyProgram({...request,days},'test-key',transport);
+ assert.deepEqual(captures.map(x=>x.max_tokens),[440,780,1120,1460,1800]);
+ const edit={day:0,week:[[{id:'airsquat',sets:2,reps:10},{id:'custom',sets:3,reps:12}]],maxCount:6,maxSets:12,perMove:3};
+ await generateWeeklyProgram({...request,days:1,single:true,edit},'test-key',transport);
+ const last=captures.at(-1),content=JSON.parse(last.messages[1].content);
+ assert.equal(last.max_tokens,700);assert.deepEqual(content.week,[[['airsquat',2,10],['custom',3,12]]]);assert.equal(content.trainingDays,undefined);
+ assert.ok(JSON.stringify(content.week).length<JSON.stringify(edit.week).length);
+ assert.match(last.messages[0].content,/\[id,sets,reps\]/);
 });

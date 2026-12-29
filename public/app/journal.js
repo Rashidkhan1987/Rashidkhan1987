@@ -696,11 +696,15 @@ function renderPlanChoices(panel,plan,source='coach',onPick){
  if(days.length>1){for(let i=0;i<days.length;i++)choices.append(jbutton('День '+(i+1),()=>{show(i);onPick?.(days[i],source)},'program-day-button'));panel.append(choices)}
  panel.append(detail);show(chosen);
 }
+let journalAIRequestTracker=null;
 async function journalRequest(action,extra={}){
  if(journalBusy||!tg?.initData)return false;
+ const tracker=action==='ai_program_generate'&&typeof createAIRequestTracker==='function'?(journalAIRequestTracker??=createAIRequestTracker()):null;
+ const payload=tracker?tracker.prepare(extra):extra;
  journalBusy=true;jstatus(action==='ai_program_generate'?'ИИ составляет программу…':'Загружаем…');const inputs=[...journalRoot().querySelectorAll('button,input,select,textarea')].map(x=>[x,x.disabled]);inputs.forEach(([x])=>x.disabled=true);
  try{
-  const res=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'}),out=await res.json();
+  const res=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...payload}),cache:'no-store'}),out=await res.json();
+  tracker?.received(res.status,out.error);
   if(!res.ok){if(res.status===401){journalData=null;journalDraft=null;journalAIEditing=false;journalRoot().replaceChildren()}throw Error(out.error||'Ошибка соединения')}
   if(extra.single===true){
    if(!out.workout?.exercises?.length)throw Error('Не удалось получить тренировку.');

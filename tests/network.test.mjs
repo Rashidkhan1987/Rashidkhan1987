@@ -57,3 +57,15 @@ test('only identical in-flight coach dashboards coalesce; client strength reads 
  const c=ctx.appFetch(url,opt('coach_strength_progress',{code:'a'})),d=ctx.appFetch(url,opt('coach_strength_progress',{code:'a'}));assert.equal(calls,3);
  const e=ctx.appFetch(url,opt('coach_dashboard'));assert.equal(calls,4);waiting.splice(0).forEach(f=>f());await Promise.all([a,b,c,d,e]);
 });
+
+test('AI attempt retains id across lost responses and busy conflicts but new goal or definite result receives a new id',()=>{
+ const ctx=setup(async()=>Response.json({}));let n=0,now=100;
+ const tracker=ctx.createAIRequestTracker(()=>String(++n),()=>now),payload={goal:'Сила',days:3};
+ const first=tracker.prepare(payload);assert.equal(first.requestId,'1');
+ assert.equal(tracker.prepare(payload).requestId,'1');tracker.received(503);assert.equal(tracker.prepare(payload).requestId,'1');
+ tracker.received(409,'ИИ уже составляет программу.');assert.equal(tracker.prepare(payload).requestId,'1');
+ tracker.received(200);assert.equal(tracker.prepare(payload).requestId,'2');
+ assert.equal(tracker.prepare({...payload,days:4}).requestId,'3');now+=15*60*1000;
+ assert.equal(tracker.prepare({...payload,days:4}).requestId,'4');
+ tracker.received(409,'Этот запрос уже обработан.');assert.equal(tracker.prepare({...payload,days:4}).requestId,'5');
+});

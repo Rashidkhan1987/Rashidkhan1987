@@ -573,6 +573,7 @@ function removeCoachClient(c){
  });
 }
 function coachRefineEditor(c){
+ const tracker=typeof createAIRequestTracker==='function'?createAIRequestTracker():null;
  const wrap=card(),form=el('form',undefined,'coach-form'),days=planDays(c.trainingPlan),withInsights=coachEditor?.withInsights===true;
  const day=aiSelect('Тренировочный день',days.map((d,i)=>[i,d.title]),0),
   level=aiSelect('Опыт клиента',[['beginner','Новичок'],['intermediate','Средний'],['advanced','Опытный']],'intermediate'),
@@ -589,8 +590,9 @@ function coachRefineEditor(c){
   const current=()=>generation===coachProgressGeneration&&data?.isOwner&&coachClient===c.code&&coachEditor?.op==='refine_day'&&(typeof tab==='undefined'||tab==='coach');
   submit.disabled=true;notice.textContent='ИИ дорабатывает день…';
   try{
-   const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'coach_refine_day',withInsights,code:c.code,expectedPlanVersion:c.trainingPlanVersion,day:index,goal:goal.value.replace(/\s+/g,' ').trim(),level:level.input.value,equipment:equipment.input.value,adult:consent.checked,consent:consent.checked})});
-   const out=await r.json();if(!current())return;if(!r.ok||!Array.isArray(out.workout?.exercises)||out.expectedPlanVersion!==c.trainingPlanVersion)throw Error(out.error||'Нет предложения ИИ.');
+   const payload={withInsights,code:c.code,expectedPlanVersion:c.trainingPlanVersion,day:index,goal:goal.value.replace(/\s+/g,' ').trim(),level:level.input.value,equipment:equipment.input.value,adult:consent.checked,consent:consent.checked};
+   const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'coach_refine_day',...(tracker?tracker.prepare(payload):payload)})});
+   const out=await r.json();tracker?.received(r.status,out.error);if(!current())return;if(!r.ok||!Array.isArray(out.workout?.exercises)||out.expectedPlanVersion!==c.trainingPlanVersion)throw Error(out.error||'Нет предложения ИИ.');
    const preview=card();preview.append(el('h2',days[index].title),el('p','Предложение ИИ · '+out.workout.exercises.length+' упражнений'));
    out.workout.exercises.forEach((x,i)=>{const old=days[index].exercises[i],changed=old&&(old.sets!==x.sets||old.reps!==x.reps);preview.append(el('p',(!old?'＋ Новое · ':'')+x.name+' · '+(changed?old.sets+' × '+old.reps+' → ':'')+x.sets+' × '+x.reps,changed||!old?'accent':'muted'))});
    const next=days.map((d,i)=>i===index?{title:d.title,exercises:out.workout.exercises}:d);
