@@ -122,13 +122,13 @@ function editor(){
    if(values.kind==='strength'&&Object.hasOwn(target,'trainingPlanVersion'))values.expectedPlanVersion=target.trainingPlanVersion;
    if(values.kind==='hyrox')values.expectedPlanId=target.hyroxPlan?.id??null;
   }
-  const message=op==='receipt_edit'?'Исправить поступление клиента «'+clientName(values.code)+'» на '+values.paid+' ₽'+financeConfirmDetails(values)+'? Абонемент и посещения сохранятся.':op==='run_workout_save'?'Сохранить беговую тренировку клиента «'+clientName(values.code)+'» на '+values.date+'?':op==='run_workout_result'?'Записать результат пробежки клиента «'+clientName(values.code)+'»? Абонемент не изменится.':op==='contact'?'Отправить сообщение клиенту «'+title+'» через бота?':op==='pack'?'Добавить абонемент клиенту «'+clientName(values.code)+'»: '+values.units+' занятий, '+values.price+' ₽, получено '+values.paid+' ₽'+financeConfirmDetails(values)+'?':op==='payment'?'Записать фактически полученные '+values.paid+' ₽ от клиента «'+clientName(values.code)+'»'+financeConfirmDetails(values)+'?':op==='tariff_set'?'Сохранить тариф клиента «'+clientName(values.code)+'»: '+values.units+' занятий за '+values.price+' ₽? Оплата не записывается.':op==='book'?'Подтвердить согласованную запись?':op==='move'?'Подтвердить согласованный перенос?':op==='template_apply'?'Назначить шаблон клиенту «'+clientName(values.code)+'»? Текущая программа этого направления будет заменена. '+(values.clearWeights?'Силовые веса будут пустыми.':'Проверь параметры перед назначением.'):op==='template_save'?'Сохранить программу клиента «'+clientName(values.code)+'» как шаблон?':'Сохранить изменения?';
+  const message=op==='book_repeat'?'Создать еженедельную серию на '+values.weeks+' недель? Клиент получит уведомление, если подключён Telegram.':op==='balance_adjust'?'Изменить остаток занятий на '+values.units+'? Оплаты и посещения не изменятся.':op==='receipt_edit'?'Исправить поступление клиента «'+clientName(values.code)+'» на '+values.paid+' ₽'+financeConfirmDetails(values)+'? Абонемент и посещения сохранятся.':op==='run_workout_save'?'Сохранить беговую тренировку клиента «'+clientName(values.code)+'» на '+values.date+'?':op==='run_workout_result'?'Записать результат пробежки клиента «'+clientName(values.code)+'»? Абонемент не изменится.':op==='contact'?'Отправить сообщение клиенту «'+title+'» через бота?':op==='pack'?'Добавить абонемент клиенту «'+clientName(values.code)+'»: '+values.units+' занятий, '+values.price+' ₽, получено '+values.paid+' ₽'+financeConfirmDetails(values)+'?':op==='payment'?'Записать фактически полученные '+values.paid+' ₽ от клиента «'+clientName(values.code)+'»'+financeConfirmDetails(values)+'?':op==='tariff_set'?'Сохранить тариф клиента «'+clientName(values.code)+'»: '+values.units+' занятий за '+values.price+' ₽? Оплата не записывается.':op==='book'?'Подтвердить согласованную запись?':op==='move'?'Подтвердить согласованный перенос?':op==='template_apply'?'Назначить шаблон клиенту «'+clientName(values.code)+'»? Текущая программа этого направления будет заменена. '+(values.clearWeights?'Силовые веса будут пустыми.':'Проверь параметры перед назначением.'):op==='template_save'?'Сохранить программу клиента «'+clientName(values.code)+'» как шаблон?':'Сохранить изменения?';
   confirmCoach(message,()=>mutate(op,values))
  });wrap.append(form);return wrap;
 }
 const freeOptions=()=>coachData.slots.filter(s=>s.at>Date.now()&&!s.client).map(s=>[s.id,cdate(s.at)]);
 function openCoachClient(code,section='overview'){
- coachClientReturn=['schedule','today','programs','settings','finance'].includes(coachTab)?coachTab:null;coachDeckCode=code;coachTemplatesOpen=false;coachTab='clients';coachClient=code;coachClientTab=section;coachEditor=null;renderCoach();
+ coachClientReturn=['schedule','today','programs','settings','finance','subscriptions'].includes(coachTab)?coachTab:null;coachDeckCode=code;coachTemplatesOpen=false;coachTab='clients';coachClient=code;coachClientTab=section;coachEditor=null;renderCoach();
 }
 function coachOpenTab(name){
  if(name!=='clients')clearCoachPhotos();coachTemplatesOpen=false;coachTab=name;coachClient=null;coachClientReturn=null;coachClientTab='overview';coachEditor=null;renderCoach();refreshCoachInBackground();
@@ -187,7 +187,7 @@ function coachStats(items,cls='stats'){
 function pendingAttendance(){return coachData.slots.filter(s=>s.client&&!s.attended&&!s.missed&&s.at<=Date.now()).sort((a,b)=>b.at-a.at)}
 function missedAction(s,clear=false){return action(clear?'Снять пропуск':'Отметить пропуск',clear?'Снять отметку пропуска? Запись снова будет ожидать отметки.':'Подтвердить, что клиент не посетил тренировку? Абонемент не изменится.',clear?'missed_clear':'missed',{code:s.client,slot:s.id})}
 function attendanceCard(s){
- const c=card();c.classList.add('coach-attendance');const h=el('div',undefined,'coach-row-head');h.append(el('h3',clientName(s.client)),el('span',cdate(s.at),'coach-time'));c.append(h,action('Отметить посещение','Подтвердить проведённую тренировку? Будет списано не более одного занятия.','attend',{code:s.client,slot:s.id}),missedAction(s));return c;
+ const c=card();c.classList.add('coach-attendance');const h=el('div',undefined,'coach-row-head');h.append(el('h3',clientName(s.client)),el('span',cdate(s.at),'coach-time'));c.append(h,action('Отметить посещение','Подтвердить проведённую тренировку? Будет списано не более одного занятия.','attend',{code:s.client,slot:s.id,...(Object.hasOwn(s,'visitVersion')?{expectedVersion:s.visitVersion}:{})}),missedAction(s));return c;
 }
 // Attendance and diary activity are distinct. A past booking without a mark
 // is not a confirmed absence; never debit or notify anyone from this dashboard.
@@ -352,6 +352,7 @@ function coachOpenTemplates(){
 function renderCoachToday(root){
  const now=Date.now(),today=dayKey(now),daily=coachDailyModel(coachData.slots,now),older=pendingAttendance().filter(s=>dayKey(s.at)!==today);
  const heading=el('div',undefined,'coach-today-heading');heading.append(el('h2',date(now,{weekday:'long',day:'numeric',month:'long'})),el('span','Сахалин','muted'));root.append(heading);
+ root.append(btn('Управление абонементами',()=>coachOpenTab('subscriptions'),'secondary'));
  root.append(coachStats([['Записано',daily.booked],['Проведено',daily.done],['Осталось',daily.upcoming]],'stats coach-today-stats coach-day-metrics'));
  const meta=el('div',undefined,'coach-day-legend');meta.append(el('span','Ожидают отметки'),el('strong',String(daily.pending)),el('span','Свободно'),el('strong',String(daily.free)));
  if(daily.missed)meta.append(el('span','Пропуски'),el('strong',String(daily.missed)));root.append(meta);
@@ -450,7 +451,7 @@ function receiptActions(c,r){
 }
 function coachPackEditor(c){
  coachClientTab='billing';
- showEditor('Добавить абонемент',[{key:'units',label:'Количество занятий',type:'number',min:1,max:100,value:c.tariff?.units},{key:'price',label:'Стоимость, ₽',type:'number',value:c.tariff?.price},{key:'paid',label:'Получено, ₽',type:'number',value:0},financeDateField('Дата абонемента и оплаты (Сахалин)'),financeMethodField()],'pack',{code:c.code},'Сумму и количество можно менять. Укажи только фактически полученные деньги. Если заплатили в другой день, запиши оплату отдельно.');
+ showEditor('Добавить абонемент',[{key:'units',label:'Количество занятий',type:'number',min:1,max:100,value:c.tariff?.units},{key:'price',label:'Стоимость, ₽',type:'number',value:c.tariff?.price},{key:'paid',label:'Получено, ₽',type:'number',value:0},financeDateField('Дата абонемента и оплаты (Сахалин)'),financeMethodField()],'pack',{code:c.code},'Сумму и количество можно менять. Укажи только фактически полученные деньги. Если заплатили в другой день, запиши оплату отдельно. Срок действия и скидку можно задать вручную: стоимость — здесь, срок — в разделе абонемента.');
 }
 function coachPaymentEditor(c){
  if(c.debt<=0)return;
@@ -476,7 +477,7 @@ function renderClientOverview(c,root){
  root.append(coachStats([['Осталось занятий',c.units],['Посещений за месяц',c.monthVisits??'—']],'stats coach-client-metrics'));
  const pending=clientPending(c),attendance=el('div',undefined,'coach-client-attend');
  if(pending.length===1){
-  const s=pending[0];attendance.append(el('small','Ожидает отметки · '+cdate(s.at)),btn('✓ Отметить посещение',()=>confirmCoach('Подтвердить проведённую тренировку '+cdate(s.at)+'? Будет списано не более одного занятия.',()=>mutate('attend',{code:c.code,slot:s.id})),'primary'));
+  const s=pending[0];attendance.append(el('small','Ожидает отметки · '+cdate(s.at)),btn('✓ Отметить посещение',()=>confirmCoach('Подтвердить проведённую тренировку '+cdate(s.at)+'? Будет списано не более одного занятия.',()=>mutate('attend',{code:c.code,slot:s.id,...(Object.hasOwn(s,'visitVersion')?{expectedVersion:s.visitVersion}:{})})),'primary'));
  }else if(pending.length>1){attendance.append(el('small','Ожидают отметки: '+pending.length),btn('✓ Отметить посещение',()=>clientSection('schedule'),'primary'))}
  else if(c.manual)attendance.append(clientManualVisit(c,'✓ Отметить посещение'));
  else {const b=btn('✓ Отметить посещение',()=>{},'primary');b.disabled=true;attendance.append(b,el('small','Нет записанных занятий, ожидающих отметки.'))}
@@ -692,10 +693,48 @@ function renderClientPlan(c,root,kind){
  if(!actions.children.length)tools.append(el('p','Создай план, чтобы сохранить его как шаблон.'));else tools.append(actions);root.append(tools);
  if(strength){const note=card();note.append(el('h3','Заметка тренера'),el('p',c.program||'Нет заметки.','program'),btn(c.program?'Изменить заметку':'Добавить заметку',()=>showEditor('Заметка клиента',[{key:'program',label:'Дополнительные рекомендации',multiline:true,maxLength:1800,value:c.program}],'program',{code:c.code},'Не включай медицинские и чувствительные данные.')));root.append(note)}
 }
+function subscriptionStatus(c){
+ return c.subscription?.status||(c.hasSubscription===false?'none':c.units<=0?'expired':c.units<=1?'ending':'active');
+}
+const subscriptionLabels={active:'Активный',ending:'Заканчивается',expired:'Закончился',frozen:'Заморожен',none:'Нет абонемента'};
+function subscriptionDates(c){return c.subscription?.freezeUntil?'Заморожен до '+c.subscription.freezeUntil:c.subscription?.expires?'Действует до '+c.subscription.expires:'Без указанного срока'}
+function renderSubscriptions(root){
+ if(coachEditor){root.append(editor());return}
+ root.append(btn('‹ Сегодня',()=>coachOpenTab('today'),'text-button'));
+ const list=coachData.clients,stats=el('div',undefined,'coach-sub-stats'),cards=el('div',undefined,'coach-sub-list');
+ let filter='all';
+ const draw=()=>{cards.replaceChildren();for(const c of list.filter(c=>filter==='all'||subscriptionStatus(c)===filter)){
+  const state=subscriptionStatus(c),item=el('article',undefined,'coach-sub-card '+state),top=el('div',undefined,'coach-sub-head'),avatar=el('span',coachCardInitials(c.name),'coach-client-avatar'),meta=el('div',undefined,'coach-sub-meta');
+  meta.append(el('strong',c.name),el('small',subscriptionLabels[state]+' · '+subscriptionDates(c)));top.append(avatar,meta,el('strong',String(c.units)+' зан.','coach-sub-balance'));item.append(top);
+  if(c.subscription?.capacity>0){const progress=el('progress');progress.max=c.subscription.capacity;progress.value=Math.max(0,c.units);progress.setAttribute('aria-label','Остаток занятий');item.append(progress)}
+  const buttons=el('div',undefined,'coach-sub-actions');buttons.append(btn(state==='none'?'Оформить':'Продлить',()=>{openCoachClient(c.code,'billing');coachPackEditor(c)},'primary'),btn('Управлять',()=>openCoachClient(c.code,'billing'),'secondary'));
+  item.append(buttons);if(!c.manual&&(state==='ending'||state==='expired'))item.append(btn('Напомнить',()=>{openCoachClient(c.code,'billing');subscriptionReminder(c)},'text-button'));cards.append(item);
+ }if(!cards.children.length)cards.append(empty('Нет клиентов в этой категории.'))};
+ for(const [key,label] of [['active','Активные'],['ending','Заканчиваются'],['expired','Закончились'],['frozen','Заморожены'],['none','Без абонемента'],['all','Все']]){
+  const b=btn(undefined,()=>{filter=filter===key?'all':key;draw()},'coach-sub-stat '+key);b.append(el('strong',String(key==='all'?list.length:list.filter(c=>subscriptionStatus(c)===key).length)),el('small',label));stats.append(b)}
+ root.append(stats,cards);draw();
+}
+function subscriptionReminder(c){
+ if(c.manual){cs('Ручная карточка: напоминание можно отправить самостоятельно.');return}
+ showEditor(c.name,[{key:'text',label:'Сообщение клиенту',multiline:true,maxLength:500,value:'Привет! '+(subscriptionStatus(c)==='expired'?'Абонемент закончился.':'Абонемент скоро заканчивается.')+' Давай согласуем продление.'}],'contact',{code:c.code},'Сообщение будет отправлено только после подтверждения.');
+}
+function renderSubscriptionControls(c,root){
+ if(!c.subscription)return;
+ const panel=card();panel.append(el('h3','Срок и остаток'),el('p',subscriptionLabels[subscriptionStatus(c)]+' · '+subscriptionDates(c)));
+ const base={code:c.code,expectedVersion:c.subscription.version},today=dayKey(Date.now());
+ if(subscriptionStatus(c)!=='none'){
+  if(subscriptionStatus(c)!=='frozen')panel.append(btn('Изменить срок',()=>showEditor('Срок абонемента',[{key:'expires',label:'Действует до (пусто — без срока)',type:'date',required:false,value:c.subscription.expires||'',max:dayKey(Date.now()+730*dayms)}],'subscription_set',base,'Срок не удаляет оплаченные занятия автоматически.')));
+  if(subscriptionStatus(c)==='frozen')panel.append(action('Разморозить','Завершить заморозку досрочно? Неиспользованные дни будут вычтены из продления срока.','subscription_unfreeze',base));
+  else if(['active','ending'].includes(subscriptionStatus(c)))panel.append(btn('Заморозить',()=>showEditor('Заморозка',[{key:'days',label:'На сколько дней',type:'number',min:1,max:90,value:7}],'subscription_freeze',base,'Срок продлевается на выбранное число дней. Занятия не сгорают. Заморозка не отменяет брони и не блокирует ручную отметку посещения.')));
+ }
+ panel.append(btn('Корректировать остаток',()=>showEditor('Коррекция остатка',[{key:'units',label:'Добавить (+) или убрать (−) занятий',type:'number',min:-Math.min(1000,c.units),max:Math.max(0,1000-c.units),value:0}],'balance_adjust',{code:c.code,expectedUnits:c.units},'Изменяется только остаток занятий. Оплаты и посещения сохраняются.')));
+ if(!c.manual&&['ending','expired'].includes(subscriptionStatus(c)))panel.append(btn('Напомнить о продлении',()=>subscriptionReminder(c),'secondary'));
+ root.append(panel);
+}
 function renderClientBilling(c,root){
  root.append(coachStats([['Осталось занятий',c.units],['Посещено',c.visits],['Оплачено',rub(c.paid)],['К оплате',rub(c.debt)]]));
  const panel=card();panel.append(el('h3','Абонемент и оплата'),btn('＋ Добавить абонемент',()=>coachPackEditor(c),'primary'));
- const pay=btn('Записать оплату',()=>coachPaymentEditor(c));pay.disabled=coachBusy||c.debt<=0;panel.append(pay);root.append(panel);
+ const pay=btn('Записать оплату',()=>coachPaymentEditor(c));pay.disabled=coachBusy||c.debt<=0;panel.append(pay);root.append(panel);renderSubscriptionControls(c,root);
  const tariff=card();tariff.append(el('h3','Индивидуальный тариф'),el('p',c.tariff?c.tariff.units+' зан. · '+rub(c.tariff.price):'Не задан.'),btn(c.tariff?'Изменить тариф':'Задать тариф',()=>coachTariffEditor(c),'secondary'));
  if(c.tariff)tariff.append(action('Удалить тариф','Удалить только тариф? Абонементы и оплаты сохранятся.','tariff_clear',{code:c.code}));root.append(tariff);
  const history=card();history.append(el('h3','История операций'));
@@ -704,7 +743,7 @@ function renderClientBilling(c,root){
    history.append(el('p',e.date+' · '+(e.newPaid===0?'Поступление удалено':'Поступление исправлено')+' · '+rub(e.previousPaid)+' → '+rub(e.newPaid)+(e.newPaid>0?' · '+e.receiptDate+' · '+financeMethodLabel(e.receiptMethod):''),'muted'));continue;
   }
   const paid=e.receiptAdjusted?.paid??e.paid,method=e.receiptAdjusted?.method??e.method;
-  history.append(el('p',e.date+' · '+({pack:'Абонемент '+e.units+' занятий',payment:'Оплата',visit:e.units?'Посещение · списано 1':'Посещение · без списания',void:'Отмена записи'}[e.kind]||'Операция')+(e.kind==='pack'?' · начислено '+rub(e.price)+' · получено '+rub(paid):paid?' · '+rub(paid):'')+(paid>0&&['pack','payment'].includes(e.kind)?' · '+financeMethodLabel(method):'')+(e.receiptAdjusted?(paid?' · исправлено, оплата '+e.receiptAdjusted.date:' · поступление удалено'):'')));
+  history.append(el('p',e.date+' · '+({pack:'Абонемент '+e.units+' занятий',payment:'Оплата',visit:e.units?'Посещение · списано 1':'Посещение · без списания',visit_undo:'Отмена посещения · возвращено '+e.units,balance_adjust:'Коррекция остатка '+(e.units>0?'+':'')+e.units,void:'Отмена записи'}[e.kind]||'Операция')+(e.kind==='pack'?' · начислено '+rub(e.price)+' · получено '+rub(paid):paid?' · '+rub(paid):'')+(paid>0&&['pack','payment'].includes(e.kind)?' · '+financeMethodLabel(method):'')+(e.receiptAdjusted?(paid?' · исправлено, оплата '+e.receiptAdjusted.date:' · поступление удалено'):'')));
   if(e.receipt)history.append(receiptActions(c,e.receipt));
  }
  if(!c.history.length)history.append(el('p','Операций пока нет.'));
@@ -713,10 +752,10 @@ function renderClientBilling(c,root){
 function renderClient(c,root){
  const titles={overview:'Клиент',plans:'Программа тренировок',strength:'Силовые',hyrox:'HYROX',running:'Бег',billing:'Абонемент',schedule:'Расписание',progress:'Прогресс',report:'Отчёт за неделю',insights:'GS AI COACH'};
  const heading=el('div',undefined,'coach-detail-head coach-client-header'),back=btn('‹',()=>{
-  const go=()=>{if(coachEditor){coachEditor=null;renderCoach()}else if(coachClientTab==='overview'||coachClientTab==='billing'&&coachClientReturn==='finance'){const destination=coachClientReturn;coachClient=null;coachClientReturn=null;if(['schedule','today','programs','settings','finance'].includes(destination))coachTab=destination;renderCoach()}else clientSection(['strength','hyrox','running'].includes(coachClientTab)?'plans':'overview');window.scrollTo?.(0,0)};
+  const go=()=>{if(coachEditor){coachEditor=null;renderCoach()}else if(coachClientTab==='overview'||coachClientTab==='billing'&&['finance','subscriptions'].includes(coachClientReturn)){const destination=coachClientReturn;coachClient=null;coachClientReturn=null;if(['schedule','today','programs','settings','finance','subscriptions'].includes(destination))coachTab=destination;renderCoach()}else clientSection(['strength','hyrox','running'].includes(coachClientTab)?'plans':'overview');window.scrollTo?.(0,0)};
   coachCloseEditor(go);
  },'coach-back');
- back.setAttribute('aria-label',(coachClientTab==='overview'||coachClientTab==='billing'&&coachClientReturn==='finance')&&!coachEditor?(coachClientReturn==='finance'?'К финансам':coachClientReturn==='schedule'?'К расписанию':coachClientReturn==='today'?'К рабочему дню':coachClientReturn==='programs'?'К программам':coachClientReturn==='settings'?'К настройкам':'К списку клиентов'):'Назад');
+ back.setAttribute('aria-label',(coachClientTab==='overview'||coachClientTab==='billing'&&['finance','subscriptions'].includes(coachClientReturn))&&!coachEditor?(coachClientReturn==='subscriptions'?'К абонементам':coachClientReturn==='finance'?'К финансам':coachClientReturn==='schedule'?'К расписанию':coachClientReturn==='today'?'К рабочему дню':coachClientReturn==='programs'?'К программам':coachClientReturn==='settings'?'К настройкам':'К списку клиентов'):'Назад');
  const caption=el('div',undefined,'coach-client-header-copy');caption.append(el('h2',coachEditor?.op==='training_plan'?'Редактор программы':coachEditor?'Редактирование':titles[coachClientTab]||'Клиент'));
  if(coachClientTab!=='overview'||coachEditor)caption.append(el('small',c.name));heading.append(back,caption);
  if(!coachEditor){const refresh=btn('↻',async()=>{if(await coachRequest('coach_dashboard'))renderCoach()},'coach-client-refresh');refresh.setAttribute('aria-label','Обновить карточку');heading.append(refresh)}
@@ -747,6 +786,9 @@ function visitFilter(c,filter,today){
  return filter==='recent'?elapsed>=0&&elapsed<7:filter==='inactive'&&elapsed>=7;
 }
 function coachMembershipStatus(c){
+ if(c.subscription?.status==='frozen')return {text:'Заморожен',kind:'low'};
+ if(c.subscription?.status==='expired'&&c.units>0)return {text:'Срок истёк',kind:'empty'};
+ if(c.subscription?.status==='ending')return {text:'Заканчивается',kind:'low'};
  if(c.units<=0)return {text:'Нет занятий',kind:'empty'};
  if(c.units<=1)return {text:'Заканчивается',kind:'low'};
  return {text:'Есть занятия',kind:'ok'};
@@ -991,7 +1033,7 @@ function coachScheduleSlot(s,now,{showDate=false,daily=false}={}){
  const state=coachScheduleStatus(s,now),labels={done:'Посещение отмечено',missed:'Пропуск отмечен',pending:'Ожидает отметки',booked:'Записан',free:coachData.clients.length?'Записать клиента':'Свободное время'};
  const row=el('article',undefined,'coach-calendar-slot '+state);
  row.dataset.slot=s.id;row.dataset.state=state;
- const select=()=>{if(s.client)openCoachClient(s.client);else if(coachData.clients.length){if(daily){coachTab='schedule';coachScheduleDay=dayKey(s.at)}showEditor('Запись клиента',[{key:'code',label:'Клиент',options:coachData.clients.map(c=>[c.code,c.name])}],'book',{slot:s.id},cdate(s.at)+' · Сахалин')}};
+ const select=()=>{if(main.coachSuppressClick&&Date.now()-main.coachSuppressClick<500){main.coachSuppressClick=false;return}if(s.client)openCoachClient(s.client);else if(coachData.clients.length){if(daily){coachTab='schedule';coachScheduleDay=dayKey(s.at)}showEditor('Запись клиента',[{key:'code',label:'Клиент',options:coachData.clients.map(c=>[c.code,c.name])}],'book',{slot:s.id},cdate(s.at)+' · Сахалин')}};
  const main=s.client||coachData.clients.length?btn(undefined,select,'coach-slot-main'):el('div',undefined,'coach-slot-main');
  const time=el('span',undefined,'coach-slot-time');time.append(el('strong',date(s.at,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})));
  if(showDate)time.append(el('small',date(s.at,{day:'numeric',month:'short'})));
@@ -1003,14 +1045,33 @@ function coachScheduleSlot(s,now,{showDate=false,daily=false}={}){
  row.append(main);
  if(dailyClient){const plan=btn('План',()=>openCoachClient(s.client,'plans'),'coach-slot-action coach-day-plan');plan.setAttribute('aria-label','Программа клиента '+dailyClient.name);row.append(plan)}
  if(state==='pending'){
-  const mark=action('Отметить','Подтвердить проведённую тренировку '+cdate(s.at)+'? Будет списано не более одного занятия.','attend',{code:s.client,slot:s.id});mark.className='coach-slot-action mark';mark.setAttribute('aria-label','Отметить посещение');const actions=el('div',undefined,'coach-slot-actions');const miss=missedAction(s);miss.className='coach-slot-action';miss.textContent='Пропуск';miss.setAttribute('aria-label','Отметить пропуск');actions.append(mark,miss);row.append(actions);
+  const mark=action('Отметить','Подтвердить проведённую тренировку '+cdate(s.at)+'? Будет списано не более одного занятия.','attend',{code:s.client,slot:s.id,...(Object.hasOwn(s,'visitVersion')?{expectedVersion:s.visitVersion}:{})});mark.className='coach-slot-action mark';mark.setAttribute('aria-label','Отметить посещение');const actions=el('div',undefined,'coach-slot-actions');const miss=missedAction(s);miss.className='coach-slot-action';miss.textContent='Пропуск';miss.setAttribute('aria-label','Отметить пропуск');actions.append(mark,miss);row.append(actions);
  }else if(state==='missed'){const clear=missedAction(s,true);clear.className='coach-slot-action';row.append(clear);
+ }else if(state==='done'&&s.canUndo){
+  const undo=action('Отменить отметку','Снять отметку посещения? Списанное занятие вернётся, если оно было списано.','attend_undo',{code:s.client,slot:s.id,expectedVersion:s.visitVersion});undo.className='coach-slot-action';row.append(undo);
  }else if(state==='booked'&&!daily){
   const free=freeOptions();if(free.length){const move=btn('Перенести',()=>showEditor('Перенос записи',[{key:'next',label:'Новое свободное время (Сахалин)',options:free}],'move',{code:s.client,slot:s.id},'Сначала согласуй время с клиентом.'),'coach-slot-action');row.append(move)}
  }else if(state==='free'&&!daily){
   const remove=action('Удалить','Удалить свободное время '+cdate(s.at)+'?','delete_slot',{slot:s.id});remove.className='coach-slot-action';remove.setAttribute('aria-label','Удалить свободное время');row.append(remove);
  }
+ if(state==='booked'){
+  const menu=el('details',undefined,'coach-slot-menu'),summary=el('summary','⋯'),options=el('div',undefined,'coach-slot-menu-options');
+  summary.setAttribute('aria-label','Управление записью');
+  options.append(btn('Повторять каждую неделю',()=>{if(daily){coachTab='schedule';coachScheduleDay=dayKey(s.at)}showEditor('Еженедельная запись',[{key:'weeks',label:'Количество недель (включая текущую запись)',type:'number',min:2,max:12,value:4}],'book_repeat',{code:s.client,slot:s.id},'Та же дата недели и время. При любом конфликте серия не создаётся.')}));
+  if(daily&&freeOptions().length)options.append(btn('Перенести',()=>{coachTab='schedule';coachScheduleDay=dayKey(s.at);showEditor('Перенос записи',[{key:'next',label:'Новое время',options:freeOptions()}],'move',{code:s.client,slot:s.id})}));
+  options.append(action('Отменить запись','Отменить согласованную запись '+cdate(s.at)+'? Время снова станет свободным.','cancel_booking',{code:s.client,slot:s.id,...(Object.hasOwn(s,'visitVersion')?{expectedVersion:s.visitVersion}:{})}));
+  menu.append(summary,options);row.append(menu);
+  bindScheduleSwipe(main,()=>{menu.open=true},null);
+ }else if(state==='pending')bindScheduleSwipe(main,null,()=>confirmCoach('Подтвердить проведённую тренировку? Будет списано не более одного занятия.',()=>mutate('attend',{code:s.client,slot:s.id,...(Object.hasOwn(s,'visitVersion')?{expectedVersion:s.visitVersion}:{})})));
  return row;
+}
+function bindScheduleSwipe(node,left,right){
+ let start=null;
+ node.classList.add('coach-swipeable');
+ node.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'||coachBusy)return;start={x:e.clientX,y:e.clientY,id:e.pointerId};node.coachSuppressClick=false;});
+ node.addEventListener('pointercancel',()=>{start=null});
+ node.addEventListener('pointerup',e=>{if(!start||e.pointerId!==start.id)return;const dx=e.clientX-start.x,dy=e.clientY-start.y;start=null;if(Math.abs(dx)<65||Math.abs(dx)<Math.abs(dy)*1.6)return;const act=dx<0?left:right;if(!act)return;node.coachSuppressClick=Date.now();act()});
+
 }
 function renderSchedule(root){
  if(coachEditor){root.append(editor());return}
@@ -1030,6 +1091,7 @@ function renderSchedule(root){
   const at=start+i*dayms,key=dayKey(at),items=slots.filter(s=>dayKey(s.at)===key),active=key===selected,day=btn(undefined,()=>coachPickDay(key),'coach-calendar-day'+(active?' active':'')+(key===today?' today':''));
   day.disabled=coachBusy||key<min||key>max;day.dataset.date=key;day.setAttribute('aria-pressed',String(active));day.setAttribute('aria-label',date(at,{weekday:'long',day:'numeric',month:'long',year:'numeric'})+(key===today?' · сегодня':'')+' · '+items.length+' записей и слотов');
   day.append(el('span',names[i]),el('strong',String(Number(key.slice(-2)))));
+  day.append(el('small',String(items.filter(s=>s.client).length||'–'),'coach-day-count'));
   const dot=el('span',undefined,'coach-day-dot'+(items.some(s=>coachScheduleStatus(s,now)==='pending')?' pending':items.some(s=>coachScheduleStatus(s,now)==='booked')?' booked':items.some(s=>coachScheduleStatus(s,now)==='done')?' done':items.some(s=>coachScheduleStatus(s,now)==='missed')?' missed':items.length?' free':' empty'));dot.setAttribute('aria-hidden','true');day.append(dot);days.append(day);
  }
  calendar.append(days);
@@ -1222,12 +1284,12 @@ function renderCoach(){
  if(!coachData||!data?.isOwner)return;
  if(coachTab!=='clients'&&(coachPhotoCache.size||coachPhotoPending.size))clearCoachPhotos();
  for(const b of document.querySelectorAll('[data-coach-tab]')){const active=b.dataset.coachTab===coachTab||(b.dataset.coachTab==='today'&&coachTab==='schedule');b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))}
- const title=document.getElementById?.('coach-title');if(title)title.textContent=({today:'Кабинет тренера',clients:'Клиенты',programs:'Программы',schedule:'Расписание',finance:'Финансы',settings:'Кабинет тренера','ai-usage':'Расходы ИИ'})[coachTab]||'Кабинет тренера';
+ const title=document.getElementById?.('coach-title');if(title)title.textContent=({today:'Кабинет тренера',clients:'Клиенты',programs:'Программы',schedule:'Расписание',finance:'Финансы',subscriptions:'Абонементы',settings:'Кабинет тренера','ai-usage':'Расходы ИИ'})[coachTab]||'Кабинет тренера';
  coachDeckGestureActive=false;coachProgressGeneration++;coachPhotoGeneration++;const root=rootCoach();root.replaceChildren();
  if(typeof gsUI!=='undefined')gsUI.enter(root,[coachTab,coachClient,coachClientTab,coachEditor?.op,coachTemplatesOpen].join('|'));
  if(coachTab==='clients'&&coachData.clients.some(c=>c.code===coachClient)){renderClients(root);return}
  if(coachTab==='schedule'){if(!coachEditor)root.append(btn('‹ Сегодня',()=>coachOpenTab('today'),'text-button'));renderSchedule(root);return}
- if(coachTab==='today')renderCoachToday(root);else if(coachTab==='clients')renderClients(root);else if(coachTab==='programs')renderCoachPrograms(root);else if(coachTab==='settings')renderCoachSettings(root);else if(coachTab==='ai-usage')renderCoachAIUsage(root);else renderFinance(root);
+ if(coachTab==='today')renderCoachToday(root);else if(coachTab==='clients')renderClients(root);else if(coachTab==='programs')renderCoachPrograms(root);else if(coachTab==='subscriptions')renderSubscriptions(root);else if(coachTab==='settings')renderCoachSettings(root);else if(coachTab==='ai-usage')renderCoachAIUsage(root);else renderFinance(root);
 }
 for(const b of document.querySelectorAll('[data-coach-tab]'))b.addEventListener('click',()=>{if(coachBusy)return;if(coachEditor){coachCloseEditor(()=>coachOpenTab(b.dataset.coachTab));return}coachOpenTab(b.dataset.coachTab)});
 

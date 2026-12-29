@@ -419,3 +419,37 @@ test('dashboard period totals respect Sakhalin midnight and distinguish clients 
  assert.equal(result.months.at(-1).series.reduce((n,e)=>n+e.receipts,0),500);
  assert.equal(result.clients.find(c=>c.name==='Новый').hasSubscription,false);assert.equal(result.clients.find(c=>c.code===code).hasSubscription,true);
 }));
+
+test('attendance reversal returns exactly the charged unit and allows one new mark, without changing cash',()=>withOwner(async()=>{
+ const {db,run}=fake();await run('new_client',{name:'Новый',nonce:randomUUID()});
+ const code=(await coachDashboard(token,99,db)).clients[0].code;
+ await run('pack',{code,nonce:randomUUID(),units:'5',price:'5000',paid:'4000'});
+ const row=await db.read(clubPath(token));row.profile.slots.push({id:'past',at:Date.now()-3600000,booked:code,attended:false});await db.write(clubPath(token),row.profile,row.etag);
+ let r=await run('attend',{code,slot:'past',expectedVersion:null});
+ assert.equal(r.coach.clients[0].units,4);const version=r.coach.slots[0].visitVersion;
+ r=await run('attend_undo',{code,slot:'past',expectedVersion:version});assert.equal(r.coach.clients[0].units,5);assert.equal(r.coach.clients[0].visits,0);assert.equal(r.coach.clients[0].paid,4000);assert.equal(r.coach.slots[0].attended,false);
+ await assert.rejects(run('attend_undo',{code,slot:'past',expectedVersion:version}),{status:409});
+ await assert.rejects(run('attend',{code,slot:'past',expectedVersion:null}),{status:409});
+ const next=r.coach.slots[0].visitVersion;r=await run('attend',{code,slot:'past',expectedVersion:next});assert.equal(r.coach.clients[0].units,4);assert.equal(r.coach.clients[0].visits,1);
+ assert.equal((await run('attend',{code,slot:'past',expectedVersion:next})).coach.clients[0].units,4);
+}));
+test('weekly repeat is atomic on conflicts, idempotent, and cancel frees the slot',()=>withOwner(async()=>{
+ const {db,run}=fake();for(const name of ['Первый','Второй'])await run('new_client',{name,nonce:randomUUID()});
+ const [a,b]=(await coachDashboard(token,99,db)).clients.map(c=>c.code);
+ const row=await db.read(clubPath(token)),at=Date.now()+86400000;row.profile.slots=[{id:'start',at,booked:a},{id:'busy',at:at+7*86400000,booked:b}];await db.write(clubPath(token),row.profile,row.etag);
+ await assert.rejects(run('book_repeat',{code:a,slot:'start',weeks:4}),{status:409});assert.equal((await coachDashboard(token,99,db)).slots.length,2);
+ await run('cancel_booking',{code:b,slot:'busy'});let out=await run('book_repeat',{code:a,slot:'start',weeks:4});assert.equal(out.coach.slots.length,4);assert.ok(out.coach.slots.every(s=>s.client===a));
+ out=await run('book_repeat',{code:a,slot:'start',weeks:4});assert.equal(out.coach.slots.length,4);
+}));
+test('subscription expiry, freeze and adjustment preserve payments and prevent stale changes',()=>withOwner(async()=>{
+ const {db,run}=fake();await run('new_client',{name:'Тест',nonce:randomUUID()});
+ const code=(await coachDashboard(token,99,db)).clients[0].code;
+ let r=await run('pack',{code,nonce:randomUUID(),units:'5',price:'5000',paid:'4000'});
+ const expires=new Date(Date.now()+30*86400000).toISOString().slice(0,10),get=()=>r.coach.clients[0];
+ r=await run('subscription_set',{code,expectedVersion:get().subscription.version,expires});assert.equal(get().subscription.expires,expires);
+ const v=get().subscription.version;r=await run('subscription_freeze',{code,expectedVersion:v,days:7});assert.equal(get().subscription.status,'frozen');
+ await assert.rejects(run('subscription_freeze',{code,expectedVersion:v,days:7}),{status:409});
+ r=await run('subscription_unfreeze',{code,expectedVersion:get().subscription.version});assert.equal(get().subscription.expires,expires);
+ const adjustment={code,nonce:randomUUID(),units:'-2',expectedUnits:5};r=await run('balance_adjust',adjustment);assert.equal(get().units,3);assert.equal(get().paid,4000);assert.equal(get().visits,0);r=await run('balance_adjust',adjustment);assert.equal(get().units,3);
+ await assert.rejects(run('balance_adjust',{...adjustment,nonce:randomUUID()}),{status:409});
+}));

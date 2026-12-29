@@ -528,3 +528,12 @@ test('finance period controls change real graph values without a request and att
  find(root,'Абонементы').click();assert.equal(all(root,n=>n.className==='coach-finance-client').length,1);assert.equal(has(root,'Новый'),false);
  find(root,'Все').click();assert.ok(has(root,'Новый'));assert.ok(has(root,'Нет абонемента'));assert.equal(all(root,n=>n.className==='coach-finance-client').length,3);
 });
+
+test('schedule swipe actions and subscription dashboard use the selected client',()=>{
+ const {root,run,actions}=scheduleFixture();
+ const main=all(slotRow(root,'past'),n=>n.className==='coach-slot-main')[0];
+ main.listeners.pointerdown({pointerType:'touch',pointerId:1,clientX:30,clientY:30});
+ main.listeners.pointerup({pointerId:1,clientX:130,clientY:35});assert.equal(actions[0].op,'attend');assert.equal(actions[0].b.slot,'past');
+ run("model.clients[0].subscription={status:'ending',capacity:5,version:'v'};coachOpenTab('subscriptions')");
+ assert.ok(has(root,'Заканчиваются'));find(root,'Управлять').click();assert.equal(run('coachClient'),'a000000000000001');assert.ok(find(root,'Корректировать остаток'));find(root,'К абонементам').click();assert.equal(run('coachTab'),'subscriptions');
+});

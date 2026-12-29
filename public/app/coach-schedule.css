@@ -61,3 +61,25 @@
 /* Role-aware profile heading, without changing the client layout. */
 #profile .garmin-heading #profile-title{color:inherit}
 #coach .coach-past-note{font-size:12px;margin:0;text-align:center}
+#coach .coach-swipeable{touch-action:pan-y}
+#coach .coach-day-count{font-size:10px;color:inherit}
+#coach .coach-slot-menu{position:relative;flex-shrink:0}
+#coach .coach-slot-menu summary{display:grid;place-items:center;min-width:32px;min-height:44px;cursor:pointer;list-style:none;color:var(--lime);font-size:23px}
+#coach .coach-slot-menu summary::-webkit-details-marker{display:none}
+#coach .coach-slot-menu-options{position:absolute;right:0;top:100%;z-index:5;display:grid;gap:5px;width:190px;background:#262626;border:1px solid #555;border-radius:12px;padding:7px;box-shadow:0 8px 20px #0009}
+#coach .coach-slot-menu-options button{white-space:normal;text-align:left}
+#coach .coach-sub-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#coach .coach-sub-stat{display:grid;gap:5px;background:#222;border:1px solid #414141;border-radius:12px;padding:10px 4px;color:#eee;min-width:0}
+#coach .coach-sub-stat strong{font-size:24px;color:#ffd500}
+#coach .coach-sub-stat small{font-size:11px;overflow-wrap:anywhere}
+#coach .coach-sub-stat.active strong,#coach .coach-sub-card.active .coach-sub-balance{color:#75d394}
+#coach .coach-sub-stat.expired strong,#coach .coach-sub-card.expired .coach-sub-balance{color:#ff7979}
+#coach .coach-sub-card.frozen .coach-sub-balance{color:#8dcffa}
+#coach .coach-sub-list{display:grid;gap:8px}
+#coach .coach-sub-card{display:grid;gap:9px;background:#202020;border:1px solid #383838;border-radius:14px;padding:12px;min-width:0}
+#coach .coach-sub-head{display:flex;gap:9px;align-items:center}
+#coach .coach-sub-meta{display:grid;gap:4px;flex:1;min-width:0;overflow-wrap:anywhere}
+#coach .coach-sub-meta small{font-size:11px;color:#bdbdbd}
+#coach .coach-sub-balance{color:#ffd500;white-space:nowrap}
+#coach .coach-sub-card progress{width:100%;height:6px;accent-color:#ffd500}
+#coach .coach-sub-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
