@@ -1,6 +1,19 @@
 'use strict';
 let coachData=null,coachBusy=false,coachTab='today',coachClient=null,coachClientTab='overview',coachScheduleDay=null,coachClientReturn=null,coachPendingOpen=false,coachQuery='',coachFilter='all',coachClientSort='default',coachEditor=null,coachProgressGeneration=0,coachTemplatesOpen=false,coachDeckMode='cards',coachDeckCode=null,coachPhotoGeneration=0;
 let coachFinanceMonth=null,coachFinanceFilter='debt',coachFinanceQuery='';
+// Memory-only snapshot for the signed owner. Never persist client records to disk.
+const COACH_FRESH_MS=20000;
+let coachDataAt=0,coachDataSession=null,coachReadEpoch=0,coachBackground=null,coachDeckGestureActive=false;
+const coachVisible=()=>typeof tab==='undefined'||tab==='coach';
+const coachRefreshSafe=()=>!coachEditor&&!['progress','report','insights'].includes(coachClientTab)&&coachTab!=='ai-usage';
+const coachSameSnapshot=(a,b)=>{
+ if(!a||!b)return false;
+ const {now:oldTime,...old}=a,{now:newTime,...fresh}=b;
+ // A booked slot becoming due or a new Sakhalin day can change the screen
+ // even when the underlying stored record remains identical.
+ if(Number.isFinite(oldTime)&&Number.isFinite(newTime)&&(dayKey(oldTime)!==dayKey(newTime)||a.slots.some(s=>s.at>oldTime&&s.at<=newTime)))return false;
+ return JSON.stringify(old)===JSON.stringify(fresh);
+};
 const coachPhotoCache=new Map(),coachPhotoPending=new Map();let coachPhotoEpoch=0;
 function clearCoachPhotos(){coachPhotoEpoch++;coachPhotoCache.clear();coachPhotoPending.clear()}
 const rootCoach=()=>$('coach-content');
@@ -12,24 +25,63 @@ const empty=text=>el('div',text,'empty');
 const nonce=()=>{if(crypto.randomUUID)return crypto.randomUUID();return Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5')};
 const cdate=at=>date(at,{day:'numeric',month:'short',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const clientName=code=>coachData?.clients.find(c=>c.code===code)?.name||'Клиент';
-function clearCoach(){coachFinanceMonth=null;coachFinanceFilter='debt';coachFinanceQuery='';clearCoachPhotos();coachProgressGeneration++;coachPhotoGeneration++;coachDeckCode=null;coachDeckMode='cards';coachData=null;coachClient=null;coachClientTab='overview';coachEditor=null;coachTab='today';coachScheduleDay=null;coachClientReturn=null;coachPendingOpen=false;coachClientSort='default';coachTemplatesOpen=false;rootCoach().replaceChildren()}
+function clearCoach(){coachDeckGestureActive=false;coachReadEpoch++;coachBackground=null;coachDataAt=0;coachDataSession=null;coachFinanceMonth=null;coachFinanceFilter='debt';coachFinanceQuery='';clearCoachPhotos();coachProgressGeneration++;coachPhotoGeneration++;coachDeckCode=null;coachDeckMode='cards';coachData=null;coachClient=null;coachClientTab='overview';coachEditor=null;coachTab='today';coachScheduleDay=null;coachClientReturn=null;coachPendingOpen=false;coachClientSort='default';coachTemplatesOpen=false;rootCoach().replaceChildren()}
+function coachAccessLost(message){
+ clearCoach();data.isOwner=false;$('coach-nav').hidden=true;if(typeof renderProfileRole==='function')renderProfileRole(false);selectTab('home');status(message);
+}
+function coachDashboardFetch(session,action='coach_dashboard',extra={}){
+ return appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:session,action,...extra}),cache:'no-store'});
+}
+function coachValidSnapshot(out){return out?.coach&&Array.isArray(out.coach.clients)&&Array.isArray(out.coach.slots)&&out.coach.summary}
+function acceptCoachSnapshot(out,session){
+ clearCoachPhotos();coachData=out.coach;coachDataAt=Date.now();coachDataSession=session;
+}
 async function coachRequest(action,extra={}){
- if(coachBusy||!data?.isOwner)return false;
+ if(coachBusy||!data?.isOwner||!tg?.initData)return false;
+ const session=tg.initData,epoch=++coachReadEpoch,current=()=>epoch===coachReadEpoch&&data?.isOwner&&tg.initData===session;
+ coachBackground=null;if(action!=='coach_dashboard')coachDataAt=0;
  coachBusy=true;cs('Загрузка…');const controls=[...$('coach').querySelectorAll('button,input,select,textarea')].map(b=>[b,b.disabled]);for(const [b] of controls)b.disabled=true;
  try{
-  const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});
-  const out=await r.json();if(!r.ok){if(r.status===401||r.status===403){clearCoach();data.isOwner=false;$('coach-nav').hidden=true;if(typeof renderProfileRole==='function')renderProfileRole(false);selectTab('home');status(out.error)}throw Error(out.error||'Ошибка запроса')}
-  if(!data?.isOwner)return false;clearCoachPhotos();coachData=out.coach;cs(out.message||'');return true;
- }catch(e){cs(e.message||'Ошибка соединения. Перед повтором проверь записи.');return false}
+  const r=await coachDashboardFetch(session,action,extra),out=await r.json();
+  if(!current())return false;
+  if(!r.ok){if(r.status===401||r.status===403){coachAccessLost(out.error);return false}throw Error(out.error||'Ошибка запроса')}
+  if(!coachValidSnapshot(out))throw Error('Не удалось получить данные кабинета.');
+  acceptCoachSnapshot(out,session);cs(out.message||'');return true;
+ }catch(e){if(current())cs(e.message||'Ошибка соединения. Перед повтором проверь записи.');return false}
  finally{coachBusy=false;for(const [b,disabled] of controls)if(b.isConnected)b.disabled=disabled}
 }
+async function refreshCoachInBackground(){
+ if(!data?.isOwner||typeof tg==='undefined'||!tg?.initData||!coachData||coachDataSession!==tg.initData||coachBusy||!coachVisible()||!coachRefreshSafe()||document.hidden)return;
+ if(Date.now()-coachDataAt<COACH_FRESH_MS||coachBackground)return;
+ const session=tg.initData,epoch=coachReadEpoch,view=coachProgressGeneration,photoView=coachPhotoGeneration,ticket={};
+ coachBackground=ticket;
+ const current=()=>coachBackground===ticket&&epoch===coachReadEpoch&&data?.isOwner&&tg.initData===session;
+ const paintable=()=>current()&&coachVisible()&&!document.hidden&&coachRefreshSafe()&&!coachDeckGestureActive&&view===coachProgressGeneration&&photoView===coachPhotoGeneration&&!(document.activeElement?.matches?.('input,textarea,select,[contenteditable="true"]')&&rootCoach().contains?.(document.activeElement));
+ try{
+  const r=await coachDashboardFetch(session),out=await r.json();
+  if(!current())return;
+  if(!r.ok){if(r.status===401||r.status===403){coachAccessLost(out.error);return}throw Error(out.error||'Обновление недоступно.')}
+  if(!coachValidSnapshot(out))throw Error('Не удалось получить данные кабинета.');
+  // If the user navigated, started typing/swiping or opened an editor, keep their
+  // screen and event handlers intact. Refresh on the next safe entry instead.
+  if(!paintable())return;
+  if(coachSameSnapshot(coachData,out.coach)){coachDataAt=Date.now();coachData.now=out.coach.now;cs('');return}
+  acceptCoachSnapshot(out,session);cs('');renderCoach();
+ }catch(e){if(paintable())cs('Не удалось обновить. Показаны последние данные.')}
+ finally{if(coachBackground===ticket)coachBackground=null}
+}
 async function loadCoach(){
- if(!data?.isOwner)return;
- if(coachEditor&&coachData)return; // An open form must not be destroyed by a background reload.
- if(coachData&&!['progress','report','insights'].includes(coachClientTab))renderCoach();
+ if(!data?.isOwner||!tg?.initData||coachBusy)return;
+ if(coachData&&coachDataSession!==tg.initData)clearCoach();
+ if(coachEditor&&coachData)return;
+ const contact=typeof coachContactEntry!=='undefined'&&coachContactEntry;
+ if(coachData&&!contact){
+  if(coachRefreshSafe())renderCoach();
+  return refreshCoachInBackground();
+ }
  if(await coachRequest('coach_dashboard')){
   if(typeof coachContactEntry!=='undefined'&&coachContactEntry){coachTab='clients';coachDeckMode='cards';coachDeckCode=coachData.clients.some(c=>c.code===coachContactEntry)?coachContactEntry:null;coachQuery='';coachFilter='all';coachClient=null;coachContactEntry=null}
-  renderCoach();
+  if(coachVisible())renderCoach();
  }
 }
 async function mutate(op,extra={},onSaved){
@@ -79,7 +131,7 @@ function openCoachClient(code,section='overview'){
  coachClientReturn=['schedule','today','programs','settings','finance'].includes(coachTab)?coachTab:null;coachDeckCode=code;coachTemplatesOpen=false;coachTab='clients';coachClient=code;coachClientTab=section;coachEditor=null;renderCoach();
 }
 function coachOpenTab(name){
- if(name!=='clients')clearCoachPhotos();coachTemplatesOpen=false;coachTab=name;coachClient=null;coachClientReturn=null;coachClientTab='overview';coachEditor=null;renderCoach();
+ if(name!=='clients')clearCoachPhotos();coachTemplatesOpen=false;coachTab=name;coachClient=null;coachClientReturn=null;coachClientTab='overview';coachEditor=null;renderCoach();refreshCoachInBackground();
 }
 // Only two entry points. Native phone picker when exposed, otherwise the
 // owner's private bot chat can receive one contact chosen using Telegram's attachment menu.
@@ -561,8 +613,8 @@ function renderClientReport(c,root){
  root.append(filters,result);load(period);
 }
 function leaveCoachProgress(){
- clearCoachPhotos();coachProgressGeneration++;coachPhotoGeneration++;for(const img of rootCoach().querySelectorAll?.('.coach-player-photo img')||[])img.remove();coachEditor?.clearHistory?.();
- if(['progress','report','insights'].includes(coachClientTab)||coachTab==='today'){coachClientTab='overview';rootCoach().replaceChildren()}
+ coachDeckGestureActive=false;clearCoachPhotos();coachProgressGeneration++;coachPhotoGeneration++;for(const img of rootCoach().querySelectorAll?.('.coach-player-photo img')||[])img.remove();coachEditor?.clearHistory?.();
+ if(['progress','report','insights'].includes(coachClientTab)||coachTab==='today'&&!coachEditor){coachClientTab='overview';rootCoach().replaceChildren()}
 }
 function removeCoachClient(c){
  const question='Удалить клиента «'+c.name+'» ('+c.code.slice(0,8)+')? Карточка, планы и записи в клубе будут удалены без отмены. Финансовый учёт сохранится.';
@@ -731,7 +783,7 @@ function coachPhotoControls(c,{compact=false}={}){
 }
 function coachDeckSwipe(dx,dy){return Math.abs(dx)>=48&&Math.abs(dx)>Math.abs(dy)*1.3?(dx<0?1:-1):0}
 const coachPhotoEnabled=c=>Boolean(c&&(c.customPhoto||c.photoShared&&!c.manual));
-const coachPhotoScope=()=>Boolean(data?.isOwner&&coachTab==='clients'&&!coachClient&&coachDeckMode==='cards'&&(typeof tab==='undefined'||tab==='coach')&&typeof tg!=='undefined'&&tg?.initData);
+const coachPhotoScope=()=>Boolean(!document.hidden&&data?.isOwner&&coachTab==='clients'&&!coachClient&&coachDeckMode==='cards'&&(typeof tab==='undefined'||tab==='coach')&&typeof tg!=='undefined'&&tg?.initData);
 const validCoachImage=photo=>typeof photo==='string'&&photo.length<=220000&&/^[A-Za-z0-9+/]+={0,2}$/.test(photo);
 function coachCachedPhoto(code){
  const entry=coachPhotoCache.get(code);if(entry&&entry.until>Date.now())return entry;if(entry)coachPhotoCache.delete(code);return null;
@@ -741,19 +793,23 @@ async function coachPhotoRequest(c,knownRevision){
  const out=await r.json();if(!r.ok)throw Error('Фото недоступно.');
  return out;
 }
-function coachPhotoFetch(c){
+function coachPhotoFetch(c,cached=null){
  if(!coachPhotoEnabled(c)||!coachPhotoScope())return Promise.resolve(null);
  if(coachPhotoPending.has(c.code))return coachPhotoPending.get(c.code);
- const epoch=coachPhotoEpoch;
+ const epoch=coachPhotoEpoch,session=tg.initData;
+ const valid=()=>epoch===coachPhotoEpoch&&tg.initData===session&&coachPhotoScope()&&coachPhotoEnabled(coachData?.clients.find(x=>x.code===c.code));
  const pending=(async()=>{
   try{
-   const out=await coachPhotoRequest(c);
-   if(epoch!==coachPhotoEpoch||!coachPhotoScope()||!coachPhotoEnabled(coachData?.clients.find(x=>x.code===c.code)))return null;
-   const revision=out.revision;if(typeof revision!=='string'||revision!=='telegram'&&!/^[a-f0-9-]{36}$/.test(revision))return null;
-   const entry={photo:validCoachImage(out.photo)?out.photo:null,revision,until:Date.now()+(out.photo?60000:10000)};
+   const out=await coachPhotoRequest(c,cached?.photo?cached.revision:null);
+   if(!valid())return null;
+   const revision=out.revision;if(typeof revision!=='string'||revision!=='telegram'&&!/^[a-f0-9-]{36}$/.test(revision))throw Error('Фото недоступно.');
+   const unchanged=cached&&out.unchanged===true&&revision===cached.revision;
+   if(out.unchanged===true&&!unchanged)throw Error('Фото недоступно.');
+   const photo=unchanged?cached.photo:validCoachImage(out.photo)?out.photo:null;
+   const entry={photo,revision,until:Date.now()+(photo?60000:10000)};
    coachPhotoCache.delete(c.code);coachPhotoCache.set(c.code,entry);while(coachPhotoCache.size>6)coachPhotoCache.delete(coachPhotoCache.keys().next().value);
    return entry;
-  }catch{return null}
+  }catch{if(valid())coachPhotoCache.delete(c.code);return null}
  })();
  coachPhotoPending.set(c.code,pending);pending.finally(()=>{if(coachPhotoPending.get(c.code)===pending)coachPhotoPending.delete(c.code)});return pending;
 }
@@ -764,23 +820,13 @@ async function coachDeckPhoto(c,host,generation,photoStatus){
  if(!coachPhotoEnabled(c)||!coachPhotoScope()){photoStatus.textContent='Нет фото';return}
  const current=()=>coachPhotoScope()&&coachDeckCode===c.code&&generation===coachPhotoGeneration&&host.isConnected!==false;
  photoStatus.textContent='Загрузка фото…';
- try{
-  let entry=coachCachedPhoto(c.code);
-  if(entry){
-   // Never display a prefetched or cached photo without a fresh permission and version check.
-   const checked=await coachPhotoRequest(c,entry.revision);if(!current())return;
-   if(checked.unchanged!==true||checked.revision!==entry.revision){
-    // A changed photo is delivered by the same authorized request. Never paint an old revision.
-    if(typeof checked.revision!=='string'||checked.revision!=='telegram'&&!/^[a-f0-9-]{36}$/.test(checked.revision))throw Error('Фото недоступно.');
-    entry={revision:checked.revision,photo:validCoachImage(checked.photo)?checked.photo:null,until:Date.now()+(checked.photo?60000:10000)};
-    coachPhotoCache.set(c.code,entry);
-   }
-  }else entry=await coachPhotoFetch(c);
-  if(!current())return;
-  if(!entry?.photo){photoStatus.textContent='Фото недоступно';return}
-  const img=el('img');img.alt='';img.src='data:image/jpeg;base64,'+entry.photo;img.decoding='async';
-  img.addEventListener('error',()=>{img.remove();if(current())photoStatus.textContent='Фото недоступно'});host.append(img);photoStatus.textContent='';
- }catch{coachPhotoCache.delete(c.code);if(current())photoStatus.textContent='Фото недоступно'}
+ // A cached image still requires a fresh authorization. A concurrent check or
+ // download for this exact client can be shared, never a result for another card.
+ const entry=await coachPhotoFetch(c,coachCachedPhoto(c.code));
+ if(!current())return;
+ if(!entry?.photo){photoStatus.textContent='Фото недоступно';return}
+ const img=el('img');img.alt='';img.src='data:image/jpeg;base64,'+entry.photo;img.decoding='async';
+ img.addEventListener('error',()=>{img.remove();if(current())photoStatus.textContent='Фото недоступно'});host.append(img);photoStatus.textContent='';
 }
 function renderCoachDeck(list,items){
  const deck=el('div',undefined,'coach-player-deck'),viewport=el('div',undefined,'coach-player-viewport'),nav=el('div',undefined,'coach-player-navigation');
@@ -789,13 +835,13 @@ function renderCoachDeck(list,items){
  for(const c of items){const option=el('option',c.name);option.value=c.code;jump.append(option)}
  jump.addEventListener('change',()=>{const next=items.findIndex(c=>c.code===jump.value);if(!coachBusy&&next>=0&&next!==index){const direction=Math.sign(next-index);index=next;paint(direction)}});indicator.setAttribute('aria-live','polite');
  viewport.setAttribute('aria-label','Карточки клиентов, листай влево или вправо');viewport.tabIndex=0;
- let index=coachDeckIndex(items,coachDeckCode),gesture=null,activeCard=null;
+ let index=coachDeckIndex(items,coachDeckCode),gesture=null,activeCard=null;coachDeckGestureActive=false;
  function step(delta){if(coachBusy)return false;const n=Math.max(0,Math.min(items.length-1,index+delta));if(n===index)return false;index=n;paint(delta);return true}
  function drag(dx){if(!activeCard)return;const edge=dx>0&&index===0||dx<0&&index===items.length-1,offset=Math.max(-150,Math.min(150,dx*(edge ? 0.22 : 0.72)));
   activeCard.dataset.direction='0';activeCard.dataset.dragging='true';activeCard.style?.setProperty('--swipe-x',offset+'px');activeCard.style?.setProperty('--swipe-rotation',Math.max(-7,Math.min(7,offset/22))+'deg');
  }
  function settle(){if(activeCard){activeCard.dataset.dragging='false';activeCard.style?.setProperty('--swipe-x','0px');activeCard.style?.setProperty('--swipe-rotation','0deg')}}
- function cancel(e){if(!gesture||e?.pointerId!==undefined&&gesture.id!==e.pointerId)return;gesture=null;settle()}
+ function cancel(e){if(!gesture||e?.pointerId!==undefined&&gesture.id!==e.pointerId)return;gesture=null;coachDeckGestureActive=false;settle()}
 
  function paint(direction=0){
   const c=items[index];coachDeckCode=c.code;jump.value=c.code;const generation=++coachPhotoGeneration;
@@ -814,14 +860,14 @@ function renderCoachDeck(list,items){
   // Start one adjacent thumbnail in the background; never fetch an entire contact list.
   coachPrefetchPhoto(items[index+(direction<0?-1:1)]||items[index+(direction<0?1:-1)]);
  }
- viewport.addEventListener('pointerdown',e=>{if(coachBusy||e.isPrimary===false||e.button!==0||e.target?.closest?.('.coach-photo-tools'))return;gesture={id:e.pointerId,x:e.clientX,y:e.clientY,axis:null};viewport.setPointerCapture?.(e.pointerId)});
+ viewport.addEventListener('pointerdown',e=>{if(coachBusy||e.isPrimary===false||e.button!==0||e.target?.closest?.('.coach-photo-tools'))return;coachDeckGestureActive=true;gesture={id:e.pointerId,x:e.clientX,y:e.clientY,axis:null};viewport.setPointerCapture?.(e.pointerId)});
  viewport.addEventListener('pointermove',e=>{
   if(!gesture||gesture.id!==e.pointerId||coachBusy)return;
   const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y,ax=Math.abs(dx),ay=Math.abs(dy);
   if(!gesture.axis&&Math.max(ax,ay)>=8){if(ax>ay*1.3)gesture.axis='x';else if(ay>ax*1.2)gesture.axis='y'}
   if(gesture.axis==='x')drag(dx);
  });
- viewport.addEventListener('pointerup',e=>{if(!gesture||gesture.id!==e.pointerId)return;const delta=gesture.axis==='y'?0:coachDeckSwipe(e.clientX-gesture.x,e.clientY-gesture.y);gesture=null;if(!delta||!step(delta))settle()});
+ viewport.addEventListener('pointerup',e=>{if(!gesture||gesture.id!==e.pointerId)return;const delta=gesture.axis==='y'?0:coachDeckSwipe(e.clientX-gesture.x,e.clientY-gesture.y);gesture=null;coachDeckGestureActive=false;if(!delta||!step(delta))settle()});
  viewport.addEventListener('pointercancel',cancel);viewport.addEventListener('lostpointercapture',cancel);
  viewport.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();step(e.key==='ArrowRight'?1:-1)}});
  nav.append(indicator);if(items.length>1)nav.append(jump);
@@ -1069,7 +1115,7 @@ function renderCoach(){
  if(coachTab!=='clients'&&(coachPhotoCache.size||coachPhotoPending.size))clearCoachPhotos();
  for(const b of document.querySelectorAll('[data-coach-tab]')){const active=b.dataset.coachTab===coachTab||(b.dataset.coachTab==='today'&&coachTab==='schedule');b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))}
  const title=document.getElementById?.('coach-title');if(title)title.textContent=({today:'Кабинет тренера',clients:'Клиенты',programs:'Программы',schedule:'Расписание',finance:'Финансы',settings:'Кабинет тренера','ai-usage':'Расходы ИИ'})[coachTab]||'Кабинет тренера';
- coachProgressGeneration++;coachPhotoGeneration++;const root=rootCoach();root.replaceChildren();
+ coachDeckGestureActive=false;coachProgressGeneration++;coachPhotoGeneration++;const root=rootCoach();root.replaceChildren();
  if(coachTab==='clients'&&coachData.clients.some(c=>c.code===coachClient)){renderClients(root);return}
  if(coachTab==='schedule'){if(!coachEditor)root.append(btn('‹ Сегодня',()=>coachOpenTab('today'),'text-button'));renderSchedule(root);return}
  if(coachTab==='today')renderCoachToday(root);else if(coachTab==='clients')renderClients(root);else if(coachTab==='programs')renderCoachPrograms(root);else if(coachTab==='settings')renderCoachSettings(root);else if(coachTab==='ai-usage')renderCoachAIUsage(root);else renderFinance(root);
@@ -1078,4 +1124,9 @@ for(const b of document.querySelectorAll('[data-coach-tab]'))b.addEventListener(
 
 document.getElementById?.('coach-settings-button')?.addEventListener('click',()=>{if(coachBusy)return;coachCloseEditor(()=>coachOpenTab('settings'))});
 
-document.addEventListener?.('visibilitychange',()=>{if(document.hidden)clearCoachPhotos()});
+document.addEventListener?.('visibilitychange',()=>{
+ if(document.hidden){clearCoachPhotos();coachPhotoGeneration++;for(const img of rootCoach().querySelectorAll?.('.coach-player-photo img')||[])img.remove();return}
+ if(!data?.isOwner||!coachVisible()||coachBusy||!coachData||!coachRefreshSafe())return;
+ if(coachTab==='clients'&&!coachClient&&coachDeckMode==='cards')renderCoach();
+ refreshCoachInBackground();
+});

@@ -10,6 +10,7 @@ class Node{
  replaceChildren(...items){this.children=[];this.append(...items)}
  addEventListener(k,fn){this.listeners[k]=fn}
  setAttribute(k,v){this.attributes[k]=v}
+ querySelectorAll(selector){const tags=selector.split(',');return all(this,n=>tags.includes(n.tag));}
  click(){if(!this.disabled)this.listeners.click?.()}
 }
 const all=(n,p)=>[...(p(n)?[n]:[]),...n.children.flatMap(x=>all(x,p))];
@@ -421,4 +422,53 @@ test('running direction supports manual plan and result for only selected client
  find(root,'Записать результат').click();const result=all(root,n=>n.tag==='form')[0],actual=all(result,n=>n.tag==='input');
  actual[0].value='7.25';actual[1].value='42';result.listeners.submit({preventDefault(){}});
  assert.equal(actions[1].op,'run_workout_result');assert.equal(actions[1].b.originalDate,'2026-12-28');assert.equal(actions[1].b.expectedVersion,'v2');assert.equal(actions[1].b.actualKm,'7.25');
+});
+
+function refreshFixture(){
+ const {ctx,root,run}=fixture(),calls=[],waiting=[];
+ ctx.tg={initData:'signed'};ctx.tab='coach';
+ ctx.appFetch=async(url,opts)=>{calls.push(JSON.parse(opts.body));return new Promise(resolve=>waiting.push(resolve))};
+ run("coachDataSession='signed';coachDataAt=Date.now()");
+ const reply=(i,coach,ok=true,status=200)=>waiting[i]({ok,status,json:async()=>ok?{coach}:{error:'Нет доступа'}});
+ return {ctx,root,run,calls,waiting,reply};
+}
+test('coach revisits fresh snapshot without requests; stale snapshot refreshes silently once and unchanged content stays mounted',async()=>{
+ const {ctx,root,run,calls,reply}=refreshFixture();
+ await run('loadCoach()');await run('loadCoach()');assert.equal(calls.length,0);
+ run('coachDataAt=Date.now()-21000');
+ const pending=run('refreshCoachInBackground()'),firstNode=root.children[0];
+ assert.equal(calls.length,1);assert.equal(run('coachBusy'),false);await run('refreshCoachInBackground()');assert.equal(calls.length,1);
+ reply(0,{...structuredClone(ctx.model),now:Date.now()});
+ await pending;assert.equal(root.children[0],firstNode);assert.equal(run('coachDataAt'),run('Date.now()'));
+});
+test('background response never replaces an open editor or a later mutation snapshot',async()=>{
+ const {ctx,root,run,calls,reply}=refreshFixture();run('coachDataAt=0');
+ let pending=run('refreshCoachInBackground()');
+ run("coachOpenTab('clients');showEditor('Тест',[{key:'name',label:'Имя'}],'rename',{code:model.clients[0].code})");
+ const before=root.children[0];const stale=structuredClone(ctx.model);stale.clients[0].units=99;
+ reply(0,stale);await pending;assert.equal(root.children[0],before);assert.equal(run('coachData.clients[0].units'),1);
+ run("coachEditor=null;coachOpenTab('today')");
+ pending=run('refreshCoachInBackground()');assert.equal(calls.length,2);
+ const save=run("coachRequest('coach_action',{op:'payment',confirm:true})");assert.equal(calls.length,3);
+ const saved=structuredClone(ctx.model);saved.clients[0].paid=2000;reply(2,saved);assert.equal(await save,true);
+ reply(1,stale);await pending;await new Promise(r=>setImmediate(r));assert.equal(run('coachData.clients[0].paid'),2000);assert.equal(run('coachData.clients[0].units'),1);
+});
+test('a revoked owner background response removes private records and never renders stale data',async()=>{
+ const {ctx,root,run,reply}=refreshFixture();ctx.selectTab=()=>{};ctx.status=()=>{};run('coachDataAt=0');
+ const pending=run('refreshCoachInBackground()');reply(0,null,false,403);await pending;
+ assert.equal(run('data.isOwner'),false);assert.equal(run('coachData'),null);assert.equal(root.children.length,0);
+});
+test('rapid swipe back and forth shares one pending photo authorization and never paints unvalidated cache',async()=>{
+ const {root,ctx,run}=fixture(),calls=[],waiting=[];ctx.tg={initData:'signed'};
+ ctx.appFetch=async(url,opts)=>{calls.push(JSON.parse(opts.body));return new Promise(resolve=>waiting.push(resolve))};
+ run("model.clients[0].customPhoto=true;coachOpenTab('clients')");
+ const result=(i,body)=>waiting[i]({ok:true,json:async()=>body});
+ result(0,{revision:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',photo:'/9j/2Q=='});
+ await new Promise(r=>setImmediate(r));
+ const jump=all(root,n=>n.attributes['aria-label']==='Выбрать клиента из карточек')[0];
+ const select=code=>{jump.value=code;jump.listeners.change()};
+ select('b000000000000002');select('a000000000000001');select('b000000000000002');select('a000000000000001');
+ assert.equal(calls.length,2);assert.equal(all(root,n=>n.tag==='img').length,0);
+ result(1,{revision:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',unchanged:true});
+ await new Promise(r=>setImmediate(r));assert.equal(all(root,n=>n.tag==='img').length,1);
 });
