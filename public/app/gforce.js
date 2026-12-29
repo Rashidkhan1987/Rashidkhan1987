@@ -32,7 +32,7 @@
   document.documentElement.classList.add('gf-modal');
   send();
  }
- for(const id of ['gf-home','gf-profile'])document.getElementById(id).addEventListener('click',showPanel);
+ for(const id of ['gf-local','gf-profile'])document.getElementById(id)?.addEventListener('click',showPanel);
  document.getElementById('gf-back').onclick=()=>panel.close();
  refresh.onclick=()=>send();
  panel.addEventListener('close',()=>{

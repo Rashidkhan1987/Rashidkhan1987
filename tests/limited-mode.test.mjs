@@ -19,8 +19,8 @@ test('local mode exposes workout cards, hides personal controls, leaves refresh 
  const ctx=vm.createContext({window:{Telegram:{WebApp:{initData:'test',ready(){},expand(){}}},scrollTo(){}},document:{getElementById,querySelectorAll:()=>[],createElement:()=>getElementById('li')},location:{search:''},URLSearchParams,appFetch:async()=>({ok:true,json:async()=>({dashboard:limitedDashboard('t',1)})})});
  vm.runInContext(readFileSync('public/app/app.js','utf8'),ctx);
  await new Promise(resolve=>setImmediate(resolve));
- for(const id of ['home','refresh'])assert.equal(getElementById(id).hidden,false);
- for(const id of ['coach-nav','avatar','quick-ai'])assert.equal(getElementById(id).hidden,true);
+ for(const id of ['home','refresh','gf-local'])assert.equal(getElementById(id).hidden,false);
+ for(const id of ['coach-nav','avatar'])assert.equal(getElementById(id).hidden,true);
 });
 test('device workout selection, account isolation and rotation survive reopening',()=>{
  const store=new Map();

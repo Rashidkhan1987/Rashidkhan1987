@@ -15,7 +15,7 @@ function setup(telegram){
 test('home contains no profile information and personal routes remain accessible',()=>{
  const home=section('home'),profile=section('profile');assert.ok(home&&profile);
  for(const id of ['next-value','next-caption','profile-units','profile-visits','profile-code','program']){assert.ok(profile.includes('id="'+id+'"'));assert.ok(!home.includes('id="'+id+'"'))}
- assert.match(home,/data-tab="schedule" id="home-calendar"/);assert.match(home,/quick-ai/);assert.match(home,/data-tab="run"/);
+ assert.doesNotMatch(home,/data-tab="schedule"|quick-ai|home-workout|home-nav|home-tile|gf-profile/);assert.match(home,/data-tab="run"/);
  assert.match(profile,/data-tab="schedule"/);assert.match(profile,/data-tab="pass"/);
  assert.match(section('schedule'),/data-tab="profile"/);assert.match(section('pass'),/data-tab="profile"/);
  for(const id of ['run','journal','garmin','exercises'])assert.ok(section(id));
@@ -65,8 +65,13 @@ test('HYROX no longer offers a live simulation but race date is retained in My p
  assert.doesNotMatch(section('hyrox'),/Таймер симуляции/);
 });
 test('home starts with workouts and profile retains food without stories',()=>{
- assert.match(section('home'),/^\s*<div class="home-workout"/);
- assert.match(section('home'),/id="home-progress-link"/);assert.match(section('home'),/id="home-library-link"/);
+ assert.match(section('home'),/^\s*<div class="sport-directions"/);
+ const home=section('home'),profile=section('profile');
+ assert.equal([...home.matchAll(/<button[^>]*class="sport-card /g)].length,3);
+ assert.deepEqual([...home.matchAll(/data-tab="([^"]+)"/g)].map(x=>x[1]),['journal','run','hyrox']);
+ assert.match(profile,/profile-settings[\s\S]*id="gf-profile"/);
+ assert.match(profile,/id="strength-trends"/);assert.match(profile,/id="exercise-training"/);assert.match(section('exercises'),/id="exercise-ai"/);
+ assert.match(home,/id="gf-local"[^>]*hidden/);
  assert.doesNotMatch(section('home'),/today-panel|id="stories"/);
  assert.doesNotMatch(section('profile'),/id="stories"/);
  assert.match(section('profile'),/data-diary="food"/);
@@ -203,4 +208,17 @@ test('home uses real assigned plans, prioritizes unfinished drafts and respects 
  assert.match(run('homeWorkoutChoice(fixture,now).title'),/8 км/);
  ctx.fixture.runWorkouts=[];ctx.fixture.homePlan.aiToday=null;
  assert.equal(run('homeWorkoutChoice(fixture,now).label'),'План тренера');
+});
+
+test('home resumes strength via the existing card and never displays generic workout status',()=>{
+ const {ids,ctx,run}=setup();ctx.fixture={member:true,isOwner:false,slots:[],activity:{planned:[]},homePlan:{strength:'План А'}};
+ run('data=fixture;render();selectTab("home")');
+ assert.equal(ids.get('strength-summary').hidden,true);
+ assert.equal(ids.get('hyrox-summary').hidden,true);
+ assert.equal(ids.get('gf-local').hidden,true);
+ ctx.fixture.activity.planned=[{date:run('dayKey(Date.now())'),kind:'Силовые'}];
+ run('render()');assert.equal(ids.get('strength-summary').textContent,'План А');assert.equal(ids.get('strength-summary').hidden,false);
+ ctx.fixture.activity.planned=[{date:run('dayKey(Date.now())'),kind:'HYROX'}];
+ run('render()');assert.equal(ids.get('strength-summary').hidden,true);assert.equal(ids.get('hyrox-summary').hidden,false);
+ ctx.fixture.activity.planned=[];run('render()');assert.equal(ids.get('hyrox-summary').hidden,true);
 });

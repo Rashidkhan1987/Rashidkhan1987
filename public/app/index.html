@@ -51,34 +51,19 @@
  <header><div class="brand"><img class="mark" src="/app/images/rr-monogram.svg" alt="" width="48" height="48"><div><strong>GSPORT<span>.</span></strong><small>FITNESS CLUB</small></div></div><div class="top-actions"><button id="coach-nav" data-tab="coach" hidden>Тренер</button><button id="avatar" data-tab="profile" aria-label="Мой профиль" hidden><span aria-hidden="true"></span></button></div><button hidden id="refresh" class="icon" aria-label="Обновить">↻</button></header>
  <p id="status" role="status" class="status">Загружаем твой кабинет…</p>
  <section id="home" class="screen" hidden>
-  <div class="home-workout" id="home-workout" data-kind="journal" hidden>
-   <div class="home-workout-photo"><span id="home-workout-eyebrow">Сегодня</span><strong id="home-workout-title">Тренировки</strong><small id="home-workout-note"></small></div>
-   <button id="home-workout-start" class="primary" type="button">Открыть тренировку</button>
-  </div>
   <div class="sport-directions">
    <button class="sport-card sport-strength" data-tab="journal">
     <img src="/app/images/strength.webp" width="1000" height="563" alt="" decoding="async" loading="lazy">
-    <span class="sport-card-copy"><span class="sport-card-title" lang="en">STRENGTH</span></span>
+    <span class="sport-card-copy"><span class="sport-card-title" lang="en">STRENGTH</span><span id="strength-summary" class="sport-card-caption" hidden></span></span>
    </button>
    <button data-tab="run" class="sport-card sport-run"><img src="/app/images/running.webp" alt="" width="1050" height="350" decoding="async" loading="lazy"><span class="sport-card-copy"><span class="sport-card-title" lang="en">RUNNING</span><span id="run-summary">Сегодня</span></span></button>
    <button class="sport-card sport-hybrid" data-tab="hyrox">
     <img src="/app/images/hybrid.webp" width="1000" height="563" alt="" decoding="async" loading="lazy">
-    <span class="sport-card-copy"><span class="sport-card-title">HYROX</span></span>
+    <span class="sport-card-copy"><span class="sport-card-title">HYROX</span><span id="hyrox-summary" class="sport-card-caption" hidden></span></span>
    </button>
-   <button class="home-tile" type="button" data-diary="food"><span class="home-tile-icon" aria-hidden="true">🍴</span><strong>Питание</strong></button>
-   <button class="home-tile" id="home-progress-link" type="button"><span class="home-tile-icon" aria-hidden="true">↗</span><strong>Прогресс</strong></button>
-   <button class="home-tile" id="home-library-link" type="button"><span class="home-tile-icon" aria-hidden="true">▤</span><strong>Библиотека</strong></button>
-  </div>
-  <div class="home-extra">
-   <button id="quick-ai"><strong>✦ ИИ-тренер</strong><span aria-hidden="true">→</span></button>
-   <button type="button" id="gf-home" aria-haspopup="dialog"><strong>✦ GForce VPN</strong><span aria-hidden="true">→</span></button>
   </div>
   <button id="direct-contact" hidden class="secondary">Открыть чат с тренером в Telegram</button>
-  <div class="home-nav" id="home-nav" aria-label="Разделы">
-   <span class="home-nav-current" aria-current="page"><span aria-hidden="true">⌂</span>Главная</span>
-   <button type="button" data-tab="schedule" id="home-calendar"><span aria-hidden="true">▦</span>Календарь</button>
-   <button type="button" data-tab="profile" id="home-profile"><span aria-hidden="true">◉</span>Профиль</button>
-  </div>
+  <button type="button" id="gf-local" class="secondary" aria-haspopup="dialog" hidden>GForce VPN</button>
  </section>
  <section id="run" class="screen" hidden>
   <div class="garmin-heading"><button data-tab="home" class="icon" aria-label="На главную">‹</button><h1>Бег</h1></div>
@@ -157,9 +142,8 @@
   </div>
    <details class="profile-disclosure" id="client-profile-note"><summary>Заметка тренера</summary><p id="program" class="program">—</p></details>
   <div class="links profile-links"><button id="coach-main">Связаться с тренером <b aria-hidden="true">→</b></button><button id="exercise-training">Библиотека упражнений <b>→</b></button></div>
-  <button type="button" id="gf-profile" aria-haspopup="dialog"><i>GF</i> GForce VPN <span>→</span></button>
   <details class="profile-disclosure" id="sport-memory-panel"><summary>Память ИИ</summary><div id="sport-memory-content"></div><p id="sport-memory-status" role="status" class="muted"></p></details>
-  <details class="profile-disclosure profile-settings"><summary>Настройки клуба</summary><div class="links profile-links"><button data-tab="garmin">Garmin · импорт и анализ →</button><button id="social-profile-link">Профиль сообщества →</button></div><div class="section-title" id="client-profile-code"><strong>Мой код</strong><strong id="profile-code">—</strong></div><div class="reminders" id="client-profile-reminders"><div><strong>Напоминания</strong><p>За сутки и примерно за 2 часа</p></div><button id="reminder" class="switch" role="switch" aria-checked="false" aria-label="Напоминания"></button></div></details>
+  <details class="profile-disclosure profile-settings"><summary>Настройки клуба</summary><div class="links profile-links"><button data-tab="garmin">Garmin · импорт и анализ →</button><button id="social-profile-link">Профиль сообщества →</button></div><button type="button" id="gf-profile" aria-haspopup="dialog"><i>GF</i> GForce VPN <span>→</span></button><div class="section-title" id="client-profile-code"><strong>Мой код</strong><strong id="profile-code">—</strong></div><div class="reminders" id="client-profile-reminders"><div><strong>Напоминания</strong><p>За сутки и примерно за 2 часа</p></div><button id="reminder" class="switch" role="switch" aria-checked="false" aria-label="Напоминания"></button></div></details>
  </section>
  <section id="strength-progress" class="screen" hidden>
   <div class="garmin-heading"><button id="progress-back" class="icon" aria-label="Назад">‹</button><div><h1>Мой прогресс</h1><p>Силовые тренировки</p></div></div>

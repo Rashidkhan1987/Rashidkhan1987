@@ -135,12 +135,13 @@ function homeWorkoutChoice(d,now,draft=null,activeRun=false){
  return {kind:'journal',label:'Тренировки',title:'Выбери свою тренировку',button:'Открыть силовые'};
 }
 function renderHomeWorkout(){
- const panel=$('home-workout');if(!panel||!data)return;
- const choice=homeWorkoutChoice(data,Date.now(),homeDraftHint(data,Date.now()),typeof runIndex!=='undefined'&&runIndex>=0);
- panel.hidden=false;if(panel.dataset)panel.dataset.kind=choice.kind;
- $('home-workout-eyebrow').textContent=choice.label;$('home-workout-title').textContent=choice.title;
- $('home-workout-note').textContent=data.limited?'Локальные записи доступны на устройстве.':'';
- $('home-workout-start').textContent=choice.button;$('home-workout-start').onclick=()=>selectTab(choice.kind);
+ if(!data)return;
+ // Status belongs to the existing workout card, not another home action.
+ const now=Date.now(),draft=homeDraftHint(data,now),choice=homeWorkoutChoice(data,now,draft,typeof runIndex!=='undefined'&&runIndex>=0);
+ const strength=$('strength-summary'),hyrox=$('hyrox-summary');
+ const strengthStatus=draft?choice.button:choice.kind==='journal'&&choice.label.startsWith('Сегодня')?choice.title:'';
+ const hyroxStatus=choice.kind==='hyrox'?'Сегодня по плану':'';
+ for(const [node,label] of [[strength,strengthStatus],[hyrox,hyroxStatus]])if(node){node.textContent=label;node.hidden=!label}
 }
 function renderHomeProgress(progress){
  const valid=progress&&progress.month===dayKey(Date.now()).slice(0,7);
@@ -161,9 +162,8 @@ function renderProfileRole(owner){
 function render(){
  if(!data)return;
  renderHomeWorkout();
- const nav=$('home-nav');if(nav)nav.hidden=!!data.limited;const progressLink=$('home-progress-link');if(progressLink)progressLink.disabled=false;const food=$('home')?.querySelector?.('[data-diary]');if(food)food.disabled=!!data.limited;
  renderProfileRole(data.isOwner===true&&!data.limited);
- $('quick-ai').hidden=!!data.limited;
+ const localVPN=$('gf-local');if(localVPN)localVPN.hidden=!data.limited;
  const contact=$('direct-contact');if(contact){contact.hidden=!data.limited||!data.coachUrl;contact.onclick=contact.hidden?null:coach}
  if(data.limited){
   $('outside').hidden=true;$('avatar').hidden=$('coach-nav').hidden=true;
@@ -215,9 +215,6 @@ if(!tg?.initData){$('outside').hidden=false;status('');$('refresh').hidden=true}
 else{tg.ready();try{tg.expand();tg.setHeaderColor('#0d0d0d');tg.setBackgroundColor('#0d0d0d')}catch{}request('dashboard')}
 
 
-$('quick-ai').addEventListener('click',()=>openJournalAI());
-$('home-progress-link')?.addEventListener('click',()=>openStrengthProgress('home'));
-$('home-library-link')?.addEventListener('click',()=>openExerciseCatalog('all','home'));
 window.addEventListener?.('online',()=>{if(typeof syncPendingStrength==='function')syncPendingStrength()});
 document.addEventListener?.('visibilitychange',()=>{
  if(!document.hidden){if(tab!=='journal'&&typeof syncPendingStrength==='function')syncPendingStrength();if(['home','schedule'].includes(tab)||tab==='run'&&runIndex<0)refreshDashboardIfStale(tab==='run'?20000:5000);else if(tab==='journal'&&typeof loadJournal==='function')loadJournal();else if(tab==='hyrox'&&typeof loadHyrox==='function'&&!data?.limited)loadHyrox();else if(tab==='personal'&&typeof loadPersonal==='function')loadPersonal()}
