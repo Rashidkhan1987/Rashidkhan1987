@@ -23,7 +23,9 @@ test('food questions are private, bounded and quota checked',async()=>{
  await assert.rejects(ask(1,{...body,question:'x'.repeat(801)}),{status:400});
  await assert.rejects(ask(1,body,async()=>false),{status:429});
  assert.deepEqual(await ask(1,body),{reply:'Овсянка'});
- assert.deepEqual(rows,initial);
+ const metrics=[...rows].filter(([k])=>k.startsWith('ai-usage/'));
+ assert.equal(metrics.length,1);assert.doesNotMatch(JSON.stringify(metrics),/Овсянка|Что на завтрак/);
+ assert.deepEqual(new Map([...rows].filter(([k])=>!k.startsWith('ai-usage/'))),initial);
 });
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';

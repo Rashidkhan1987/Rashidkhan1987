@@ -339,7 +339,7 @@ function renderCoachPrograms(root){
 }
 function renderCoachSettings(root){
  const now=Date.now(),heading=el('div',undefined,'section-title');heading.append(el('h2','Настройки и аналитика'),btn('Назад',()=>coachOpenTab('today'),'text-button'));root.append(heading,btn('Обновить кабинет',async()=>{if(!coachBusy&&await coachRequest('coach_dashboard'))renderCoach()},'secondary'));
- root.append(coachMonitorPanel(now),coachActivityPanel(now));
+ root.append(btn('Расходы ИИ · запросы и токены',()=>coachOpenTab('ai-usage'),'secondary'),coachMonitorPanel(now),coachActivityPanel(now));
  if(coachData.publication){
   const info=card(),destination={channel:'Частный канал',group:'Группа',none:'Место публикации не выбрано',unknown:'Не удалось проверить подключение'};
   info.append(el('h3','Рубрика аминокислот'),el('p',destination[coachData.publication]+' · 08:00 по Сахалину','muted'));
@@ -1035,17 +1035,44 @@ function renderFinance(root){
  const trend=el('section',undefined,'coach-finance-section');trend.append(el('h2','Поступления за 6 месяцев'));
  const scale=Math.max(1,...months.map(m=>Math.abs(m.receipts)));
  for(const m of months){const row=btn(undefined,()=>{coachFinanceMonth=m.month;renderCoach();window.scrollTo?.(0,0)},'coach-finance-trend-row'+(m.month===selected.month?' selected':''));row.setAttribute('aria-pressed',String(m.month===selected.month));const label=el('div');label.append(el('span',financeMonthLabel(m.month)),el('strong',rub(m.receipts)));const bar=el('progress');bar.max=scale;bar.value=Math.abs(m.receipts);bar.className=m.receipts<0?'negative':'';bar.setAttribute('aria-label',financeMonthLabel(m.month)+': '+rub(m.receipts));row.append(label,bar);trend.append(row)}dashboard.append(trend);
- const details=el('details',undefined,'coach-finance-details');details.append(el('summary','Учёт и резервная копия'),el('p','Ручной учёт: не банковская выписка и не прибыль. Поступления показаны за вычетом корректировок, задолженность — на текущий момент.','muted'),el('p','Запросов ИИ за текущий месяц: '+(s.aiRequests??'—'),'muted'),action('Проверить резервную копию','Проверить или создать сегодняшнюю зашифрованную копию?','backup'));dashboard.append(details);root.append(dashboard);
+ const details=el('details',undefined,'coach-finance-details');details.append(el('summary','Учёт и резервная копия'),el('p','Ручной учёт: не банковская выписка и не прибыль. Поступления показаны за вычетом корректировок, задолженность — на текущий момент.','muted'),el('p','Запросов, учтённых общим лимитом за месяц (UTC): '+(s.aiRequests??'—'),'muted'),btn('Расходы ИИ',()=>coachOpenTab('ai-usage'),'secondary'),action('Проверить резервную копию','Проверить или создать сегодняшнюю зашифрованную копию?','backup'));dashboard.append(details);root.append(dashboard);
+}
+function renderCoachAIUsage(root){
+ const generation=coachProgressGeneration,active=()=>data?.isOwner&&coachTab==='ai-usage'&&generation===coachProgressGeneration;
+ const heading=el('div',undefined,'section-title');heading.append(el('h2','Расходы ИИ'),btn('Назад',()=>coachOpenTab('settings'),'text-button'));root.append(heading);
+ const controls=card(),period=el('select'),content=el('div',undefined,'coach-ai-usage');period.setAttribute('aria-label','Период статистики');
+ for(const [value,title] of [['week','Последние 7 дней'],['month','Текущий месяц']]){const o=el('option',title);o.value=value;period.append(o)}
+ const num=n=>Number(n||0).toLocaleString('ru-RU'),cost=v=>v.costReports?'$'+(v.costNanoUsd/1e9).toFixed(6):'—';
+ let seq=0;
+ async function load(){
+  if(!active()||!tg?.initData)return;
+  const serial=++seq;content.replaceChildren(el('p','Загрузка статистики…','muted'));const current=()=>active()&&serial===seq;
+  try{
+   const response=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'coach_ai_usage',period:period.value})}),out=await response.json();
+   if(!response.ok)throw Error(out.error||'Не удалось получить статистику.');
+   if(!current())return;
+   const report=out.usage,t=report.totals,summary=card();content.replaceChildren();
+   summary.append(el('h3','За выбранный период'),coachStats([['Запросы',num(t.requests)],['Токены',t.tokenReports?num(t.inputTokens+t.outputTokens):'—'],['Расход, USD',cost(t)]]),
+    el('p','Вход: '+(t.tokenReports?num(t.inputTokens):'—')+' · Выход: '+(t.tokenReports?num(t.outputTokens):'—')+' · Ошибки: '+num(t.failed),'muted'),
+    el('p','Токены получены для '+num(t.tokenReports)+' из '+num(t.requests)+' запросов. Стоимость получена для '+num(t.costReports)+' из '+num(t.requests)+'.','muted'));
+   if(!t.requests)summary.append(empty('Пока нет зарегистрированных обращений к ИИ.'));
+   content.append(summary);
+   const section=(title,rows,key)=>{const c=card();c.append(el('h3',title));for(const v of rows){const row=el('div',undefined,'ca-record-row'),copy=el('div',undefined,'ca-record-meta');copy.append(el('strong',key(v)),el('small',v.requests?num(v.requests)+' запросов · '+(v.tokenReports?num(v.inputTokens+v.outputTokens)+' токенов':'нет данных о токенах'):'Нет записей'));row.append(copy,el('strong',cost(v)));c.append(row)}return c};
+   if(report.byKind.length)content.append(section('По задачам',report.byKind,v=>v.label));
+   content.append(section('По дням · Сахалин',report.byDay,v=>v.date.split('-').reverse().join('.')));
+  }catch(e){if(current())content.replaceChildren(el('p',e.message||'Статистика недоступна.','muted'))}
+ }
+ controls.append(period,btn('Обновить',load),el('p','Учёт с момента обновления. Сумма включает только стоимость, сообщённую AI Gateway; не банковская выписка. Пропуски не считаются нулевым расходом.','muted'));period.addEventListener('change',load);root.append(controls,content);load();
 }
 function renderCoach(){
  if(!coachData||!data?.isOwner)return;
  if(coachTab!=='clients'&&(coachPhotoCache.size||coachPhotoPending.size))clearCoachPhotos();
  for(const b of document.querySelectorAll('[data-coach-tab]')){const active=b.dataset.coachTab===coachTab||(b.dataset.coachTab==='today'&&coachTab==='schedule');b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))}
- const title=document.getElementById?.('coach-title');if(title)title.textContent=({today:'Кабинет тренера',clients:'Клиенты',programs:'Программы',schedule:'Расписание',finance:'Финансы',settings:'Кабинет тренера'})[coachTab]||'Кабинет тренера';
+ const title=document.getElementById?.('coach-title');if(title)title.textContent=({today:'Кабинет тренера',clients:'Клиенты',programs:'Программы',schedule:'Расписание',finance:'Финансы',settings:'Кабинет тренера','ai-usage':'Расходы ИИ'})[coachTab]||'Кабинет тренера';
  coachProgressGeneration++;coachPhotoGeneration++;const root=rootCoach();root.replaceChildren();
  if(coachTab==='clients'&&coachData.clients.some(c=>c.code===coachClient)){renderClients(root);return}
  if(coachTab==='schedule'){if(!coachEditor)root.append(btn('‹ Сегодня',()=>coachOpenTab('today'),'text-button'));renderSchedule(root);return}
- if(coachTab==='today')renderCoachToday(root);else if(coachTab==='clients')renderClients(root);else if(coachTab==='programs')renderCoachPrograms(root);else if(coachTab==='settings')renderCoachSettings(root);else renderFinance(root);
+ if(coachTab==='today')renderCoachToday(root);else if(coachTab==='clients')renderClients(root);else if(coachTab==='programs')renderCoachPrograms(root);else if(coachTab==='settings')renderCoachSettings(root);else if(coachTab==='ai-usage')renderCoachAIUsage(root);else renderFinance(root);
 }
 for(const b of document.querySelectorAll('[data-coach-tab]'))b.addEventListener('click',()=>{if(coachBusy)return;if(coachEditor){coachCloseEditor(()=>coachOpenTab(b.dataset.coachTab));return}coachOpenTab(b.dataset.coachTab)});
 

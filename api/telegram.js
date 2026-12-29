@@ -1,3 +1,4 @@
+import {meteredGatewayFetch} from '../lib/ai-usage.mjs';
 import {coachContactRoute,coachContactUpdate} from '../lib/coach-contacts.mjs';
 import {starsUpdate} from '../lib/gforce-stars.mjs';
 import {memoryAction,memoryNotice,strengthContext} from '../lib/sport-memory.mjs';
@@ -163,7 +164,7 @@ export default { async fetch(request) {
      const summary=await strengthContext(token,message.from.id,old).catch(()=>null);
      if(summary)context.strength=summary;
     }
-    result=await answer(q.text,process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN,fetch,context,q.screen===true,reference,history);
+    result=await answer(q.text,process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN,meteredGatewayFetch(fetch,{token,db:storage,kind:'consultation'}),context,q.screen===true,reference,history);
     if(result===null){if(isGroup)console.info('Group routing: semantic ignored');return new Response('OK');}
     saveDialog=true;
     if(path&&old)try{await rememberTopic(path,old,q.text)}catch{console.error('Memory update unavailable');}
