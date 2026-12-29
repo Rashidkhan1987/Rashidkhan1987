@@ -29,7 +29,7 @@ test('weekly editor opens existing days, adds to five, removes and submits compl
  // Remove only the fifth day, preserving already entered days and their data.
  find(dates[4],'Убрать день').click();assert.equal(all(view,n=>n.tag==='details').length,4);
  dates=all(view,n=>n.tag==='details');
- const inputs=all(dates[3],n=>n.tag==='input');inputs[0].value='День 4';inputs[1].value='Тяга';
+ const inputs=all(dates[3],n=>n.tag==='input');inputs[0].value='День 4';all(all(dates[3],n=>n.className?.includes('plan-quick-row'))[0],n=>n.tag==='input')[0].value='Тяга';
  const form=all(view,n=>n.tag==='form')[0];form.listeners.submit({preventDefault(){}});
  assert.equal(sent[0].op,'training_plan');assert.equal(sent[0].values.days.length,4);assert.equal(sent[0].values.days[0].exercises[0].name,'Упражнение 1');assert.equal(sent[0].values.days[3].title,'День 4');
 });
@@ -638,4 +638,31 @@ test('finishing a workout offline shows a real queued status, persists exact com
  find(root,'Вернуться к тренировке').click();assert.equal(run('journalDraft.pendingSave'),undefined);
  assert.equal(JSON.parse(store.get('gsport:strength:signed-draft')).pendingSave,undefined);
  assert.ok(find(root,'Завершить и сохранить · 1 подход'));
+});
+
+test('compact plan shows one day, expands one exercise, confirms swipe deletion and imports a day without foreign weights',()=>{
+ const {ctx,run,sent}=setup();ctx.el=(tag,t,cls)=>Object.assign(new Node(tag,t),{className:cls||''});
+ ctx.client={code:'a000000000000001',trainingPlanVersion:'v1',trainingPlan:{title:'Неделя',days:[{title:'Первый',exercises:[{name:'Жим',sets:3,reps:10,weight:50},{name:'Тяга',sets:2,reps:8,weight:30}]},{title:'Второй',exercises:[{name:'Ноги',sets:3,reps:8,weight:60}]}]}};
+ ctx.coachData={clients:[ctx.client,{code:'b000000000000002',name:'Другой',trainingPlan:{title:'Чужой',days:[{title:'Сила',exercises:[{name:'Присед',sets:3,reps:8,weight:150}]}]}}],templates:[]};
+ const view=run('trainingPlanEditor(client)'),days=()=>all(view,n=>n.tag==='details'),rows=()=>all(days()[0],n=>n.className?.includes('plan-quick-row')),summaries=()=>all(days()[0],n=>n.className==='plan-compact-summary');
+ assert.equal(days()[0].hidden,false);assert.equal(days()[1].hidden,true);
+ find(view,'День 2').click();assert.equal(days()[0].hidden,true);assert.equal(days()[1].hidden,false);
+ find(view,'День 1').click();summaries()[1].click();
+ assert.equal(summaries()[0].attributes['aria-expanded'],'false');assert.equal(summaries()[1].attributes['aria-expanded'],'true');
+ const sm=summaries()[1];sm.listeners.pointerdown({pointerType:'touch',pointerId:2,clientX:150,clientY:20});sm.listeners.pointerup({pointerId:2,clientX:50,clientY:25});
+ const del=find(rows()[1],'Удалить');assert.equal(del.hidden,false);ctx.confirmCoach=(m,fn)=>{};del.click();assert.equal(rows().length,2);ctx.confirmCoach=(m,fn)=>fn();del.click();assert.equal(rows().length,1);assert.equal(sent.length,0);
+ find(view,'Копировать день из другой программы').click();find(view,'Добавить в черновик').click();assert.equal(days().length,3);assert.equal(days()[2].hidden,false);
+ all(view,n=>n.tag==='form')[0].listeners.submit({preventDefault(){}});
+ assert.equal(sent[0].values.days[2].exercises[0].weight,null);assert.equal(sent[0].values.days[2].exercises[0].name,'Присед');assert.equal(sent[0].values.days[0].exercises.length,1);
+});
+
+test('HYROX draft is scoped, restored only for matching plan ID, and copied days do not assign until explicit save',()=>{
+ const {ctx,run,sent}=setup(),store=new Map();ctx.el=(tag,t,cls)=>Object.assign(new Node(tag,t),{className:cls||''});
+ ctx.localStorage={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+ ctx.data={isOwner:true,runKey:'owner-a'};ctx.coachEditor={op:'hyrox_plan'};
+ vm.runInContext(readFileSync(new URL('../public/app/hyrox-plan.js',import.meta.url),'utf8'),ctx);
+ ctx.client={code:'a000000000000001',hyroxPlan:{id:'p1',title:'HYROX',days:[{title:'Бег',blocks:[{name:'Бег',unit:'meters',amount:800,rounds:2,load:null}]}]}};
+ let view=run('hyroxPlanEditor(client)');find(view,'Копировать день').click();assert.equal(store.size,1);assert.equal(sent.length,0);
+ view=run('hyroxPlanEditor(client)');assert.equal(all(view,n=>n.tag==='details').length,2);all(view,n=>n.tag==='form')[0].listeners.submit({preventDefault(){}});assert.equal(sent[0].values.expectedPlanId,'p1');assert.equal(sent[0].values.days.length,2);
+ ctx.client.hyroxPlan.id='p2';assert.equal(all(run('hyroxPlanEditor(client)'),n=>n.tag==='details').length,1);
 });

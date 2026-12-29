@@ -467,7 +467,7 @@ function quickCoachPayment(c){
 }
 function quickCoachPlan(c){coachClientTab='strength';coachEditor={op:'training_plan'};renderCoach()}
 function coachCloseEditor(go){
- if(!coachEditor||coachEditor.op==='training_plan'&&coachEditor.draftSafe===true){go();return}
+ if(!coachEditor||['training_plan','hyrox_plan'].includes(coachEditor.op)&&coachEditor.draftSafe===true){go();return}
  confirmCoach('Закрыть редактор без сохранения последних изменений?',go);
 }
 function renderClientOverview(c,root){
@@ -493,18 +493,18 @@ function renderClientOverview(c,root){
 }
 const coachRunTypes=[['easy','Лёгкий бег'],['interval','Интервалы'],['tempo','Темповый бег'],['long','Длительный бег'],['rest','Отдых'],['other','Другая тренировка']];
 const coachRunLabel=type=>coachRunTypes.find(x=>x[0]===type)?.[1]||'Бег';
-function coachRunEditor(c,workout=null){
+function coachRunEditor(c,workout=null,copy=false){
  coachClientTab='running';
  const today=dayKey(Date.now()),at=Date.parse(today+'T00:00:00Z'),min=new Date(at-90*dayms).toISOString().slice(0,10),max=new Date(at+90*dayms).toISOString().slice(0,10);
- let chosen=today;if(!workout){const dates=new Set((c.runWorkouts||[]).map(x=>x.date));while(dates.has(chosen)&&chosen<max)chosen=new Date(Date.parse(chosen)+dayms).toISOString().slice(0,10)}
- showEditor(workout?'Редактировать бег':'Добавить беговую тренировку',[
-  {key:'date',label:'Дата (Сахалин)',type:'date',min,max,value:workout?.date||chosen},
+ let chosen=today;if(!workout||copy){const dates=new Set((c.runWorkouts||[]).map(x=>x.date));while(dates.has(chosen)&&chosen<max)chosen=new Date(Date.parse(chosen)+dayms).toISOString().slice(0,10)}
+ showEditor(copy?'Копировать беговую тренировку':workout?'Редактировать бег':'Добавить беговую тренировку',[
+  {key:'date',label:'Дата (Сахалин)',type:'date',min,max,value:copy?chosen:workout?.date||chosen},
   {key:'type',label:'Вид тренировки',options:coachRunTypes,value:workout?.type||'easy'},
   {key:'km',label:'Дистанция, км (необязательно)',type:'number',min:.1,max:100,step:.01,required:false,value:workout?.km??''},
   {key:'minutes',label:'Время, мин (необязательно)',type:'number',min:1,max:1440,required:false,value:workout?.minutes??''},
   {key:'pace',label:'Темп / км (необязательно)',maxLength:36,required:false,placeholder:'Например, 4:30–4:45',value:workout?.pace||''},
   {key:'details',label:'Разминка, интервалы, отдых и заминка',multiline:true,maxLength:800,required:false,value:workout?.details||'',placeholder:'Опиши тренировку по этапам'}
- ],'run_workout_save',{code:c.code,originalDate:workout?.date||null,expectedVersion:c.runVersion},'Укажи дистанцию, время или описание. Для дня отдыха оставь дистанцию, время и темп пустыми.');
+ ],'run_workout_save',{code:c.code,originalDate:copy?null:workout?.date||null,expectedVersion:c.runVersion},'Укажи дистанцию, время или описание. Для дня отдыха оставь дистанцию, время и темп пустыми.');
 }
 function coachRunResultEditor(c,w){
  showEditor('Результат пробежки',[
@@ -530,6 +530,7 @@ function renderCoachRun(c,root){
   block.append(tools);
   const extras=el('details',undefined,'coach-run-extra');extras.append(el('summary','Ещё'));
   if(w.result)extras.append(action('Удалить результат','Удалить только результат? План останется.','run_workout_result_clear',{code:c.code,originalDate:w.date,expectedVersion:c.runVersion}));
+  extras.append(btn('Копировать на другую дату',()=>coachRunEditor(c,w,true),'secondary'));
   extras.append(action('Удалить тренировку','Удалить эту беговую тренировку и её записанный результат?','run_workout_delete',{code:c.code,originalDate:w.date,expectedVersion:c.runVersion}));block.append(extras);list.append(block);
  }
  root.append(list);
@@ -642,7 +643,7 @@ function removeCoachClient(c){
 function coachRefineEditor(c){
  const tracker=typeof createAIRequestTracker==='function'?createAIRequestTracker():null;
  const wrap=card(),form=el('form',undefined,'coach-form'),days=planDays(c.trainingPlan),withInsights=coachEditor?.withInsights===true;
- const day=aiSelect('Тренировочный день',days.map((d,i)=>[i,d.title]),0),
+ const day=aiSelect('Тренировочный день',days.map((d,i)=>[i,d.title]),coachEditor?.day??0),
   level=aiSelect('Опыт клиента',[['beginner','Новичок'],['intermediate','Средний'],['advanced','Опытный']],'intermediate'),
   equipment=aiSelect('Оборудование',[['gym','Зал'],['dumbbells','Гантели'],['bodyweight','Без инвентаря']],'gym');
  const prompt=el('label','Что изменить?'),goal=el('textarea');goal.required=true;goal.minLength=3;goal.maxLength=500;goal.rows=3;goal.placeholder='Добавь упражнение на плечи';if(coachEditor?.goal)goal.value=coachEditor.goal;prompt.append(goal);
@@ -687,7 +688,7 @@ function renderClientPlan(c,root,kind){
  root.append(p);
  const tools=card();tools.append(el('h3','Шаблоны и копирование'));
  const actions=el('div',undefined,'row-actions'),sources=coachData.clients.filter(x=>x.code!==c.code&&x[prop]).map(x=>[x.code,x.name]),templates=(coachData.templates||[]).filter(t=>t.kind===kind).map(t=>[t.id,t.name]);
- if(sources.length)actions.append(btn('Копировать у клиента',()=>showEditor('Копировать программу',[{key:'source',label:'Из карточки клиента',options:sources}],'copy_plan',{code:c.code,kind},'Текущий план будет заменён. История тренировок останется.')));
+ if(sources.length)actions.append(btn('Копировать у клиента',()=>showEditor('Копировать программу',[{key:'source',label:'Из карточки клиента',options:sources}],'copy_plan',{code:c.code,kind,clearWeights:true},'Текущий план будет заменён. История тренировок останется. Рабочие веса не переносятся.')));
  if(plan)actions.append(btn('Сохранить шаблон',()=>showEditor('Сохранить шаблон',[{key:'name',label:'Название',maxLength:40}],'template_save',{code:c.code,kind})));
  if(templates.length)actions.append(btn('Назначить шаблон',()=>showEditor('Назначить шаблон',[{key:'templateId',label:'Шаблон',options:templates}],'template_apply',{code:c.code,kind},'Текущий план будет заменён.')));
  if(!actions.children.length)tools.append(el('p','Создай план, чтобы сохранить его как шаблон.'));else tools.append(actions);root.append(tools);

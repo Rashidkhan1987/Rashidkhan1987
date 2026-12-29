@@ -30,3 +30,15 @@
 #coach .coach-report-trend .coach-report-gain{color:#9ae1ad}
 #journal .pv-inline .pv-block-label{display:block;margin-top:3px;font-size:10px;line-height:1.15;color:#ffd500;font-weight:700}
 #journal .pv-inline .pv-hero .pv-block-instruction{grid-column:1/-1;font-size:11px;line-height:1.25;color:#f0e8b9;max-width:100%;margin-top:3px}
+
+/* One day on screen; the others remain intact in the form and draft. */
+#coach .coach-plan-daytabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(48px,1fr));gap:4px;margin:2px 0;min-width:0}
+#coach .coach-plan-daytabs .program-day-button{min-width:0;padding:5px 2px;font-size:12px;min-height:42px;border-radius:10px}
+#coach .coach-single-day>[hidden],#coach .plan-import-tools[hidden]{display:none!important}
+#coach .coach-single-day>.program-day-editor>summary{display:none}
+#coach .coach-single-day>.program-day-editor{padding:8px}
+#coach .plan-import-panel,#coach .plan-import-tools{display:grid;gap:6px;min-width:0}
+#coach .plan-import-panel>button{min-height:44px}
+#coach .hy-quick-editor [hidden]{display:none!important}
+#coach .hy-compact-row{display:grid;gap:6px;background:#222;border:1px solid #3b3b3b;border-radius:11px;padding:8px}
+#coach .hy-compact-summary{background:transparent;color:#ffd500;border:0;text-align:left;min-height:44px;white-space:normal;font-size:13px;font-weight:750}

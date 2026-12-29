@@ -453,3 +453,14 @@ test('subscription expiry, freeze and adjustment preserve payments and prevent s
  const adjustment={code,nonce:randomUUID(),units:'-2',expectedUnits:5};r=await run('balance_adjust',adjustment);assert.equal(get().units,3);assert.equal(get().paid,4000);assert.equal(get().visits,0);r=await run('balance_adjust',adjustment);assert.equal(get().units,3);
  await assert.rejects(run('balance_adjust',{...adjustment,nonce:randomUUID()}),{status:409});
 }));
+
+test('HYROX revision rejects stale drafts and copied plan can clear source loads without touching source',()=>withOwner(async()=>{
+ const {db,run}=fake();for(const name of ['Источник','Получатель'])await run('new_client',{name,nonce:randomUUID()});
+ const [a,b]=(await coachDashboard(token,99,db)).clients.map(c=>c.code),days=[{title:'HYROX',blocks:[{name:'Wall Balls',unit:'reps',amount:25,rounds:2,load:9}]}];
+ const first=await run('hyrox_plan',{code:a,title:'План',days,expectedPlanId:null}),pid=first.coach.clients.find(c=>c.code===a).hyroxPlan.id;
+ await assert.rejects(run('hyrox_plan',{code:a,title:'Старый черновик',days,expectedPlanId:null}),{status:409});
+ const second=await run('copy_plan',{code:b,source:a,kind:'hyrox',clearWeights:true,expectedPlanId:null});
+ assert.equal(second.coach.clients.find(c=>c.code===b).hyroxPlan.days[0].blocks[0].load,null);
+ assert.equal(second.coach.clients.find(c=>c.code===a).hyroxPlan.days[0].blocks[0].load,9);
+ assert.equal(second.coach.clients.find(c=>c.code===a).hyroxPlan.id,pid);
+}));
