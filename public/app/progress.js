@@ -7,7 +7,7 @@ function strengthProgressModel(sessions,today,days,canonical=name=>({id:name.tri
  const first=new Date(Date.parse(today)-(days-1)*86400000).toISOString().slice(0,10);
  const exercises=new Map();let count=0,sets=0,volume=0;
  // Equal-width time buckets spanning precisely the chosen date range.
- const bins=days===365?12:days===30?6:7,startMs=Date.parse(first);
+ const bins=days===365?12:days===90?9:days===30?6:7,startMs=Date.parse(first);
  const dateAt=i=>new Date(startMs+i*86400000).toISOString().slice(0,10);
  const activity=Array.from({length:bins},(_,i)=>({first:dateAt(Math.ceil(i*days/bins)),last:dateAt(Math.ceil((i+1)*days/bins)-1),count:0,sets:0,volume:0}));
  for(const s of sessions){
@@ -51,7 +51,7 @@ function strengthProgressExercise(name){
 }
 function strengthProgressDate(key){return key.slice(5).split('-').reverse().join('.')}
 let strengthChartId=0;
-function strengthProgressSvg(points){
+function strengthProgressSvg(points,{unit='кг',label='Динамика максимального веса по дням',format=strengthProgressFmt}={}){
  const svgNode=(tag,attrs={})=>{
   const n=document.createElementNS('http://www.w3.org/2000/svg',tag);
   for(const [key,value] of Object.entries(attrs))n.setAttribute(key,value);
@@ -61,11 +61,11 @@ function strengthProgressSvg(points){
  const padding=Math.max((high-low)*.15,high*.035,.5),yMin=Math.max(0,low-padding),yMax=high+padding;
  const start=Date.parse(points[0].date),end=Date.parse(points.at(-1).date);
  const coords=points.map(p=>[start===end?170:45+260*(Date.parse(p.date)-start)/(end-start),128-105*(p.value-yMin)/(yMax-yMin)]);
- const svg=svgNode('svg',{viewBox:'0 0 320 151',role:'img','aria-label':'Динамика максимального веса по дням, от '+strengthProgressFmt(points[0].value)+' до '+strengthProgressFmt(points.at(-1).value)+' кг'});
+ const svg=svgNode('svg',{viewBox:'0 0 320 151',role:'img','aria-label':label+', от '+format(points[0].value)+' до '+format(points.at(-1).value)+' '+unit});
  for(let i=0;i<3;i++){
   const y=23+52.5*i,v=yMax-(yMax-yMin)*i/2;
   svg.append(svgNode('line',{x1:45,x2:305,y1:y,y2:y,stroke:'#3b3b3b','stroke-dasharray':'3 5'}));
-  const label=svgNode('text',{x:40,y:y+4,'text-anchor':'end',fill:'#aaa','font-size':'9.5'});label.textContent=strengthProgressFmt(v);svg.append(label);
+  const label=svgNode('text',{x:40,y:y+4,'text-anchor':'end',fill:'#aaa','font-size':'9.5'});label.textContent=format(v);svg.append(label);
  }
  if(coords.length>1){
   const line=coords.map(c=>c.join(',')).join(' ');
@@ -77,7 +77,7 @@ function strengthProgressSvg(points){
  coords.forEach(([cx,cy],i)=>{
   if(i===coords.length-1)svg.append(svgNode('circle',{cx,cy,r:7,fill:'#ffdb19','fill-opacity':'.22'}));
   const dot=svgNode('circle',{cx,cy,r:i===coords.length-1?4.5:coords.length>30?2:3,fill:'#ffdb19',stroke:'#1a1a1a','stroke-width':1});
-  const title=svgNode('title');title.textContent=points[i].date+' · '+strengthProgressFmt(points[i].value)+' кг';dot.append(title);svg.append(dot);
+  const title=svgNode('title');title.textContent=points[i].date+' · '+format(points[i].value)+' '+unit;dot.append(title);svg.append(dot);
  });
  return svg;
 }
@@ -172,7 +172,7 @@ function renderStrengthProgress(root,sessions,{local=false,coachView=false,today
   metrics.replaceChildren(metric('Тренировки',String(model.count)),metric('Объём',...vol),metric('Подходы',String(model.sets)),metric('Новые рекорды',String(model.newRecords)));
   paintChart();paintActivity();paintRecords();
  };
- for(const [days,label] of strengthPeriods){const b=jbutton(label,()=>{period=days;paint()},'sp-filter');b.dataset.days=String(days);filters.append(b)}
+ for(const [days,label] of (coachView?[[7,'Неделя'],[30,'Месяц'],[90,'3 месяца']]:strengthPeriods)){const b=jbutton(label,()=>{period=days;paint()},'sp-filter');b.dataset.days=String(days);filters.append(b)}
  const sections=el('div',undefined,'sp-sections'),load=el('div',undefined,'sp-load-section'),awards=el('div',undefined,'sp-awards-section');
  const hasMap=typeof muscleLoadView==='function',hasAwards=!coachView&&typeof trainingAchievementsView==='function';
  const choices=[['strength','Сила'],['volume','Объём'],...(hasMap?[['load','Мышцы']]:[]),...(hasAwards?[['awards','Награды']]:[])];

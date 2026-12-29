@@ -255,6 +255,15 @@ async function loadCommunity(action='community_dashboard',fields={}){
  if(!data?.isOwner||c.strengthOptIn)root.prepend(weights);
  const photo=el('div',undefined,'panel');photo.append(el('h2','Фото в карточке тренера'),el('p','По желанию разреши показывать тренеру текущую фотографию твоего профиля Telegram. Фото не копируется в базу, не показывается другим клиентам и не передаётся ИИ.'),jbutton(c.photoOptIn?'Скрыть фото от тренера':'Разрешить фото профиля',()=>journalConfirm(c.photoOptIn?'Отключить показ фото в новых просмотрах карточки?':'Разрешить тренеру получать фотографию своего профиля Telegram при открытии карточки? Разрешение можно отключить в любой момент.',()=>loadCommunity('community_coach_photo',{confirm:true,enabled:!c.photoOptIn})),'secondary'));
  if(!data?.isOwner||c.photoOptIn)root.prepend(photo);
+ for(const [flag,action,title,description] of [
+  ['hyroxOptIn','community_coach_hyrox','Результаты HYROX тренеру','Даты, время и категории сопоставимых результатов HYROX. Не передаются личные заметки.'],
+  ['bodyOptIn','community_coach_body','Замеры тела тренеру','Только сохранённые замеры тела взрослого клиента, без фото.'],
+  ['progressPhotoOptIn','community_coach_progress_photo','Фото прогресса тренеру','Разрешение на просмотр текущих и будущих личных фото прогресса взрослого клиента. Для просмотра раздела также открой замеры. Не передаются другим клиентам или ИИ.']
+ ]){
+  if(data?.isOwner&&!c[flag])continue;
+  const box=el('div',undefined,'panel');box.append(el('h2',title),el('p',description+' Разрешение можно отключить; уже просмотренные данные нельзя отозвать.'),jbutton(c[flag]?'Отключить доступ':'Разрешить доступ',()=>journalConfirm((c[flag]?'Отключить: ':'Разрешить: ')+title+'?',()=>loadCommunity(action,{confirm:true,enabled:!c[flag]})),'secondary'));root.prepend(box);
+ }
+
  if(!data?.isOwner||c.coachOptIn)root.prepend(share);
  if(!data?.isOwner||c.aiOptIn)root.prepend(clientAIConsentPanel(c));
  root.prepend(clientRecoveryPanel(c));

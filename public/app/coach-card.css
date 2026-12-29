@@ -35,3 +35,14 @@
 #coach .coach-booking-row strong{font-size:14px}
 #coach .coach-booking-row button{min-height:44px}
 #coach .coach-strength-progress:empty{display:none}
+
+/* Trainer progress and library: compact wrapping controls for narrow phones. */
+.coach-athlete-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}
+.coach-athlete-tabs>button{flex:1 1 auto;min-width:0;padding:10px 9px;font-size:13px;white-space:nowrap}
+.coach-athlete-tabs>button.active{background:#ffd400;color:#101010;border-color:#ffd400}
+.coach-athlete-content{display:grid;gap:10px;min-width:0}
+.coach-athlete-plot{display:grid;gap:8px;min-width:0}
+.coach-athlete-content img{display:block;max-width:100%;height:auto;border-radius:12px}
+.coach-template-clients{display:grid;gap:6px;max-height:250px;overflow:auto;margin:12px 0}
+.coach-template-clients label{display:flex;align-items:center;gap:10px;padding:8px;border-bottom:1px solid #ffffff18}
+.coach-template-clients input[type=checkbox]{width:20px;min-width:20px;height:20px;accent-color:#ffd400}

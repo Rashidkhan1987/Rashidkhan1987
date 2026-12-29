@@ -245,7 +245,7 @@ test('daily workspace includes completed, pending, future and missed bookings an
 });
 test('template library uses existing templates, prompts for exact recipient and clears strength weights only on confirmed assignment',()=>{
  const {ctx,root,run,actions}=fixture();
- run("coachOpenTab('programs')");find(root,'Мои шаблоны').click();assert.ok(has(root,'Мои шаблоны'));assert.ok(has(root,'База'));assert.ok(has(root,'Беговая'));
+ run("coachOpenTab('programs')");find(root,'Мои шаблоны').click();assert.ok(has(root,'Библиотека тренера'));assert.ok(has(root,'База'));assert.ok(has(root,'Беговая'));
  const item=all(root,n=>n.classes.has('coach-template-card'))[0];find(item,'Выбрать клиента').click();
  const form=all(root,n=>n.tag==='form')[0],select=all(form,n=>n.tag==='select')[0];select.value='b000000000000002';
  ctx.window.confirm=()=>false;form.listeners.submit({preventDefault(){}});assert.equal(actions.length,0);

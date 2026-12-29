@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac,randomUUID} from 'node:crypto';
-import {coachDashboard,coachFinanceHistory,coachAction,coachClientPhoto,coachStrengthProgress,coachRefineDay,coachInsights} from '../lib/coachapp.mjs';
+import {coachDashboard,coachFinanceHistory,coachAction,coachClientPhoto,coachStrengthProgress,coachAthleteProgress,coachRefineDay,coachInsights} from '../lib/coachapp.mjs';
 import {miniDashboard} from '../lib/miniapp.mjs';
 import {clubPath,clubUpdate} from '../lib/club.mjs';
 import {loadFinance,account,financePath,financeMonth,monthlyReport,financeDailyIndex,financeCurrentPeriods,financeMonthSeries} from '../lib/finance.mjs';
@@ -17,7 +17,7 @@ test('owner only, signed Telegram non-owner cannot access or mutate coach API',(
  try{
   const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id:1})});
   p.set('hash',createHmac('sha256',createHmac('sha256','WebAppData').update(token).digest()).update([...p].map(([k,v])=>k+'='+v).join('\n')).digest('hex'));
-  for(const action of ['coach_dashboard','coach_finance_history','coach_action','coach_strength_progress','coach_refine_day','coach_weekly_report','coach_insights']){const r=await handler.fetch(new Request('https://test.example/api/miniapp',{method:'POST',body:JSON.stringify({initData:p.toString(),action,op:'new_client',id:99,confirm:true})}));assert.equal(r.status,403);assert.equal(r.headers.get('cache-control'),'no-store');assert.deepEqual(Object.keys(await r.json()),['error'])}
+  for(const action of ['coach_dashboard','coach_finance_history','coach_action','coach_strength_progress','coach_athlete_progress','coach_refine_day','coach_weekly_report','coach_insights']){const r=await handler.fetch(new Request('https://test.example/api/miniapp',{method:'POST',body:JSON.stringify({initData:p.toString(),action,op:'new_client',id:99,confirm:true})}));assert.equal(r.status,403);assert.equal(r.headers.get('cache-control'),'no-store');assert.deepEqual(Object.keys(await r.json()),['error'])}
  }finally{if(oldToken===undefined)delete process.env.TELEGRAM_BOT_TOKEN;else process.env.TELEGRAM_BOT_TOKEN=oldToken;if(oldEnv===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=oldEnv}
 }));
 test('manual card created once, no duplicate by name, finance idempotency and attendance shared with bot',()=>withOwner(async()=>{
@@ -463,4 +463,43 @@ test('HYROX revision rejects stale drafts and copied plan can clear source loads
  assert.equal(second.coach.clients.find(c=>c.code===b).hyroxPlan.days[0].blocks[0].load,null);
  assert.equal(second.coach.clients.find(c=>c.code===a).hyroxPlan.days[0].blocks[0].load,9);
  assert.equal(second.coach.clients.find(c=>c.code===a).hyroxPlan.id,pid);
+}));
+
+test('running library stores only plans, applies a relative week to multiple clients atomically and never overwrites results',()=>withOwner(async()=>{
+ const {db,run}=fake();
+ for(const name of ['Алекс','Борис','Виктор'])await run('new_client',{name,nonce:randomUUID()});
+ let [a,b,c]=(await coachDashboard(token,99,db)).clients;
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Sakhalin',year:'numeric',month:'2-digit',day:'2-digit'}).format(Date.now());
+ const start=new Date(Date.parse(today)+7*86400000).toISOString().slice(0,10);
+ await run('run_workout_save',{code:a.code,expectedVersion:a.runVersion,date:today,type:'easy',km:5,minutes:30});
+ a=(await coachDashboard(token,99,db)).clients[0];
+ await run('run_workout_result',{code:a.code,expectedVersion:a.runVersion,originalDate:today,actualKm:5,actualMinutes:28,resultNote:'private'});
+ const saved=await run('template_save',{code:a.code,kind:'running',name:'Бег',startDate:today}),t=saved.coach.templates[0];
+ assert.equal(t.plan.workouts[0].offset,0);assert.equal(t.plan.workouts[0].result,undefined);assert.ok(!JSON.stringify(t).includes('private'));
+ const targets=[b,c].map(x=>({code:x.code,expectedVersion:x.runVersion}));
+ await run('run_workout_save',{code:c.code,expectedVersion:c.runVersion,date:start,type:'easy',km:3});
+ c=(await coachDashboard(token,99,db)).clients[2];
+ targets[1].expectedVersion=c.runVersion;
+ await assert.rejects(run('template_apply_many',{kind:'running',templateId:t.id,revision:t.revision,startDate:start,targets}),{status:409});
+ assert.equal((await coachDashboard(token,99,db)).clients[1].runWorkouts.length,0);
+ const later=new Date(Date.parse(start)+7*86400000).toISOString().slice(0,10);
+ const applied=await run('template_apply_many',{kind:'running',templateId:t.id,revision:t.revision,startDate:later,targets});
+ assert.equal(applied.coach.clients[1].runWorkouts[0].date,later);assert.equal(applied.coach.clients[2].runWorkouts.length,2);
+ const renamed=await run('template_edit',{kind:'running',templateId:t.id,revision:t.revision,name:'Неделя бега'});
+ assert.equal(renamed.coach.templates[0].name,'Неделя бега');
+ await assert.rejects(run('template_edit',{kind:'running',templateId:t.id,revision:t.revision,name:'Старый'}),{status:409});
+}));
+
+test('athlete HYROX details require separate revocable permission and never contain personal notes',()=>withOwner(async()=>{
+ const {db}=fake();await clubUpdate({callback_query:{id:'x',data:'club:join',from:{id:1},message:{chat:{type:'private',id:1},message_id:1}}},token,{db,send:async()=>({}),adminId:99});
+ const code=(await coachDashboard(token,99,db)).clients[0].code;
+ const row=await db.read(clubPath(token)),date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Sakhalin',year:'numeric',month:'2-digit',day:'2-digit'}).format(Date.now());
+ row.profile.members[code].hyrox=[{date,benchmark:'push',seconds:100,load:50,text:'private'},{date,benchmark:'push',seconds:90,load:60,text:'private'}];await db.write(clubPath(token),row.profile,row.etag);
+ await assert.rejects(coachAthleteProgress(token,99,{code,mode:'hyrox'},db),{status:403});
+ await communityAction(token,1,'community_coach_hyrox',{enabled:true,confirm:true},{db});
+ const result=await coachAthleteProgress(token,99,{code,mode:'hyrox'},db);
+ assert.equal(result.results.length,2);assert.notEqual(result.results[0].key,result.results[1].key);assert.ok(!JSON.stringify(result).includes('private'));
+ await assert.rejects(coachAthleteProgress(token,99,{code,mode:'body'},db),{status:403});
+ await communityAction(token,1,'community_coach_hyrox',{enabled:false,confirm:true},{db});
+ await assert.rejects(coachAthleteProgress(token,99,{code,mode:'hyrox'},db),{status:403});
 }));

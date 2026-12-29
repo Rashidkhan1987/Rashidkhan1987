@@ -1,6 +1,7 @@
 import {starsAction} from '../lib/gforce-stars.mjs';
 import {telegram} from '../lib/bot.mjs';
 import {vpnAction,VPNError} from '../lib/gforce.mjs';
+import {PersonalError} from '../lib/personal.mjs';
 import {administratorId} from '../lib/privacy.mjs';
 import {storage} from '../lib/memory.mjs';
 import {clubPath} from '../lib/club.mjs';
@@ -10,7 +11,7 @@ import {communityAction,CommunityError} from '../lib/community.mjs';
 import {aiProgramAction} from '../lib/ai-program.mjs';
 import {planSolo,journalDashboard,journalAction,JournalError} from '../lib/journal.mjs';
 import {validateInitData,miniDashboard,miniAction,limitedDashboard} from '../lib/miniapp.mjs';
-import {coachAIUsage,coachDashboard,coachFinanceHistory,coachAction,coachClientPhoto,coachStrengthProgress,coachRefineDay,coachWeeklyReport,coachInsights,CoachError} from '../lib/coachapp.mjs';
+import {coachAIUsage,coachDashboard,coachFinanceHistory,coachAction,coachClientPhoto,coachStrengthProgress,coachAthleteProgress,coachRefineDay,coachWeeklyReport,coachInsights,CoachError} from '../lib/coachapp.mjs';
 import {hyroxDashboard,hyroxAction,HyroxError} from '../lib/hyrox.mjs';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
 export default {async fetch(request){
@@ -38,6 +39,7 @@ export default {async fetch(request){
   if(body.action==='coach_memory')return json(await coachMemory(token,user.id,body.code));
   if(body.action==='coach_refine_day')return json(await coachRefineDay(token,user.id,body));
   if(body.action==='coach_client_photo')return json(await coachClientPhoto(token,user.id,body.code,{checkOnly:body.checkOnly===true,versioned:body.versioned===true,knownRevision:typeof body.knownRevision==='string'?body.knownRevision:null}));
+  if(body.action==='coach_athlete_progress')return json(await coachAthleteProgress(token,user.id,body));
   if(body.action==='coach_strength_progress')return json(await coachStrengthProgress(token,user.id,body.code));
   if(body.action==='coach_weekly_report')return json(await coachWeeklyReport(token,user.id,body.code,body.period));
   if(body.action==='coach_insights')return json(await coachInsights(token,user.id,body));
@@ -45,7 +47,7 @@ export default {async fetch(request){
   if(body.action==='coach_dashboard')return json({coach:await coachDashboard(token,user.id)});
   if(body.action==='coach_finance_history')return json(await coachFinanceHistory(token,user.id,body));
   if(body.action==='coach_action')return json(await coachAction(token,user.id,body));
-  if(['community_dashboard','community_rank','community_coach','community_coach_strength','community_coach_photo','community_coach_recovery','community_coach_ai','community_recovery_save','community_recovery_clear','community_publish'].includes(body.action))return json(await communityAction(token,user.id,body.action,body));
+  if(['community_dashboard','community_rank','community_coach','community_coach_strength','community_coach_hyrox','community_coach_body','community_coach_progress_photo','community_coach_photo','community_coach_recovery','community_coach_ai','community_recovery_save','community_recovery_clear','community_publish'].includes(body.action))return json(await communityAction(token,user.id,body.action,body));
   if(body.action==='dashboard'){
    try{return json({dashboard:await miniDashboard(token,user.id)})}
    catch{console.error('Dashboard unavailable, using local mode');return json({dashboard:limitedDashboard(token,user.id)})}
@@ -57,5 +59,5 @@ export default {async fetch(request){
   if(!['join','move','book','cancel','remind_on','remind_off'].includes(body.action))return json({error:'Неизвестное действие'},400);
   if(body.action==='join'&&body.consent!==true)return json({error:'Необходимо согласие'},400);
   return json(await miniAction(token,user.id,body.action,body.slot));
- }catch(e){if(e instanceof VPNError||e instanceof RequestBodyError)return json({error:e.message},e.status);if(e instanceof MemoryError||e instanceof CommunityError||e instanceof CoachError||e instanceof HyroxError||e instanceof JournalError)return json({error:e.message},e.status);console.error('Mini app request failed',e instanceof TypeError?'type':e instanceof RangeError?'range':'request');return json({error:'Не удалось выполнить запрос. Обнови экран и попробуй ещё раз.'},503)}
+ }catch(e){if(e instanceof VPNError||e instanceof RequestBodyError)return json({error:e.message},e.status);if(e instanceof MemoryError||e instanceof CommunityError||e instanceof CoachError||e instanceof HyroxError||e instanceof JournalError||e instanceof PersonalError)return json({error:e.message},e.status);console.error('Mini app request failed',e instanceof TypeError?'type':e instanceof RangeError?'range':'request');return json({error:'Не удалось выполнить запрос. Обнови экран и попробуй ещё раз.'},503)}
 }};
