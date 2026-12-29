@@ -46,3 +46,12 @@ test('create, save actual result, undo, delete',()=>{
  buttons['Отменить запись за сегодня']();assert.equal(stored.logs.length,0);
  buttons['Удалить план и результаты']();assert.equal(stored,null);
 });
+
+test('coach assignment takes priority over local plan, rest and logged result are independent',()=>{
+ const c=vm.createContext({data:{runWorkouts:[{date:date(0),type:'interval',km:7.5,minutes:40,pace:'5:20',details:'Разминка\nИнтервалы'},{date:date(1),type:'rest',km:null,minutes:null,pace:'',details:''},{date:date(2),type:'easy',km:5,minutes:null,pace:'',details:'',result:{km:5,minutes:25,note:'Готово'}}]}});
+ vm.runInContext(readFileSync('public/app/runner.js','utf8'),c);
+ const today=c.runnerToday(date(0));assert.equal(today.assigned,true);assert.equal(today.km,7.5);assert.equal(today.stages.length,2);
+ assert.match(c.runnerToday(date(1)).title,/Отдых/);assert.equal(c.runnerToday(date(1)).stages.length,0);
+ assert.match(c.runnerToday(date(2)).desc,/5:00\/км/);assert.equal(c.runnerToday(date(2)).stages.length,0);
+ assert.equal(c.runnerToday(date(3)),null);
+});

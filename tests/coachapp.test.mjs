@@ -299,3 +299,35 @@ test('owner enters historical payments and methods, independently saves individu
  const ledger=structuredClone(await db.read(financePath(token)));
  await run('tariff_clear',{code});assert.equal((await coachDashboard(token,99,db)).clients[0].tariff,null);assert.deepEqual(await db.read(financePath(token)),ledger);assert.equal(sent.length,0);
 }));
+
+test('trainer creates dated running plans and results privately, without changing strength or finance',()=>withOwner(async()=>{
+ const {db,run,sent}=fake();
+ for(const id of [1,2])await clubUpdate({callback_query:{id:'x',data:'club:join',from:{id},message:{chat:{type:'private',id},message_id:1}}},token,{db,send:async()=>({}),adminId:99});
+ const code=createHmac('sha256',token).update('club-member/v1:1').digest('hex').slice(0,16);
+ const get=async()=>(await coachDashboard(token,99,db)).clients.find(c=>c.code===code);
+ const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Sakhalin',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const tomorrow=new Date(Date.parse(date)+86400000).toISOString().slice(0,10);
+ await run('training_plan',{code,title:'Силовая',days:[{title:'Ноги',exercises:[{name:'Присед',sets:3,reps:8,weight:0}]}]});
+ await run('pack',{code,nonce:randomUUID(),units:'5',price:'5000',paid:'5000'});
+ const before=await get(),ledger=structuredClone(await db.read(financePath(token))),notifications=sent.length;
+ const workout={code,date,type:'interval',km:'7.5',minutes:'40',pace:'5:20',details:'Разминка 2 км\n5 × 600 м',expectedVersion:before.runVersion,originalDate:null};
+ await assert.rejects(coachAction(token,2,{...workout,op:'run_workout_save',confirm:true},{db}),{status:403});
+ await assert.rejects(run('run_workout_save',{...workout,date:'2026-02-30'}),{status:400});
+ await run('run_workout_save',workout);
+ let saved=await get();assert.equal(saved.runWorkouts[0].km,7.5);assert.equal(saved.runWorkouts[0].details,workout.details);
+ await assert.rejects(run('run_workout_save',workout),{status:409});
+ await assert.rejects(run('run_workout_save',{...workout,expectedVersion:saved.runVersion}),{status:409});
+ await run('run_workout_save',{code,date:tomorrow,type:'rest',expectedVersion:saved.runVersion});
+ saved=await get();assert.equal(saved.runWorkouts.length,2);
+ await assert.rejects(run('run_workout_result',{code,originalDate:tomorrow,expectedVersion:saved.runVersion,actualKm:'7',actualMinutes:'40'}),{status:400});
+ await run('run_workout_result',{code,originalDate:date,expectedVersion:saved.runVersion,actualKm:'7.25',actualMinutes:'42',resultNote:'Готово'});
+ saved=await get();assert.deepEqual(saved.runWorkouts[0].result,{km:7.25,minutes:42,note:'Готово'});
+ assert.deepEqual((await miniDashboard(token,1,db)).runWorkouts,saved.runWorkouts);
+ assert.deepEqual((await miniDashboard(token,2,db)).runWorkouts,[]);assert.deepEqual((await miniDashboard(token,3,db)).runWorkouts,[]);
+ assert.deepEqual(saved.trainingPlan,before.trainingPlan);assert.equal(saved.units,5);
+ await run('run_workout_result_clear',{code,originalDate:date,expectedVersion:saved.runVersion});
+ saved=await get();assert.equal(saved.runWorkouts[0].result,undefined);
+ await run('run_workout_delete',{code,originalDate:date,expectedVersion:saved.runVersion});
+ assert.equal((await get()).runWorkouts[0].date,tomorrow);
+ assert.deepEqual(await db.read(financePath(token)),ledger);assert.equal(sent.length,notifications);
+}));

@@ -31,19 +31,20 @@ function calendarDays(start){
   if(tg?.showConfirm)tg.showConfirm(prompt,ok=>{if(ok)send()});else if(confirm(prompt))send();
  };
  for(let i=0;i<7;i++){
-  const at=start+i*dayms,d=dayKey(at),plans=(a.planned||[]).filter(x=>x.date===d);
+  const at=start+i*dayms,d=dayKey(at),plans=(a.planned||[]).filter(x=>x.date===d),assigned=data.runWorkouts?.find(x=>x.date===d);
   const done=[['strength','Силовые'],['hyrox','HYROX'],['visits','С тренером']].filter(([key])=>(!owner||key!=='visits')&&a[key]?.includes(d)).map(x=>x[1]);
-  if(typeof runnerProfile!=='undefined'&&runnerProfile?.logs.some(x=>x.date===d))done.push('Бег');
+  if(assigned?.result||typeof runnerProfile!=='undefined'&&runnerProfile?.logs.some(x=>x.date===d))done.push('Бег');
   const marked=plans.some(x=>x.done)||done.length>0;
   const booked=!owner&&data.slots.some(x=>x.mine&&dayKey(x.at)===d);
   const label=date(at,{weekday:'short'})+'\n'+d.slice(-2);
-  const button=calButton(label+(marked?' ✓':booked||plans.length?' •':''),()=>{pickedDay=pickedDay===d?null:d;buildSlots()});
+  const button=calButton(label+(marked?' ✓':booked||plans.length||assigned&&assigned.type!=='rest'?' •':''),()=>{pickedDay=pickedDay===d?null:d;buildSlots()});
   button.className=[marked?'finished':'',d===today?'today':'',pickedDay===d?'picked':''].join(' ');
   button.setAttribute('aria-pressed',String(pickedDay===d));days.append(button);
   if(pickedDay&&pickedDay!==d)continue;
-  if(done.length||plans.length||pickedDay){
+  if(done.length||plans.length||assigned||pickedDay){
    const row=document.createElement('div');row.className='cal-entry';
    const title=document.createElement('strong');title.textContent=date(at,{day:'numeric',month:'short'})+(done.length?' · ✓ '+done.join(', '):'');row.append(title);
+   if(assigned){const line=document.createElement('div');line.textContent=(assigned.result?'✓ ':'')+(assigned.type==='rest'?'Отдых · тренер':'Бег · тренер')+(assigned.km!=null?' · '+assigned.km+' км':'');row.append(line)}
    for(const x of plans){
     if(done.includes(x.kind))continue;
     const line=document.createElement('div');line.textContent=(x.done?'✓ ':'План · ')+x.kind;
@@ -51,7 +52,7 @@ function calendarDays(start){
     line.append(calButton('Убрать',()=>change('solo_remove',d,x.kind)));row.append(line);
    }
    if(pickedDay&&data.member&&d>=today&&at<Date.parse(today+'T00:00:00+11:00')+90*dayms&&!moving){
-    const choices=['Силовые','HYROX','Бег'].filter(k=>!plans.some(x=>x.kind===k)&&!done.includes(k));
+    const choices=['Силовые','HYROX','Бег'].filter(k=>!plans.some(x=>x.kind===k)&&!done.includes(k)&&!(k==='Бег'&&assigned));
     if(choices.length){
      const line=document.createElement('div');line.textContent='Самостоятельно';
      for(const kind of choices)line.append(calButton('+ '+kind,()=>change('solo_add',d,kind)));row.append(line);
@@ -165,7 +166,7 @@ async function request(action,extra={}){
   status(e.message||'Не удалось подключиться.');$('refresh').hidden=false
  }finally{busy=false;$('refresh').disabled=false;render()}
 }
-for(const b of document.querySelectorAll('[data-tab]'))b.addEventListener('click',()=>{if(b.dataset.tab==='schedule'){moving=null;pickedDay=null;week=0;if(data)buildSlots();if(tg?.initData)request('dashboard')}selectTab(b.dataset.tab)});
+for(const b of document.querySelectorAll('[data-tab]'))b.addEventListener('click',()=>{if(b.dataset.tab==='run'&&tg?.initData&&runIndex<0&&!busy)request('dashboard');if(b.dataset.tab==='schedule'){moving=null;pickedDay=null;week=0;if(data)buildSlots();if(tg?.initData)request('dashboard')}selectTab(b.dataset.tab)});
 $('prev').addEventListener('click',()=>{changeWeek(Math.max(-12,week-1))});$('next').addEventListener('click',()=>{changeWeek(Math.min(12,week+1))});
 $('refresh').addEventListener('click',()=>request('dashboard'));$('consent').addEventListener('change',()=>{$('join').disabled=busy||!$('consent').checked});
 $('join').addEventListener('click',()=>request('join',{consent:$('consent').checked}));
@@ -178,7 +179,7 @@ else{tg.ready();try{tg.expand();tg.setHeaderColor('#0d0d0d');tg.setBackgroundCol
 
 $('quick-ai').addEventListener('click',()=>openJournalAI());
 document.addEventListener?.('visibilitychange',()=>{
- if(!document.hidden&&tg?.initData&&!busy&&['home','schedule'].includes(tab))request('dashboard');
+ if(!document.hidden&&tg?.initData&&!busy&&(['home','schedule'].includes(tab)||tab==='run'&&runIndex<0))request('dashboard');
 });
 function dailyRun(at){
  const day=Date.parse(dayKey(at))/dayms;
@@ -213,7 +214,7 @@ function dailyRun(at){
  'Заминка · 5 мин — перейди на шаг и постепенно замедляйся до спокойного дыхания.'
  ]};
 }
-let runStages=[],runIndex=-1,runDay='';
+let runStages=[],runIndex=-1,runDay='',runSignature='';
 function drawStages(){
  $('run-list').replaceChildren();
  runStages.forEach((stage,i)=>{const li=document.createElement('li');li.textContent=stage;li.classList.toggle('current',i===runIndex);$('run-list').append(li)});
@@ -221,8 +222,9 @@ function drawStages(){
 function refreshRun(at=Date.now()){
  const key=dayKey(at),plan=(typeof runnerToday==='function'&&runnerToday(key))||dailyRun(at);
  $('run-summary').textContent=runIndex>=0?'Продолжить тренировку':plan.title;
- if(runDay===key||runIndex>=0)return;
- runDay=key;runStages=plan.stages;if(typeof renderRunner==='function')renderRunner(key,plan);
+ const signature=JSON.stringify([plan,data?.runWorkouts||[]]);
+ if(runDay===key&&runSignature===signature||runIndex>=0)return;
+ runDay=key;runSignature=signature;runStages=plan.stages;if(typeof renderRunner==='function')renderRunner(key,plan);
  $('run-date').textContent=date(at,{weekday:'long',day:'numeric',month:'long'})+' · Сахалин';
  $('run-title').textContent=plan.title;$('run-desc').textContent=plan.desc;
  $('run-start').hidden=$('run-hint').hidden=!runStages.length;

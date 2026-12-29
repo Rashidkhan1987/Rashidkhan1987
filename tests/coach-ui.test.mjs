@@ -405,3 +405,20 @@ test('individual tariff prefills editable package, custom amount/date/method and
  inputs[2].value='13000';form.listeners.submit({preventDefault(){}});assert.equal(actions.length,1);
  find(root,'Отмена').click();find(root,'Удалить тариф').click();assert.equal(actions[1].op,'tariff_clear');
 });
+
+test('running direction supports manual plan and result for only selected client',()=>{
+ const {root,run,ctx,actions}=fixture();
+ run("model.clients[0].runVersion='v1';model.clients[0].runWorkouts=[];openCoachClient(model.clients[0].code,'plans')");
+ assert.ok(find(root,'Бег'));find(root,'Бег').click();assert.ok(has(root,'Беговых тренировок пока нет.'));
+ find(root,'＋ Добавить беговую тренировку').click();
+ const form=all(root,n=>n.tag==='form')[0],inputs=all(form,n=>n.tag==='input'),select=all(form,n=>n.tag==='select')[0];
+ assert.equal(inputs[0].value,'2026-12-28');select.value='interval';inputs[1].value='7.5';inputs[2].value='40';inputs[3].value='5:20';
+ all(form,n=>n.tag==='textarea')[0].value='Разминка, интервалы, заминка';
+ ctx.window.confirm=()=>false;form.listeners.submit({preventDefault(){}});assert.equal(actions.length,0);
+ ctx.window.confirm=()=>true;form.listeners.submit({preventDefault(){}});assert.equal(actions[0].op,'run_workout_save');
+ assert.equal(actions[0].b.code,'a000000000000001');assert.equal(actions[0].b.expectedVersion,'v1');assert.equal(actions[0].b.km,'7.5');
+ run("model.clients[0].runWorkouts=[{date:'2026-12-28',type:'interval',km:7.5,minutes:40,pace:'5:20',details:'Разминка'}];model.clients[0].runVersion='v2';coachEditor=null;renderCoach()");
+ find(root,'Записать результат').click();const result=all(root,n=>n.tag==='form')[0],actual=all(result,n=>n.tag==='input');
+ actual[0].value='7.25';actual[1].value='42';result.listeners.submit({preventDefault(){}});
+ assert.equal(actions[1].op,'run_workout_result');assert.equal(actions[1].b.originalDate,'2026-12-28');assert.equal(actions[1].b.expectedVersion,'v2');assert.equal(actions[1].b.actualKm,'7.25');
+});

@@ -1,13 +1,14 @@
 'use strict';
 const clubDate=(key,n)=>new Date(Date.parse(key)+n*86400000).toISOString().slice(0,10);
 function balancedDay(key,source=data,runner=runnerProfile,replacing=false){
- const a=source?.activity||{},race=a.raceDate;
+ const a=source?.activity||{},race=a.raceDate,assigned=source?.runWorkouts?.find(w=>w.date===key);
  const left=race?(Date.parse(race)-Date.parse(key))/86400000:Infinity;
  const manual=(a.planned||[]).filter(x=>x.date===key);
- const done=[a.strength?.includes(key)&&'Силовые',a.hyrox?.includes(key)&&'HYROX',a.visits?.includes(key)&&'Тренер',runner?.logs.some(x=>x.date===key)&&'Бег',...manual.filter(x=>x.done).map(x=>x.kind)].filter(Boolean);
+ const done=[a.strength?.includes(key)&&'Силовые',a.hyrox?.includes(key)&&'HYROX',a.visits?.includes(key)&&'Тренер',(assigned?.result||runner?.logs.some(x=>x.date===key))&&'Бег',...manual.filter(x=>x.done).map(x=>x.kind)].filter(Boolean);
  if(done.length)return {kind:'done',label:'Готово · '+[...new Set(done)].join(', ')};
  if(source?.slots?.some(s=>s.mine&&dayKey(s.at)===key))return {kind:'coach',label:'Запись к тренеру'};
  if(left===0)return {kind:'race',label:'Старт HYROX'};
+ if(assigned)return assigned.type==='rest'?{kind:'recover',label:'Отдых · тренер'}:{kind:'run',label:'Бег · тренер',hard:['interval','tempo','long'].includes(assigned.type)};
  if(left>=-1&&left<=2)return {kind:'recover',label:'Отдых рядом со стартом'};
  if(manual.length)return {kind:'manual',label:manual.map(x=>x.kind).join(' + ')+' · свой план'};
  if(left>2&&left<=7)return {kind:'recover',label:'Подводка · лёгкое движение'};
@@ -89,8 +90,7 @@ function balanceControls(form,days,goal,level){
 }
 function updateClubRun(){
  if(!data||runIndex>=0)return;
- const key=dayKey(Date.now()),next=runnerToday(key)||dailyRun(Date.now());
- if(next.title!==$('run-title').textContent){runDay='';refreshRun()}
+ refreshRun();
 }
 function syncClubRace(h){
  if(!data?.activity||!h)return;

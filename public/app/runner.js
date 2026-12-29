@@ -29,7 +29,17 @@ function runningSession(p,key){
  'Заминка · 5 минут ходьбы. При боли или головокружении остановись.'];
  return {title:type+' · '+runKm(km),desc,stages,week,km,long,canGrow:long&&!reduced&&week%4!==3&&recent.length>=p.days-1&&recent.every(x=>x.km>=x.target*.9)};
 }
+const assignedRunLabel=type=>({easy:'Лёгкий бег',interval:'Интервалы',tempo:'Темповый бег',long:'Длительный бег',rest:'Отдых',other:'Беговая тренировка'}[type]||'Бег');
+function coachAssignedRun(w){
+ const metrics=[w.km!=null?runKm(w.km):null,w.minutes!=null?w.minutes+' мин':null,w.pace?w.pace+' /км':null].filter(Boolean);
+ const title=assignedRunLabel(w.type)+(metrics.length?' · '+metrics.join(' · '):'');
+ if(w.result){const seconds=Math.round(w.result.minutes*60/w.result.km);return {title:'Выполнено · '+runKm(w.result.km),desc:'Результат тренера: '+w.result.minutes+' мин · '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+'/км'+(w.result.note?' · '+w.result.note:''),stages:[],assigned:true,week:0}}
+ if(w.type==='rest')return {title:'Отдых · план тренера',desc:w.details||'Тренер назначил день отдыха.',stages:[],assigned:true,week:0};
+ const stages=w.details?w.details.split(/\r?\n/).map(x=>x.trim()).filter(Boolean):[title];
+ return {title,desc:'Назначено тренером.',stages,assigned:true,week:0,km:w.km??undefined,canGrow:false};
+}
 function runnerToday(key){
+ const assigned=data?.runWorkouts?.find(w=>w.date===key);if(assigned)return coachAssignedRun(assigned);
  const own=runnerProfile&&runningSession(runnerProfile,key);
  if(typeof balancedDay!=='function'||!data||own&&!own.km)return own;
  const slot=balancedDay(key);
@@ -62,10 +72,16 @@ function runnerStep(done,key){
 function renderRunner(key,plan){
  const root=$('run-options'),log=$('run-log'),p=runnerProfile;
  root.replaceChildren();log.replaceChildren();root.hidden=log.hidden=false;
+ const scheduled=(data?.runWorkouts||[]).filter(w=>w.date>=key);
+ if(scheduled.length){
+  const panel=el('details',undefined,'panel food-summary'),items=scheduled;panel.append(el('summary','План тренера · '+scheduled.length));
+  for(const w of items){const row=el('div',undefined,'coach-assigned-run');row.append(el('strong',w.date.split('-').reverse().join('.')+' · '+assignedRunLabel(w.type)),el('small',[w.km!=null?runKm(w.km):null,w.minutes!=null?w.minutes+' мин':null,w.pace?w.pace+' /км':null,w.result?'Выполнено':null].filter(Boolean).join(' · '),'muted'));if(w.details)row.append(el('p',w.details,'coach-run-details'));panel.append(row)}
+  root.append(panel);
+ }
  if(!runnerKey)return;
  const error=el('p',undefined,'muted');error.id='runner-error';error.setAttribute('role','status');
  const box=el('details',undefined,'panel food-summary'),form=el('form',undefined,'hy-form');
- box.append(el('summary',p?'Цель '+runKm(p.goal)+' · Неделя '+(plan.week+1)+' · '+p.days+' раза в неделю':'Мой план · 5, 10 или 21 км'),form);
+ box.append(el('summary',p?'Цель '+runKm(p.goal)+' · Неделя '+(runningSession(p,key).week+1)+' · '+p.days+' раза в неделю':'Мой план · 5, 10 или 21 км'),form);
  root.append(box,error);
  function select(label,list,current){
   const wrap=el('label',label),input=el('select');

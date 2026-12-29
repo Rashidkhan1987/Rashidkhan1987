@@ -51,8 +51,8 @@ function editor(){
  const form=el('form',undefined,'coach-form'),inputs={};
  for(const field of fields){
   const lab=el('label',field.label),input=el(field.options?'select':field.multiline?'textarea':'input');
-  if(field.options){for(const [value,name] of field.options){const option=el('option',name);option.value=value;input.append(option)}}else if(!field.multiline){input.type=field.type||'text';if(field.type==='number'){input.min=field.min??0;input.max=field.max??1000000;input.step=1}else if(field.type==='date'){input.min=field.min;input.max=field.max}}
-  input.required=true;if(field.maxLength)input.maxLength=field.maxLength;if(field.placeholder)input.placeholder=field.placeholder;if(field.value!==undefined)input.value=field.value;inputs[field.key]=input;lab.append(input);form.append(lab);
+  if(field.options){for(const [value,name] of field.options){const option=el('option',name);option.value=value;input.append(option)}}else if(!field.multiline){input.type=field.type||'text';if(field.type==='number'){input.min=field.min??0;input.max=field.max??1000000;input.step=field.step??1}else if(field.type==='date'){input.min=field.min;input.max=field.max}}
+  input.required=field.required!==false;if(field.maxLength)input.maxLength=field.maxLength;if(field.placeholder)input.placeholder=field.placeholder;if(field.value!==undefined)input.value=field.value;inputs[field.key]=input;lab.append(input);form.append(lab);
  }
  if(op==='pack'){
   const balance=el('div',undefined,'coach-payment-preview'),amount=el('strong');
@@ -70,7 +70,7 @@ function editor(){
    if(values.kind==='strength'&&Object.hasOwn(target,'trainingPlanVersion'))values.expectedPlanVersion=target.trainingPlanVersion;
    if(values.kind==='hyrox')values.expectedPlanId=target.hyroxPlan?.id??null;
   }
-  const message=op==='contact'?'Отправить сообщение клиенту «'+title+'» через бота?':op==='pack'?'Добавить абонемент клиенту «'+clientName(values.code)+'»: '+values.units+' занятий, '+values.price+' ₽, получено '+values.paid+' ₽'+financeConfirmDetails(values)+'?':op==='payment'?'Записать фактически полученные '+values.paid+' ₽ от клиента «'+clientName(values.code)+'»'+financeConfirmDetails(values)+'?':op==='tariff_set'?'Сохранить тариф клиента «'+clientName(values.code)+'»: '+values.units+' занятий за '+values.price+' ₽? Оплата не записывается.':op==='book'?'Подтвердить согласованную запись?':op==='move'?'Подтвердить согласованный перенос?':op==='template_apply'?'Назначить шаблон клиенту «'+clientName(values.code)+'»? Текущая программа этого направления будет заменена. '+(values.clearWeights?'Силовые веса будут пустыми.':'Проверь параметры перед назначением.'):op==='template_save'?'Сохранить программу клиента «'+clientName(values.code)+'» как шаблон?':'Сохранить изменения?';
+  const message=op==='run_workout_save'?'Сохранить беговую тренировку клиента «'+clientName(values.code)+'» на '+values.date+'?':op==='run_workout_result'?'Записать результат пробежки клиента «'+clientName(values.code)+'»? Абонемент не изменится.':op==='contact'?'Отправить сообщение клиенту «'+title+'» через бота?':op==='pack'?'Добавить абонемент клиенту «'+clientName(values.code)+'»: '+values.units+' занятий, '+values.price+' ₽, получено '+values.paid+' ₽'+financeConfirmDetails(values)+'?':op==='payment'?'Записать фактически полученные '+values.paid+' ₽ от клиента «'+clientName(values.code)+'»'+financeConfirmDetails(values)+'?':op==='tariff_set'?'Сохранить тариф клиента «'+clientName(values.code)+'»: '+values.units+' занятий за '+values.price+' ₽? Оплата не записывается.':op==='book'?'Подтвердить согласованную запись?':op==='move'?'Подтвердить согласованный перенос?':op==='template_apply'?'Назначить шаблон клиенту «'+clientName(values.code)+'»? Текущая программа этого направления будет заменена. '+(values.clearWeights?'Силовые веса будут пустыми.':'Проверь параметры перед назначением.'):op==='template_save'?'Сохранить программу клиента «'+clientName(values.code)+'» как шаблон?':'Сохранить изменения?';
   confirmCoach(message,()=>mutate(op,values))
  });wrap.append(form);return wrap;
 }
@@ -291,7 +291,7 @@ function coachPlanReview(c,now=Date.now()){
   if(!valid)result.push({kind,label,reason:'Дата проверки неизвестна'});
   else if(Date.parse(today)-Date.parse(at)>=28*dayms)result.push({kind,label,reason:'28+ дней с проверки'});
  }
- if(!c.trainingPlan&&!c.hyroxPlan)result.push({kind:'plans',label:'Программа',reason:'Нет назначенного плана'});
+ if(!c.trainingPlan&&!c.hyroxPlan&&!c.runWorkouts?.length)result.push({kind:'plans',label:'Программа',reason:'Нет назначенного плана'});
  return result;
 }
 function coachOpenTemplates(){
@@ -322,7 +322,7 @@ function renderCoachPrograms(root){
  search.type='search';search.placeholder='Найти клиента';search.setAttribute('aria-label','Поиск программы');root.append(search);
  const update=()=>{list.replaceChildren();const q=String(search.value||'').trim().toLowerCase();
   for(const c of clients.filter(x=>x.name.toLowerCase().includes(q))){
-   const b=btn(undefined,()=>openCoachClient(c.code,'plans'),'ca-record-row'),copy=el('span',undefined,'ca-record-meta');copy.append(el('strong',c.name),el('small',[c.trainingPlan?.title,c.hyroxPlan?.title].filter(Boolean).join(' · ')||'Нет назначенного плана'));b.append(copy,el('span','›'));list.append(b)
+   const b=btn(undefined,()=>openCoachClient(c.code,'plans'),'ca-record-row'),copy=el('span',undefined,'ca-record-meta');copy.append(el('strong',c.name),el('small',[c.trainingPlan?.title,c.hyroxPlan?.title,c.runWorkouts?.length?'Бег · '+c.runWorkouts.length:null].filter(Boolean).join(' · ')||'Нет назначенного плана'));b.append(copy,el('span','›'));list.append(b)
   }
   if(!list.children.length)list.append(empty('Клиенты не найдены.'));
  };
@@ -417,17 +417,60 @@ function renderClientOverview(c,root){
  const quick=el('div',undefined,'coach-client-quick-grid');
  quick.append(attendance,btn(c.trainingPlan?'Редактировать силовые':'＋ Силовая программа',()=>quickCoachPlan(c),'coach-client-quick-tile'),btn('＋ Записать',()=>quickCoachBook(c),'coach-client-quick-tile'),btn(c.debt>0?'Записать оплату':'＋ Абонемент',()=>quickCoachPayment(c),'coach-client-quick-tile'));
  root.append(quick);
- const shortcuts=el('div',undefined,'coach-client-shortcuts'),upcoming=clientUpcoming(c),planCount=Number(!!c.trainingPlan)+Number(!!c.hyroxPlan);
- shortcuts.append(clientLink('Программа тренировок',planCount?['','1 направление','2 направления'][planCount]+' · редактирование':'Назначить план','plans'),clientLink('Прогресс',c.strengthShared?'Рабочие веса и динамика':c.progress?'Сводка активности':'Доступ по согласию клиента','progress'),clientLink('Отчёт за неделю','Посещения и динамика по данным клиента','report'),clientLink('GS AI COACH','Анализ прогресса и восстановление','insights'),clientLink('Расписание',upcoming.length?cdate(upcoming[0].at):'Нет ближайших записей','schedule'),clientLink('Абонемент',c.debt>0?'К оплате '+rub(c.debt):'Оплата и история','billing'));
+ const shortcuts=el('div',undefined,'coach-client-shortcuts'),upcoming=clientUpcoming(c),planCount=Number(!!c.trainingPlan)+Number(!!c.hyroxPlan)+Number(!!c.runWorkouts?.length);
+ shortcuts.append(clientLink('Программа тренировок',planCount?['','1 направление','2 направления','3 направления'][planCount]+' · редактирование':'Назначить план','plans'),clientLink('Прогресс',c.strengthShared?'Рабочие веса и динамика':c.progress?'Сводка активности':'Доступ по согласию клиента','progress'),clientLink('Отчёт за неделю','Посещения и динамика по данным клиента','report'),clientLink('GS AI COACH','Анализ прогресса и восстановление','insights'),clientLink('Расписание',upcoming.length?cdate(upcoming[0].at):'Нет ближайших записей','schedule'),clientLink('Абонемент',c.debt>0?'К оплате '+rub(c.debt):'Оплата и история','billing'));
  root.append(shortcuts);
  if(!c.manual)root.append(clientMessage(c));
  const detail=el('details',undefined,'profile-disclosure coach-client-settings');detail.append(el('summary','Настройки клиента'),el('p',c.manual?'Ручная карточка · без Telegram':'Подключён через Telegram','muted'),el('p','Код: '+c.code.slice(0,8),'muted'),btn('Изменить имя',()=>showEditor('Имя клиента',[{key:'name',label:'Имя или псевдоним',maxLength:40,value:c.name}],'rename',{code:c.code})));
  const remove=btn('Удалить клиента',()=>removeCoachClient(c),'secondary');remove.setAttribute('style','color:#ff9696');detail.append(coachPhotoControls(c),remove);root.append(detail);
 }
+const coachRunTypes=[['easy','Лёгкий бег'],['interval','Интервалы'],['tempo','Темповый бег'],['long','Длительный бег'],['rest','Отдых'],['other','Другая тренировка']];
+const coachRunLabel=type=>coachRunTypes.find(x=>x[0]===type)?.[1]||'Бег';
+function coachRunEditor(c,workout=null){
+ coachClientTab='running';
+ const today=dayKey(Date.now()),at=Date.parse(today+'T00:00:00Z'),min=new Date(at-90*dayms).toISOString().slice(0,10),max=new Date(at+90*dayms).toISOString().slice(0,10);
+ let chosen=today;if(!workout){const dates=new Set((c.runWorkouts||[]).map(x=>x.date));while(dates.has(chosen)&&chosen<max)chosen=new Date(Date.parse(chosen)+dayms).toISOString().slice(0,10)}
+ showEditor(workout?'Редактировать бег':'Добавить беговую тренировку',[
+  {key:'date',label:'Дата (Сахалин)',type:'date',min,max,value:workout?.date||chosen},
+  {key:'type',label:'Вид тренировки',options:coachRunTypes,value:workout?.type||'easy'},
+  {key:'km',label:'Дистанция, км (необязательно)',type:'number',min:.1,max:100,step:.01,required:false,value:workout?.km??''},
+  {key:'minutes',label:'Время, мин (необязательно)',type:'number',min:1,max:1440,required:false,value:workout?.minutes??''},
+  {key:'pace',label:'Темп / км (необязательно)',maxLength:36,required:false,placeholder:'Например, 4:30–4:45',value:workout?.pace||''},
+  {key:'details',label:'Разминка, интервалы, отдых и заминка',multiline:true,maxLength:800,required:false,value:workout?.details||'',placeholder:'Опиши тренировку по этапам'}
+ ],'run_workout_save',{code:c.code,originalDate:workout?.date||null,expectedVersion:c.runVersion},'Укажи дистанцию, время или описание. Для дня отдыха оставь дистанцию, время и темп пустыми.');
+}
+function coachRunResultEditor(c,w){
+ showEditor('Результат пробежки',[
+  {key:'actualKm',label:'Фактическая дистанция, км',type:'number',min:.01,max:100,step:.01,value:w.result?.km},
+  {key:'actualMinutes',label:'Фактическое время, мин',type:'number',min:1,max:1440,value:w.result?.minutes},
+  {key:'resultNote',label:'Заметка (необязательно)',multiline:true,maxLength:300,required:false,value:w.result?.note||''}
+ ],'run_workout_result',{code:c.code,originalDate:w.date,expectedVersion:c.runVersion},'Результат не списывает занятия с абонемента.');
+}
+function renderCoachRun(c,root){
+ root.append(btn('＋ Добавить беговую тренировку',()=>coachRunEditor(c),'primary'));
+ const runs=c.runWorkouts||[],today=dayKey(Date.now());
+ if(!runs.length){root.append(empty('Беговых тренировок пока нет.'));return}
+ const list=el('div',undefined,'coach-run-list');
+ const ordered=[...runs.filter(x=>x.date>=today),...runs.filter(x=>x.date<today).reverse()];
+ for(const w of ordered){
+  const block=card();block.classList.add('coach-run-workout');
+  const title=el('div',undefined,'coach-run-heading');title.append(el('h3',coachRunLabel(w.type)),el('small',w.date.split('-').reverse().join('.')));block.append(title);
+  const metrics=[w.km!==null?w.km+' км':null,w.minutes!==null?w.minutes+' мин':null,w.pace?w.pace+' /км':null].filter(Boolean);if(metrics.length)block.append(el('strong',metrics.join(' · '),'coach-run-metrics'));
+  if(w.details)block.append(el('p',w.details,'coach-run-details'));
+  if(w.result){const seconds=Math.round(w.result.minutes*60/w.result.km);block.append(el('small','Выполнено: '+w.result.km+' км · '+w.result.minutes+' мин · '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+'/км','coach-run-result'));if(w.result.note)block.append(el('p',w.result.note,'coach-run-details'))}
+  const tools=el('div',undefined,'coach-run-actions');tools.append(btn('Редактировать',()=>coachRunEditor(c,w),'secondary'));
+  if(w.type!=='rest'&&w.date<=today)tools.append(btn(w.result?'Изменить результат':'Записать результат',()=>coachRunResultEditor(c,w),'secondary'));
+  block.append(tools);
+  const extras=el('details',undefined,'coach-run-extra');extras.append(el('summary','Ещё'));
+  if(w.result)extras.append(action('Удалить результат','Удалить только результат? План останется.','run_workout_result_clear',{code:c.code,originalDate:w.date,expectedVersion:c.runVersion}));
+  extras.append(action('Удалить тренировку','Удалить эту беговую тренировку и её записанный результат?','run_workout_delete',{code:c.code,originalDate:w.date,expectedVersion:c.runVersion}));block.append(extras);list.append(block);
+ }
+ root.append(list);
+}
 function renderClientPlans(c,root){
- const shortcuts=el('div',undefined,'coach-client-shortcuts');
- shortcuts.append(clientLink('Силовые',c.trainingPlan?.title||'Назначить план','strength'),clientLink('HYROX',c.hyroxPlan?.title||'Назначить план','hyrox'));root.append(shortcuts);
- root.append(btn('Редактировать силовые',()=>quickCoachPlan(c),'primary'),btn('Редактировать HYROX',()=>{coachClientTab='hyrox';coachEditor={op:'hyrox_plan'};renderCoach()},'secondary'));
+ const shortcuts=el('div',undefined,'coach-client-shortcuts coach-plan-directions');
+ shortcuts.append(clientLink('Силовые',c.trainingPlan?.title||'Назначить план','strength'),clientLink('HYROX',c.hyroxPlan?.title||'Назначить план','hyrox'),clientLink('Бег',c.runWorkouts?.length?'Тренировок: '+c.runWorkouts.length:'Назначить план','running'));root.append(shortcuts);
+ root.append(btn('Редактировать силовые',()=>quickCoachPlan(c),'primary'),btn('Редактировать HYROX',()=>{coachClientTab='hyrox';coachEditor={op:'hyrox_plan'};renderCoach()},'secondary'),btn('＋ Добавить беговую тренировку',()=>coachRunEditor(c),'secondary'));
 }
 function renderClientSchedule(c,root){
  const free=freeOptions(),upcoming=clientUpcoming(c),pending=clientPending(c);
@@ -593,9 +636,9 @@ function renderClientBilling(c,root){
  if(c.voidable)history.append(action('Отменить последнюю оплату или абонемент','Отменить последнюю финансовую запись? Это корректировка учёта, не возврат денег.','void',{code:c.code,target:c.voidable,nonce:nonce()}));root.append(history);
 }
 function renderClient(c,root){
- const titles={overview:'Клиент',plans:'Программа тренировок',strength:'Силовые',hyrox:'HYROX',billing:'Абонемент',schedule:'Расписание',progress:'Прогресс',report:'Отчёт за неделю',insights:'GS AI COACH'};
+ const titles={overview:'Клиент',plans:'Программа тренировок',strength:'Силовые',hyrox:'HYROX',running:'Бег',billing:'Абонемент',schedule:'Расписание',progress:'Прогресс',report:'Отчёт за неделю',insights:'GS AI COACH'};
  const heading=el('div',undefined,'coach-detail-head coach-client-header'),back=btn('‹',()=>{
-  const go=()=>{if(coachEditor){coachEditor=null;renderCoach()}else if(coachClientTab==='overview'||coachClientTab==='billing'&&coachClientReturn==='finance'){const destination=coachClientReturn;coachClient=null;coachClientReturn=null;if(['schedule','today','programs','settings','finance'].includes(destination))coachTab=destination;renderCoach()}else clientSection(['strength','hyrox'].includes(coachClientTab)?'plans':'overview');window.scrollTo?.(0,0)};
+  const go=()=>{if(coachEditor){coachEditor=null;renderCoach()}else if(coachClientTab==='overview'||coachClientTab==='billing'&&coachClientReturn==='finance'){const destination=coachClientReturn;coachClient=null;coachClientReturn=null;if(['schedule','today','programs','settings','finance'].includes(destination))coachTab=destination;renderCoach()}else clientSection(['strength','hyrox','running'].includes(coachClientTab)?'plans':'overview');window.scrollTo?.(0,0)};
   coachCloseEditor(go);
  },'coach-back');
  back.setAttribute('aria-label',(coachClientTab==='overview'||coachClientTab==='billing'&&coachClientReturn==='finance')&&!coachEditor?(coachClientReturn==='finance'?'К финансам':coachClientReturn==='schedule'?'К расписанию':coachClientReturn==='today'?'К рабочему дню':coachClientReturn==='programs'?'К программам':coachClientReturn==='settings'?'К настройкам':'К списку клиентов'):'Назад');
@@ -612,6 +655,7 @@ function renderClient(c,root){
  if(coachClientTab==='billing')renderClientBilling(c,root);
  else if(coachClientTab==='plans')renderClientPlans(c,root);
  else if(coachClientTab==='strength'||coachClientTab==='hyrox')renderClientPlan(c,root,coachClientTab);
+ else if(coachClientTab==='running')renderCoachRun(c,root);
  else if(coachClientTab==='schedule')renderClientSchedule(c,root);
  else if(coachClientTab==='progress')renderClientProgress(c,root);
  else if(coachClientTab==='report')renderClientReport(c,root);
@@ -759,7 +803,7 @@ function renderCoachDeck(list,items){
   item.append(photo);
   const balance=el('div',undefined,'coach-player-metrics'),membership=el('div'),visits=el('div');
   membership.append(el('strong',String(c.units)),el('span','Осталось занятий'));visits.append(el('strong',String(c.monthVisits??'—')),el('span','За месяц'));balance.append(membership,visits);item.append(balance);
-  const plans=[c.trainingPlan?'Силовые':null,c.hyroxPlan?'HYROX':null].filter(Boolean);
+  const plans=[c.trainingPlan?'Силовые':null,c.hyroxPlan?'HYROX':null,c.runWorkouts?.length?'Бег':null].filter(Boolean);
   const info=el('div',undefined,'coach-player-info');info.append(el('span',plans.join(' · ')||'Нет программы'));
   const next=clientUpcoming(c)[0];info.append(el('small',next?'Ближайшая · '+cdate(next.at):visitLabel(c)));
   if(c.debt>0)info.append(el('small','К оплате '+rub(c.debt),'coach-player-debt'));item.append(info);
