@@ -723,7 +723,7 @@ async function refreshJournal(){
   error:()=>jstatus('Не удалось обновить. Показаны последние данные.')
  });
 }
-async function journalRequest(action,extra={}){
+async function journalRequest(action,extra={},onResponse){
  if(journalBusy||!tg?.initData)return false;
  const cache=journalReadState(),session=tg.initData,day=journalReadDay();cache.invalidate();
  const tracker=action==='ai_program_generate'&&typeof createAIRequestTracker==='function'?(journalAIRequestTracker??=createAIRequestTracker()):null;
@@ -733,6 +733,7 @@ async function journalRequest(action,extra={}){
   const res=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:session,action,...payload}),cache:'no-store'}),out=await res.json();
   tracker?.received(res.status,out.error);
   if(tg.initData!==session||data?.limited)return false;
+  onResponse?.(res.status);
   if(!res.ok){if(res.status===401){clearJournalRead()}throw Error(out.error||'Ошибка соединения')}
   if(extra.single===true){
    if(!out.workout?.exercises?.length)throw Error('Не удалось получить тренировку.');
@@ -756,13 +757,17 @@ async function loadJournal(){
  if(journalData&&!resuming&&!cache.same(session))clearJournalRead();
  if(journalData&&!resuming&&cache.same(session)){
   if(!journalRoot().children.length||journalAIEditing&&!journalRoot().querySelector?.('.ai-program-form'))renderJournal();
+  if(journalDraft?.pendingSave)return syncPendingStrength();
   if(journalHasEditor())return;
   return refreshJournal();
  }
  if(await journalRequest('journal_dashboard')&&(!journalDraft||resuming)){
   journalPlanDay=nextStrengthDay(journalData.plan,journalData.sessions);
   journalAIDay=nextStrengthDay(journalData.aiPlan,journalData.sessions);
-  journalDraft=journalDraft||restoreStrengthDraft();renderJournal();
+  journalDraft=journalDraft||restoreStrengthDraft();
+  if(journalDraft?.pendingSave&&journalData.sessions.some(x=>x.id===journalDraft.id)){clearStrengthDraft(journalDraft.id);journalDraft=null}
+  renderJournal();
+  if(journalDraft?.pendingSave)return syncPendingStrength();
   if(journalDraft)jstatus('Восстановлена незавершённая тренировка.');
  }
 }
@@ -777,7 +782,7 @@ function buildJournalDraft(plan){
  return {cards:exercises.length>0,id:nonce(),title:plan?.title||'Силовая тренировка',date:dayKey(Date.now()),exercises};
 }
 function startJournal(plan,adapt=true){
- if(journalBusy)return;
+ if(journalBusy||journalDraft?.pendingSave)return;
  journalDraft=buildJournalDraft(adapt?adjustedAIDay(plan):plan);journalDraft.startedAt=Date.now();
  const day=planDays(journalData?.aiPlan).indexOf(plan);
  if(day>=0)journalDraft.programRef={generatedAt:journalData.aiPlan.generatedAt,day,revision:plan.revision??0};
@@ -896,22 +901,23 @@ function renderJournalForm(root,preview=null,draft=journalDraft){
  if(key){meta.append(wrap);form.append(saveState);}
  saveState.setAttribute('role','status');
  const updateSaveState=()=>{saveState.textContent=auto.checked?'Черновик сохраняется на этом устройстве':'Автосохранение выключено';};
+ let lastPersisted=null;
  const persist=()=>{
-  if(journalDraft!==draft)return;
+  if(journalDraft!==draft||draft.pendingSave)return;
   // Retain live inputs when the user navigates away and returns, even if
   // device autosave has been disabled. Never write another user's key.
   const exercises=tracker.snapshot();
   Object.assign(draft,{title:title.input.value,date:dateInput.input.value,exercises,autosave:auto.checked});
   if(!auto.checked||!key||key!==draftKey())return;
   try{
-   const until=Date.now()+86400000;
-   localStorage.setItem(key,JSON.stringify({programRef:draft.programRef,cards:!!draft.cards,id:draft.id,title:draft.title,date:draft.date,exercises,until,startedAt:draft.startedAt}));
-   draft.until=until;
+   const signature=JSON.stringify([draft.title,draft.date,draft.exercises]);
+   if(signature===lastPersisted)return;
+   writeStrengthDraft(key,draft,Date.now()+86400000);lastPersisted=signature;
   }catch{auto.checked=false;draft.autosave=false;saveState.textContent='Не удалось обновить черновик на устройстве.';tracker.notice(saveState.textContent)}
  };
  tracker.persist=persist;
  updateSaveState();
- auto.addEventListener('change',()=>{draft.autosave=auto.checked;updateSaveState();if(auto.checked)persist();else if(key===draftKey())clearStrengthDraft()});
+ auto.addEventListener('change',()=>{draft.autosave=auto.checked;updateSaveState();if(auto.checked)persist();else if(key===draftKey()){lastPersisted=null;clearStrengthDraft()}});
  for(const event of ['input','change','click'])form.addEventListener(event,persist);
  journalSettings(meta,'Настройки тренировки');
  const feedback=el('div',undefined,'status');
@@ -986,10 +992,21 @@ function renderJournalForm(root,preview=null,draft=journalDraft){
  manualSummary(save);form.append(feedback,planSave,save,jbutton('Отменить тренировку',()=>journalConfirm('Выйти без сохранения подходов?',()=>{tracker.stop();clearStrengthDraft();journalDraft=null;renderJournal()})));
  form.addEventListener('submit',async e=>{
   e.preventDefault();
+  if(journalBusy||journalDraft!==draft||draft.pendingSave)return;
   const completed=completedRows();if(!completed)return;
   if(!completed.length&&ref){planSave.click();return}
   const before=journalData?.sessions||[],pr=personalRecords(before,completed),result={title:title.input.value,date:dateInput.input.value,elapsed:workoutElapsed(draft,dateInput.input.value)};
-  if(!await journalRequest('journal_save',{id:draft.id,title:result.title,date:result.date,exercises:completed,consent:consent.checked})){
+  const payload={id:draft.id,title:result.title,date:result.date,exercises:completed,consent:consent.checked};
+  // Only a user-confirmed save with device autosave enabled enters the queue.
+  // Persist the exact payload before sending; an uncertain response must never
+  // cause an edited version to be sent under the same workout ID.
+  if(auto.checked&&key&&key===draftKey()&&payload.consent){
+   persist();
+   if(auto.checked&&queueStrengthSave(draft,key,payload,result.elapsed)){
+    tracker.stop();renderJournal();await syncPendingStrength(true);return;
+   }
+  }
+  if(!await journalRequest('journal_save',payload)){
    showIssue($('journal-status').textContent||'Не удалось сохранить. Проверь подключение и повтори попытку.');return;
   }
   tracker.stop();clearStrengthDraft();journalDraft=null;
@@ -1129,6 +1146,7 @@ function renderJournal(preferAI=false){
  if(libraryButton?.id==='exercise-journal')journalLibrary=libraryButton;
  if(journalLibrary)journalLibrary.hidden=true;
  const root=journalRoot();root.replaceChildren();if(!journalData)return;
+ if(journalDraft?.pendingSave){renderPendingStrength(root,journalDraft);return}
  if(journalDraft){renderJournalForm(root);return}
  if(journalData.limited){renderDevicePlan(root);return}
  if(journalData.draftKey)deviceHistory(root,journalData.draftKey);
@@ -1400,14 +1418,102 @@ function strengthHint(sessions,name,sets,reps,fixed){
  return {text:trend+hint,color:delta>0?'#bdf75b':delta<0?'#ffd56b':'#ccc'};
 }
 function draftKey(){return journalData?.draftKey?'gsport:strength:'+journalData.draftKey:null}
-function clearStrengthDraft(){
- try{const k=draftKey();if(k)localStorage.removeItem(k)}catch{}
+function writeStrengthDraft(key,draft,until){
+ localStorage.setItem(key,JSON.stringify({programRef:draft.programRef,cards:!!draft.cards,id:draft.id,title:draft.title,date:draft.date,exercises:draft.exercises,until,startedAt:draft.startedAt,...(draft.pendingSave?{pendingSave:draft.pendingSave}:{})}));
+ draft.until=until;
+}
+function clearStrengthDraft(expectedId){
+ try{const k=draftKey();if(k&&(!expectedId||JSON.parse(localStorage.getItem(k)||'null')?.id===expectedId))localStorage.removeItem(k);return true}catch{return false}
+}
+function queueStrengthSave(draft,key,payload,elapsed){
+ if(!key||key!==draftKey()||journalDraft!==draft||!payload.consent||draft.id!==payload.id)return false;
+ const pending={payload:JSON.parse(JSON.stringify(payload)),elapsed,attempted:false,paused:false};
+ draft.pendingSave=pending;
+ try{writeStrengthDraft(key,draft,Date.now()+86400000);return true}
+ catch{delete draft.pendingSave;return false}
+}
+function validPendingStrength(d){
+ const p=d?.pendingSave,v=p?.payload;
+ return !!v&&v.id===d.id&&typeof v.id==='string'&&v.consent===true&&typeof v.title==='string'&&typeof v.date==='string'&&Array.isArray(v.exercises)&&v.exercises.length>0&&v.exercises.length<=12&&v.exercises.every(e=>typeof e?.name==='string'&&Array.isArray(e.sets)&&e.sets.length>0&&e.sets.length<=10&&e.sets.every(z=>Number.isFinite(z?.weight)&&Number.isInteger(z?.reps)))&&typeof p.attempted==='boolean'&&typeof p.paused==='boolean';
+}
+function renderPendingStrength(root,draft){
+ const p=draft.pendingSave,v=p.payload,box=el('section',undefined,'panel gs-pending-save');
+ const note=el('p',undefined,'muted');note.setAttribute('role','status');
+ const unavailable=journalData.limited||!journalData.member;
+ note.textContent=unavailable?'Серверная синхронизация сейчас недоступна. Запись остаётся на этом устройстве.':p.paused?'Сервер не принял запрос. Проверь сообщение и повтори вручную.':p.attempted?'Результаты на устройстве. Ожидаем подтверждения сервера.':'Результаты на устройстве. Отправим при восстановлении интернета.';
+ box.append(el('h2','Ожидает сохранения'),el('strong',v.title),el('small',v.date+' · '+workoutTotals(v.exercises).sets+' подходов','muted'),note,el('small','В очереди до 24 часов. В статистику попадёт после подтверждения сервера.','muted'));
+ const retry=jbutton('Синхронизировать',()=>syncPendingStrength(true),'primary');retry.disabled=!!unavailable||journalBusy;box.append(retry);
+ if(!p.attempted&&!journalBusy)box.append(jbutton('Вернуться к тренировке',()=>{
+  if(journalDraft!==draft||journalBusy||p.attempted)return;
+  delete draft.pendingSave;
+  try{writeStrengthDraft(draftKey(),draft,draft.until)}catch{draft.pendingSave=p;return}
+  renderJournal();
+ }));
+ box.append(jbutton('Убрать из очереди',()=>journalConfirm('Удалить локальную очередь? Если сервер уже принял тренировку, она останется в дневнике.',()=>{
+  if(journalBusy||journalDraft!==draft)return;
+  if(!clearStrengthDraft(draft.id)){jstatus('Не удалось удалить локальную очередь.');return}
+  journalDraft=null;renderJournal();jstatus('Локальная очередь удалена.');
+ }),'text-button'));
+ root.append(box);
+}
+async function syncPendingStrength(manual=false){
+ const d=journalDraft,p=d?.pendingSave,session=typeof tg!=='undefined'?tg?.initData:null,key=draftKey();
+ if(!p||!key||!session||journalBusy||journalData?.limited||typeof data!=='undefined'&&data?.limited||!journalData?.member||!journalReadState().same(session)||typeof document!=='undefined'&&document.hidden)return false;
+ if(d.until<=Date.now()){jstatus('Срок локальной очереди истёк. Проверь дневник.');return false}
+ if(!manual&&p.paused)return false;
+ if(typeof navigator!=='undefined'&&navigator.onLine===false){jstatus('Нет интернета. Результаты сохранены на устройстве.');return false}
+ const before=journalData.sessions||[];
+ // A different tab may have removed or replaced this draft. Never replay it.
+ try{
+  const stored=JSON.parse(localStorage.getItem(key)||'null');
+  if(!validPendingStrength(stored)||stored.id!==d.id||JSON.stringify(stored.pendingSave.payload)!==JSON.stringify(p.payload)){jstatus('Локальная очередь изменилась. Открой дневник заново.');return false}
+  p.attempted ||= stored.pendingSave.attempted;p.paused ||= stored.pendingSave.paused;
+ }catch{jstatus('Не удалось прочитать локальную очередь.');return false}
+ if(!manual&&p.paused)return false;
+ // If a previous write had an unknown outcome, automatically CHECK only.
+ // Never resurrect a record deleted on another device by replaying it silently.
+ if(p.attempted&&!manual){
+  const checked=await journalRequest('journal_dashboard');
+  if(tg.initData!==session||journalDraft!==d||draftKey()!==key)return false;
+  if(!checked)return false;
+  if(!journalData.sessions.some(s=>s.id===d.id)){jstatus('Запись не подтверждена. Нажми «Синхронизировать» для повтора.');return false}
+  return finishPendingStrength(d,before);
+ }
+ const attempted=p.attempted,paused=p.paused;
+ p.attempted=true;p.paused=false;
+ try{writeStrengthDraft(key,d,d.until)}catch{p.attempted=attempted;p.paused=paused;jstatus('Не удалось обновить локальную очередь. Попробуй снова.');return false}
+ let statusCode=0;
+ const {id,title,date,exercises,consent}=p.payload;
+ const ok=await journalRequest('journal_save',{id,title,date,exercises,consent},status=>{statusCode=status});
+ if(tg.initData!==session||journalDraft!==d||draftKey()!==key)return false;
+ if(!ok){
+  // Do not loop on validation, access, conflict or other definite rejections.
+  if(statusCode>=400&&statusCode<500){p.paused=true;if(statusCode===400&&!attempted)p.attempted=false;try{writeStrengthDraft(key,d,d.until)}catch{}}
+  const message=$('journal-status').textContent;
+  renderJournal();jstatus(message||'Не удалось синхронизировать. Запись на устройстве.');
+  return false;
+ }
+ if(!journalData.sessions.some(s=>s.id===d.id)){jstatus('Сервер не подтвердил запись. Повтори синхронизацию.');return false}
+ return finishPendingStrength(d,before);
+}
+function finishPendingStrength(d,before){
+ const p=d.pendingSave;
+ clearStrengthDraft(d.id);journalDraft=null;
+ journalPlanDay=nextStrengthDay(journalData.plan,journalData.sessions);
+ journalAIDay=nextStrengthDay(journalData.aiPlan,journalData.sessions);
+ renderJournal();
+ if(typeof tab==='undefined'||tab==='journal'){
+  const v=p.payload;
+  showWorkoutResult(journalRoot(),v.exercises,personalRecords(before,v.exercises),{title:v.title,date:v.date,elapsed:p.elapsed,badges:typeof newlyEarnedTrainingBadges==='function'?newlyEarnedTrainingBadges(before,journalData.sessions,dayKey(Date.now())):[]});
+ }
+ return true;
 }
 function restoreStrengthDraft(){
  const k=draftKey();if(!k)return null;
  try{
   const d=JSON.parse(localStorage.getItem(k));if(!d)return null;
-  if((!journalData.member&&!journalData.limited)||!Number.isFinite(d.until)||d.until<=Date.now()||journalData.sessions.some(s=>s.id===d.id)||!Array.isArray(d.exercises)||d.exercises.length>12||d.exercises.some(e=>!Array.isArray(e.sets)||e.sets.length>10)){clearStrengthDraft();return null}
+  if((!journalData.member&&!journalData.limited&&!validPendingStrength(d))||!Number.isFinite(d.until)||d.until<=Date.now()||journalData.sessions.some(s=>s.id===d.id)||!Array.isArray(d.exercises)||d.exercises.length>12||d.exercises.some(e=>!Array.isArray(e.sets)||e.sets.length>10)){clearStrengthDraft();return null}
+  if(d.pendingSave&&!validPendingStrength(d))delete d.pendingSave;
   return d;
  }catch{clearStrengthDraft();return null}
 }

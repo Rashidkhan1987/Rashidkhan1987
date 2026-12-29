@@ -144,3 +144,15 @@ test('strength blocks survive assignment, copy and templates; invalid rounds and
   assert.equal(first.coach.clients.find(c=>c.code===code(1)).trainingPlan.days[0].exercises[0].block,'S1');
  }finally{if(old===undefined)delete process.env.ADMIN_TELEGRAM_CHAT_ID;else process.env.ADMIN_TELEGRAM_CHAT_ID=old}
 });
+
+test('concurrent reconnect retries with the same workout ID commit once without overwriting other workouts',async()=>{
+ const {db}=fixture(),original=workout(),queued=workout(),another=workout();
+ const save=w=>journalAction(token,1,'journal_save',w,{db,now});
+ await save(original);
+ await Promise.all([save(queued),save(queued),save(another)]);
+ const {sessions}=await journalDashboard(token,1,db,now);
+ assert.equal(sessions.length,3);
+ assert.equal(sessions.filter(s=>s.id===queued.id).length,1);
+ assert.ok(sessions.some(s=>s.id===original.id));
+ assert.ok(sessions.some(s=>s.id===another.id));
+});

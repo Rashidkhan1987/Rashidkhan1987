@@ -183,8 +183,9 @@ else{tg.ready();try{tg.expand();tg.setHeaderColor('#0d0d0d');tg.setBackgroundCol
 
 
 $('quick-ai').addEventListener('click',()=>openJournalAI());
+window.addEventListener?.('online',()=>{if(typeof syncPendingStrength==='function')syncPendingStrength()});
 document.addEventListener?.('visibilitychange',()=>{
- if(!document.hidden){if(['home','schedule'].includes(tab)||tab==='run'&&runIndex<0)refreshDashboardIfStale(tab==='run'?20000:5000);else if(tab==='journal'&&typeof loadJournal==='function')loadJournal();else if(tab==='hyrox'&&typeof loadHyrox==='function'&&!data?.limited)loadHyrox();else if(tab==='personal'&&typeof loadPersonal==='function')loadPersonal()}
+ if(!document.hidden){if(tab!=='journal'&&typeof syncPendingStrength==='function')syncPendingStrength();if(['home','schedule'].includes(tab)||tab==='run'&&runIndex<0)refreshDashboardIfStale(tab==='run'?20000:5000);else if(tab==='journal'&&typeof loadJournal==='function')loadJournal();else if(tab==='hyrox'&&typeof loadHyrox==='function'&&!data?.limited)loadHyrox();else if(tab==='personal'&&typeof loadPersonal==='function')loadPersonal()}
 });
 function dailyRun(at){
  const day=Date.parse(dayKey(at))/dayms;

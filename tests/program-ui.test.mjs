@@ -618,3 +618,24 @@ test('strength history is explicitly loaded for one client, fills only empty wei
  find(view,'Обновить прошлые веса').click();ctx.coachClient='bbbbbbbbbbbbbbbb';ctx.coachEditor={op:'training_plan'};resolvers[1](response);await new Promise(r=>setImmediate(r));assert.equal(sent.length,1);
  ctx.client={...ctx.client,code:'bbbbbbbbbbbbbbbb',strengthShared:false};assert.equal(find(run('trainingPlanEditor(client)'),'Загрузить прошлые рабочие веса'),undefined);
 });
+
+test('finishing a workout offline shows a real queued status, persists exact completed sets, and permits returning before sending',async()=>{
+ const {ctx,root,run}=setup(),store=new Map();
+ ctx.el=(tag,text)=>Object.assign(new Node(tag,text),{checkValidity:()=>true,contains:()=>true,isConnected:true,querySelectorAll:()=>[]});
+ ctx.document={createTextNode:t=>new Node('text',t),hidden:false};ctx.window={scrollTo(){}};
+ ctx.setInterval=()=>1;ctx.clearInterval=()=>{};
+ ctx.tg={initData:'signed'};ctx.navigator={onLine:false};ctx.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+ ctx.createScreenReadState=()=>({same:()=>true,rendered(){}});
+ ctx.capture=()=>{throw Error('should not attempt a network request offline')};
+ run("journalData={member:true,draftKey:'signed-draft',sessions:[]};journalDraft=buildJournalDraft();renderJournalForm(journalRoot());journalRequest=capture");
+ const form=root.children[0];
+ const entries=all(form,n=>n.tag==='input');
+ const [, ,auto,name,reps,weight,consent]=entries;
+ assert.equal(auto.checked,true);name.value='Жим лёжа';reps.value='10';weight.value='50';consent.checked=true;weight.listeners.input();
+ await form.listeners.submit({preventDefault(){}});
+ assert.ok(find(root,'Ожидает сохранения'));assert.equal(run('journalDraft.pendingSave.payload.exercises[0].sets[0].weight'),50);
+ const saved=JSON.parse(store.get('gsport:strength:signed-draft'));assert.equal(saved.pendingSave.payload.consent,true);assert.equal(saved.pendingSave.attempted,false);
+ find(root,'Вернуться к тренировке').click();assert.equal(run('journalDraft.pendingSave'),undefined);
+ assert.equal(JSON.parse(store.get('gsport:strength:signed-draft')).pendingSave,undefined);
+ assert.ok(find(root,'Завершить и сохранить · 1 подход'));
+});
