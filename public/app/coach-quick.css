@@ -46,3 +46,36 @@
  #coach .plan-quick-name input{font-size:12px!important}
  #coach .coach-client-shortcuts .coach-client-link{padding:7px}
 }
+/* Daily trainer workflow; confined to the coach view. */
+#coach .coach-day-metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0}
+#coach .coach-day-metrics article{padding:9px 5px;min-width:0}
+#coach .coach-day-metrics article span{font-size:11px;line-height:1.2}
+#coach .coach-day-metrics article strong{font-size:26px;font-variant-numeric:tabular-nums}
+#coach .coach-day-legend{display:flex;gap:5px;align-items:center;flex-wrap:wrap;font-size:12px;color:#bdbdbd;padding:0 3px}
+#coach .coach-day-legend strong{color:#ffd500;margin-right:8px}
+#coach .coach-day-quick{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#coach .coach-day-quick button{min-height:44px;font-size:12px;padding:7px 4px}
+#coach .coach-day-list .coach-calendar-slot,#coach .coach-calendar-pending .coach-calendar-slot{min-height:58px}
+#coach .coach-day-list .coach-calendar-slot.pending,#coach .coach-calendar-pending .coach-calendar-slot.pending:has(.coach-day-plan){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 6px}
+#coach .coach-day-list .coach-slot-actions,#coach .coach-calendar-pending .coach-calendar-slot.pending:has(.coach-day-plan) .coach-slot-actions{grid-column:1/-1;display:flex;justify-content:flex-end;gap:5px}
+#coach .coach-slot-copy .coach-day-balance{color:#bcbcbc}
+#coach .coach-slot-copy .coach-day-low{color:#ffd500}
+#coach .coach-day-plan{color:#ffd500;border-color:#5d532c}
+#coach .coach-client-switch{font-size:13px;min-height:42px;color:#f6f6f6;border-radius:10px;background:#242424;border:1px solid #3f3f3f;padding:7px 10px;width:100%}
+#coach .coach-review-panel,#coach .coach-day-insights{padding:10px;border:1px solid #353535;border-radius:12px;background:#202020;min-width:0}
+#coach .coach-review-panel summary,#coach .coach-day-insights summary,#coach .coach-template-card summary{font-size:14px;font-weight:700;cursor:pointer;min-height:36px;padding:8px 0}
+#coach .coach-day-insights[open]>.coach-card{margin-top:8px}
+#coach .coach-template-card{gap:7px;padding:10px}
+#coach .coach-template-card details{border-top:1px solid #3b3b3b}
+#coach .coach-template-card details p{font-size:12px;margin:4px 0}
+#coach .plan-history-panel,#coach .plan-history-tools{display:grid;gap:6px}
+#coach .plan-history-panel{border:1px solid #454136;border-radius:11px;padding:7px}
+#coach .plan-history-panel button{font-size:12px;min-height:43px;padding:7px}
+#coach .plan-quick-editor .plan-quick-row:has(.plan-previous-row:not([hidden])){grid-template-areas:"thumb name tools" "thumb metrics metrics" "previous previous previous" "block block block" "options options options"}
+#coach .plan-previous-row{grid-area:previous;display:flex;gap:5px;align-items:center;justify-content:space-between;min-width:0}
+#coach .plan-previous-weight{font-size:10px;color:#b9dba8;line-height:1.3}
+#coach .plan-previous-row button{color:#ffd500;min-height:35px;font-size:11px;padding:4px}
+@media(prefers-reduced-motion:no-preference){#coach button{transition:background-color .13s,border-color .13s,opacity .13s}#coach .coach-client-row:active,#coach .coach-slot-main:active{opacity:.8}}
+@media(max-width:365px){#coach .coach-day-list .coach-slot-actions{flex-basis:100%;justify-content:flex-end}}
+
+@media(prefers-reduced-motion:no-preference){@keyframes coach-day-enter{from{opacity:.78;transform:translateY(2px)}to{opacity:1;transform:translateY(0)}}#coach #coach-content>.coach-client-header,#coach #coach-content>.coach-today-heading,#coach #coach-content>.coach-calendar{animation:coach-day-enter .16s ease-out}}

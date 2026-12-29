@@ -600,3 +600,21 @@ test('trainer defaults are remembered for new rows without changing existing wei
  assert.equal(Number(a[3].value),50);assert.equal(Number(b[1].value),4);assert.equal(Number(b[2].value),8);assert.equal(b[3].value,'');
  assert.equal(run("coachQuickDefaults('owner-a').sets"),4);assert.equal(run("coachQuickDefaults('owner-b').sets"),3);
 });
+
+test('strength history is explicitly loaded for one client, fills only empty weights, copies last session into a draft and ignores late replies',async()=>{
+ const {ctx,run,sent}=setup(),calls=[],resolvers=[];
+ ctx.data={isOwner:true,runKey:'owner'};ctx.tg={initData:'signed'};ctx.coachEditor={op:'training_plan'};ctx.coachClient='aaaaaaaaaaaaaaaa';
+ ctx.client={code:'aaaaaaaaaaaaaaaa',strengthShared:true,trainingPlanVersion:null,trainingPlan:{title:'План',days:[{title:'Ноги',exercises:[{name:'Присед',sets:3,reps:8,weight:null},{name:'Жим',sets:2,reps:6,weight:70}]}]}};
+ ctx.appFetch=async(url,opts)=>{calls.push(JSON.parse(opts.body));return await new Promise(r=>resolvers.push(r))};
+ const response={ok:true,json:async()=>({sessions:[{date:'2026-12-12',exercises:[{name:'Присед',sets:[{weight:150,reps:2}]}]},{date:'2026-12-18',exercises:[{name:'Присед',sets:[{weight:90,reps:4},{weight:80,reps:8}]},{name:'Жим',sets:[{weight:60,reps:6}]}]}]})};
+ const view=run('trainingPlanEditor(client)');assert.equal(calls.length,0);
+ const load=find(view,'Загрузить прошлые рабочие веса');load.click();assert.deepEqual(calls[0],{initData:'signed',action:'coach_strength_progress',code:'aaaaaaaaaaaaaaaa'});
+ resolvers[0](response);await new Promise(r=>setImmediate(r));
+ find(view,'Подставить прошлые веса в пустые поля').click();
+ find(view,'Копировать последнюю тренировку в день').click();assert.equal(sent.length,0);
+ all(view,n=>n.tag==='form')[0].listeners.submit({preventDefault(){}});
+ assert.equal(sent[0].values.days[0].exercises[0].weight,80);assert.equal(sent[0].values.days[0].exercises[1].weight,70);
+ assert.deepEqual(JSON.parse(JSON.stringify(sent[0].values.days[1].exercises[0])),{name:'Присед',sets:2,reps:8,weight:80});
+ find(view,'Обновить прошлые веса').click();ctx.coachClient='bbbbbbbbbbbbbbbb';ctx.coachEditor={op:'training_plan'};resolvers[1](response);await new Promise(r=>setImmediate(r));assert.equal(sent.length,1);
+ ctx.client={...ctx.client,code:'bbbbbbbbbbbbbbbb',strengthShared:false};assert.equal(find(run('trainingPlanEditor(client)'),'Загрузить прошлые рабочие веса'),undefined);
+});

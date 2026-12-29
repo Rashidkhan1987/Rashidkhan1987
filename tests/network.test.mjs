@@ -48,3 +48,12 @@ test('only overlapping identical authenticated dashboard reads coalesce; results
  const after=ctx.appFetch(url,opt('journal_dashboard'));assert.equal(calls,6);
  waiting.splice(0).forEach(f=>f());await Promise.all([fresh,save1,save2,after]);
 });
+
+test('only identical in-flight coach dashboards coalesce; client strength reads and mutations never coalesce',async()=>{
+ const waiting=[];let calls=0;
+ const ctx=setup(async()=>{calls++;return await new Promise(resolve=>waiting.push(()=>resolve(Response.json({coach:{clients:[]}}))))});
+ const url='/api/miniapp',opt=(action,extra={})=>({method:'POST',body:JSON.stringify({action,initData:'owner',...extra})});
+ const a=ctx.appFetch(url,opt('coach_dashboard')),b=ctx.appFetch(url,opt('coach_dashboard'));assert.equal(calls,1);
+ const c=ctx.appFetch(url,opt('coach_strength_progress',{code:'a'})),d=ctx.appFetch(url,opt('coach_strength_progress',{code:'a'}));assert.equal(calls,3);
+ const e=ctx.appFetch(url,opt('coach_dashboard'));assert.equal(calls,4);waiting.splice(0).forEach(f=>f());await Promise.all([a,b,c,d,e]);
+});

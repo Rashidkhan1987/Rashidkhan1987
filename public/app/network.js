@@ -2,7 +2,7 @@
 // Shared request lifecycle for all Mini App screens. Do not retry mutations
 // automatically: a timed-out save can have succeeded on the server.
 const pendingAppReads=new Map();
-const concurrentReadActions=new Set(['dashboard','journal_dashboard']);
+const concurrentReadActions=new Set(['dashboard','journal_dashboard','coach_dashboard']);
 function appReadKey(url,options,timeoutMs){
  if(url!=='/api/miniapp'||options.method!=='POST'||typeof options.body!=='string'||options.signal)return null;
  try{

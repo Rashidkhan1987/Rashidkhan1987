@@ -257,11 +257,20 @@ function trainingFields(container,initial,planMode,tracker=null,blockMode=false,
     field.choose=jbutton('○',()=>{field.selected=!field.selected;bulkSync()},'plan-quick-select');
     field.choose.hidden=true;field.choose.setAttribute('aria-label','Выбрать упражнение');heading.append(field.choose);
     box.append(options);
-    field.name.addEventListener('input',()=>{if(original.trim()&&keyOf(original)!==keyOf(field.name.value)){field.weight.value='';original=field.name.value}updateThumb();changed();bulkSync()});
-    field.name.addEventListener('change',()=>{updateThumb();changed();bulkSync()});
+    if(quick.previous){
+     const hint=el('small','','plan-previous-weight'),take=jbutton('Подставить',()=>{
+      const last=quick.previous(field.name.value);if(!last||coachBusy||field.weight.value!=='')return;
+      field.weight.value=String(last.weight);changed();field.refreshPrevious()
+     },'text-button');
+     const previous=el('div',undefined,'plan-previous-row');previous.append(hint,take);box.append(previous);
+     field.refreshPrevious=()=>{const last=quick.previous(field.name.value);previous.hidden=!last;if(last){hint.textContent='Последний подход: '+last.weight+' кг × '+last.reps+' · '+last.date.split('-').reverse().join('.');take.hidden=field.weight.value!==''}};
+     field.refreshPrevious();
+    }
+    field.name.addEventListener('input',()=>{if(original.trim()&&keyOf(original)!==keyOf(field.name.value)){field.weight.value='';original=field.name.value}updateThumb();field.refreshPrevious?.();changed();bulkSync()});
+    field.name.addEventListener('change',()=>{updateThumb();field.refreshPrevious?.();changed();bulkSync()});
     for(const input of [field.count,field.reps,field.weight]){
      input.inputMode=input===field.weight?'decimal':'numeric';
-     input.addEventListener('input',changed);input.addEventListener('change',changed);
+     input.addEventListener('input',()=>{changed();field.refreshPrevious?.()});input.addEventListener('change',()=>{changed();field.refreshPrevious?.()});
     }
    }else box.append(actions);
   }else{
@@ -438,7 +447,7 @@ function trainingFields(container,initial,planMode,tracker=null,blockMode=false,
    if(!chosen.length||(!a&&!b&&!w)||!valid(a,1,10)||!valid(b,1,100)||!valid(w,0,1000,false)){bulkNotice.textContent='Выбери упражнения и проверь параметры.';return}
    const proposal=fields.map(f=>({block:f.block,sets:chosen.includes(f)&&a!==''?Number(a):Number(f.count.value)}));
    if(proposal.reduce((n,x)=>n+x.sets,0)>40||!validStrengthBlocks(proposal)){bulkNotice.textContent='До 40 подходов в день. Для блока выбери все упражнения с одинаковым числом подходов.';return}
-   for(const f of chosen){if(a!=='')f.count.value=a;if(b!=='')f.reps.value=b;if(w!=='')f.weight.value=w;f.selected=false}
+   for(const f of chosen){if(a!=='')f.count.value=a;if(b!=='')f.reps.value=b;if(w!=='')f.weight.value=w;f.selected=false;f.refreshPrevious?.()}
    sets.input.value=reps.input.value=weight.input.value='';bulkNotice.textContent='';controls.hidden=true;bulkOpen=false;toggle.setAttribute('aria-expanded','false');bulkSync();changed();notify('Изменено упражнений: '+chosen.length+'.');
   },'primary');
   // Hidden tools are never part of assignment validation.
@@ -454,6 +463,10 @@ function trainingFields(container,initial,planMode,tracker=null,blockMode=false,
  }
  const read=()=>fields.map(f=>planMode?{name:f.name.value,sets:Number(f.count.value),reps:Number(f.reps.value),weight:f.weight.value===''?null:Number(f.weight.value),...(blockMode&&f.block?{block:f.block}:{})}:{name:f.name.value,sets:f.sets.filter(s=>!tracker||s.done).map(s=>({reps:Number(s.reps.value),weight:s.weight.value===''?null:Number(s.weight.value)}))});
  if(planMode)read.openBatch=openBatch;
+ if(quick?.previous){
+  read.refreshPrevious=()=>{for(const f of fields)f.refreshPrevious?.()};
+  read.fillPrevious=()=>{let count=0;for(const f of fields){const last=quick.previous(f.name.value);if(last&&f.weight.value===''){f.weight.value=String(last.weight);f.refreshPrevious?.();count++}}return count};
+ }
  if(quick)read.raw=()=>fields.map(f=>({name:String(f.name.value||''),sets:String(f.count.value??''),reps:String(f.reps.value??''),weight:String(f.weight.value??''),...(f.block?{block:f.block}:{})}));
  return read;
 }
@@ -480,11 +493,27 @@ function coachQuickDefaults(owner){
  const x=owner?coachQuickStorage('gsport:coach-plan-defaults:'+owner):null;
  return {sets:Number.isInteger(x?.sets)&&x.sets>=1&&x.sets<=10?x.sets:3,reps:Number.isInteger(x?.reps)&&x.reps>=1&&x.reps<=100?x.reps:10};
 }
+function coachHistoryRows(sessions,today){
+ if(!Array.isArray(sessions))return [];
+ return sessions.filter(s=>typeof s?.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s.date)&&s.date<=today&&Array.isArray(s.exercises))
+  .map((s,i)=>({date:s.date,i,exercises:s.exercises.filter(e=>typeof e?.name==='string'&&e.name.trim()&&e.name.length<=60&&Array.isArray(e.sets)).map(e=>({name:e.name,sets:e.sets.filter(x=>Number.isFinite(x?.weight)&&x.weight>=0&&x.weight<=1000&&Math.abs(x.weight*100-Math.round(x.weight*100))<1e-6&&Number.isInteger(x.reps)&&x.reps>=1&&x.reps<=100).slice(0,10)})).filter(e=>e.sets.length)})
+  ).filter(s=>s.exercises.length&&s.exercises.length<=12&&s.exercises.reduce((n,e)=>n+e.sets.length,0)<=40)
+  .sort((a,b)=>b.date.localeCompare(a.date)||b.i-a.i).slice(0,60);
+}
+function coachHistoryWeight(history,name){
+ const key=v=>typeof resolveExercise==='function'?resolveExercise(v)?.id||String(v).trim().toLowerCase():String(v).trim().toLowerCase(), wanted=key(name);
+ if(!wanted)return null;
+ for(const session of history){const rows=session.exercises.filter(e=>key(e.name)===wanted);if(rows.length){const set=rows.at(-1).sets.at(-1);return {date:session.date,weight:set.weight,reps:set.reps}}}
+ return null;
+}
+function coachHistoryDay(session){
+ return {title:'Тренировка '+session.date.split('-').reverse().join('.'),exercises:session.exercises.map(e=>({name:e.name,sets:e.sets.length,reps:e.sets.at(-1).reps,weight:e.sets.at(-1).weight}))};
+}
 function trainingPlanEditor(c){
  const wrap=card(),form=el('form',undefined,'coach-form plan-quick-editor');
  wrap.append(el('h2','Программа клиента'));
  const owner=coachQuickOwner(),key=coachQuickDraftKey(c),saved=coachQuickDraftRead(key),version=c.trainingPlanVersion??null;
- let preset=coachQuickDefaults(owner),ready=false,last=null,history=[],restoring=false;
+ let preset=coachQuickDefaults(owner),ready=false,last=null,history=[],restoring=false,pastSessions=[];
  const local=()=>key&&coachQuickOwner()===owner&&coachQuickDraftKey(c)===key;
  const editorState=typeof coachEditor!=='undefined'&&coachEditor?.op==='training_plan'?coachEditor:null;
  const safe=value=>{if(editorState)editorState.draftSafe=value};safe(true);
@@ -504,6 +533,7 @@ function trainingPlanEditor(c){
  const assigned=()=>({title:c.trainingPlan?.title||'Программа тренировок',days:planDays(c.trainingPlan).length?planDays(c.trainingPlan):[{title:'',exercises:[]},{title:'',exercises:[]}]});
  const snapshot=()=>({title:String(title.input.value??''),days:fields.map(f=>({title:String(f.title.value??''),exercises:f.read.raw()}))});
  const current=()=>!key||local();
+ const historyCurrent=()=>typeof data!=='undefined'&&data?.isOwner===true&&c.strengthShared===true&&!c.manual&&current()&&wrap.isConnected!==false&&(!editorState||typeof coachEditor==='undefined'||coachEditor===editorState)&&(typeof coachClient==='undefined'||coachClient===null||coachClient===c.code)&&(typeof tab==='undefined'||tab==='coach');
  function persist(record=true){
   if(!ready||restoring||!current()||wrap.isConnected===false||editorState&&typeof coachEditor!=='undefined'&&coachEditor!==editorState)return;
   const next=snapshot();
@@ -527,7 +557,7 @@ function trainingPlanEditor(c){
   const details=el('details',undefined,'program-day-editor'),summary=el('summary');details.open=open;details.append(summary);
   const dayTitle=jfield('Название дня','text',d.title??'',{maxLength:80,placeholder:'Например, грудь и трицепс'});details.append(dayTitle.wrap);
   const exercises=el('div',undefined,'journal-exercises');details.append(exercises);
-  const read=trainingFields(exercises,d.exercises,true,null,true,{defaults:()=>preset,changed:()=>{syncDays();persist()}});
+  const read=trainingFields(exercises,d.exercises,true,null,true,{defaults:()=>preset,changed:()=>{syncDays();persist()},...(c.strengthShared===true&&!c.manual?{previous:name=>historyCurrent()?coachHistoryWeight(pastSessions,name):null}:{})});
   const f={details,summary,title:dayTitle.input,read,remove:null,copy:null,up:null,down:null};
   const moveDay=delta=>{
    const from=fields.indexOf(f),index=from+delta;if(index<0||index>=fields.length)return;
@@ -546,7 +576,41 @@ function trainingPlanEditor(c){
  const init=saved?.base===version?{title:saved.title,days:saved.days}:assigned();
  restore(init);last=snapshot();ready=true;
  title.input.addEventListener('input',()=>persist());title.input.addEventListener('change',()=>persist());
- // Set explicit defaults for new rows only; weights are never reused across clients.
+ if(c.strengthShared===true&&!c.manual){
+  const panel=el('div',undefined,'plan-history-panel'),note=el('small','Загрузить последние фактические подходы только этого клиента.','muted'),tools=el('div',undefined,'plan-history-tools');tools.hidden=true;
+  let request=0,loading=false;
+  const fill=jbutton('Подставить прошлые веса в пустые поля',()=>{
+   if(!historyCurrent()||coachBusy||!pastSessions.length)return;
+   const n=fields.reduce((count,f)=>count+(f.read.fillPrevious?.()||0),0);persist();note.textContent=n?'Подставлено: '+n+'. Проверь веса перед назначением.':'Нет пустых полей с совпадающими упражнениями.';
+  },'secondary');
+  const copy=jbutton('Копировать последнюю тренировку в день',()=>{
+   if(!historyCurrent()||coachBusy||!pastSessions.length)return;
+   const value=snapshot(),blank=value.days.findIndex(d=>!d.exercises.some(e=>e.name.trim())),opened=fields.map(f=>f.details.open);
+   if(blank<0&&fields.length>=5){note.textContent='Уже 5 дней. Освободи день перед копированием.';return}
+   confirmCoach('Скопировать последнюю записанную силовую тренировку в черновик? Для упражнения берём число выполненных подходов, вес и повторы последнего подхода. Проверь нагрузку. История не изменится.',()=>{
+    if(!historyCurrent()||coachBusy||!pastSessions.length||JSON.stringify(value)!==JSON.stringify(snapshot()))return;
+    const day=coachHistoryDay(pastSessions[0]),at=blank<0?value.days.length:blank;
+    if(blank<0)value.days.push(day);else value.days[blank]=day;
+    opened[at]=true;restore(value,opened);persist();note.textContent='Тренировка скопирована в черновик. Клиент её пока не получил.';
+   });
+  },'secondary');
+  const load=jbutton('Загрузить прошлые рабочие веса',async()=>{
+   if(!historyCurrent()||coachBusy||loading)return;
+   loading=true;load.disabled=true;pastSessions=[];tools.hidden=true;fields.forEach(f=>f.read.refreshPrevious?.());note.textContent='Проверяем доступ к дневнику…';const serial=++request;
+   try{
+    const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'coach_strength_progress',code:c.code})}),out=await r.json();
+    if(!historyCurrent()||serial!==request)return;
+    if(!r.ok||!Array.isArray(out.sessions))throw Error(out.error||'Доступ к дневнику недоступен.');
+    pastSessions=coachHistoryRows(out.sessions,dayKey(Date.now()));fields.forEach(f=>f.read.refreshPrevious?.());
+    tools.hidden=!pastSessions.length;note.textContent=pastSessions.length?'Последняя запись · '+pastSessions[0].date.split('-').reverse().join('.')+'. Используется последний подход, заполненные веса не меняются.':'Нет подходящих записей силовых тренировок.';
+    load.textContent='Обновить прошлые веса';
+   }catch(e){if(historyCurrent()&&serial===request){pastSessions=[];tools.hidden=true;fields.forEach(f=>f.read.refreshPrevious?.());note.textContent=e.message||'Не удалось получить дневник.'}}
+   finally{loading=false;load.disabled=false}
+  },'secondary');
+  if(editorState)editorState.clearHistory=()=>{request++;pastSessions=[];tools.hidden=true;fields.forEach(f=>f.read.refreshPrevious?.());note.textContent='Для доступа к прошлым весам загрузи дневник заново.';load.textContent='Загрузить прошлые рабочие веса'};
+  tools.append(fill,copy);panel.append(load,note,tools);form.insertBefore(panel,daysRoot);
+ }
+ // Default weights are not copied between clients. Shared past weights are an explicit, separate action.
  const presetPanel=el('div',undefined,'plan-quick-presets'),presetBody=el('div',undefined,'plan-quick-preset-body');presetBody.hidden=true;
  const presetToggle=jbutton('Параметры новых упражнений · '+preset.sets+' × '+preset.reps,()=>{presetBody.hidden=!presetBody.hidden;presetToggle.setAttribute('aria-expanded',String(!presetBody.hidden))},'secondary');
  presetToggle.setAttribute('aria-expanded','false');

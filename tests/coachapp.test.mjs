@@ -205,3 +205,28 @@ test('refinement from GS AI COACH adds only authorized aggregate progress, prese
  await assert.rejects(coachRefineDay(token,99,body,{...opts,generate:async input=>{const x=await generate(input);await communityAction(token,1,'community_coach_ai',{confirm:true,enabled:false},{db});return x}}),{status:403});
  assert.equal((await coachDashboard(token,99,db)).clients[0].trainingPlanVersion,version);
 }));
+
+test('template assignment with clearWeights preserves source and template, records review date, and review is owner-only without notification',()=>withOwner(async()=>{
+ const {db,run,sent}=fake();await run('new_client',{name:'Первый',nonce:randomUUID()});await run('new_client',{name:'Второй',nonce:randomUUID()});
+ const before=await coachDashboard(token,99,db),a=before.clients.find(c=>c.name==='Первый').code,b=before.clients.find(c=>c.name==='Второй').code;
+ const days=[{title:'Ноги',exercises:[{name:'Присед',sets:3,reps:8,weight:80}]}];
+ await run('training_plan',{code:a,title:'План',days});const saved=await run('template_save',{code:a,kind:'strength',name:'База'}),t=saved.coach.templates[0];
+ const out=await run('template_apply',{code:b,kind:'strength',templateId:t.id,clearWeights:true,expectedPlanVersion:null});
+ const source=out.coach.clients.find(c=>c.code===a),target=out.coach.clients.find(c=>c.code===b);
+ assert.equal(source.trainingPlan.days[0].exercises[0].weight,80);assert.equal(target.trainingPlan.days[0].exercises[0].weight,null);assert.equal(out.coach.templates[0].plan.days[0].exercises[0].weight,80);
+ assert.match(target.planReviewed.strength,/^\d{4}-\d{2}-\d{2}$/);
+ await assert.rejects(run('template_apply',{code:b,kind:'strength',templateId:t.id,expectedPlanVersion:null}),{status:409});
+ await assert.rejects(coachAction(token,1,{op:'plan_review',confirm:true,code:b,kind:'strength',expectedPlanVersion:target.trainingPlanVersion},{db}),{status:403});
+ await assert.rejects(run('plan_review',{code:b,kind:'strength',expectedPlanVersion:'wrong'}),{status:409});
+ const n=sent.length,review=await run('plan_review',{code:b,kind:'strength',expectedPlanVersion:target.trainingPlanVersion});
+ assert.equal(sent.length,n);assert.deepEqual(review.coach.clients.find(c=>c.code===b).trainingPlan,target.trainingPlan);
+ const clear=await run('training_plan_clear',{code:b});assert.equal(clear.coach.clients.find(c=>c.code===b).planReviewed.strength,undefined);
+}));
+
+test('dashboard indexed balances retain the ledger order, voidable entries, and debt for removed clients',()=>withOwner(async()=>{
+ const {db,run}=fake();await run('new_client',{name:'Проверка',nonce:randomUUID()});const c=(await coachDashboard(token,99,db)).clients[0].code;
+ const events=[{id:'p1',code:c,date:'2026-12-01',kind:'pack',price:2000,paid:500,units:4},{id:'p2',code:c,date:'2026-12-02',kind:'payment',price:0,paid:500,units:0},{id:'v',code:c,date:'2026-12-03',kind:'void',target:'p2',price:0,paid:-500,units:0},{id:'old',code:'cccccccccccccccc',date:'2026-12-03',kind:'pack',price:700,paid:100,units:2}];
+ await db.write(financePath(token),{version:1,events});
+ const result=await coachDashboard(token,99,db);
+ assert.equal(result.clients[0].units,4);assert.equal(result.clients[0].debt,1500);assert.equal(result.clients[0].voidable,'p1');assert.deepEqual(result.clients[0].history.map(e=>e.id),['v','p2','p1']);assert.equal(result.summary.debt,2100);
+}));

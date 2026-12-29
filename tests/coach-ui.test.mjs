@@ -231,3 +231,31 @@ test('client card quick actions target the exact client, reuse booking and finan
  run("openCoachClient(model.clients[0].code)");find(root,'＋ Абонемент').click();assert.equal(run('coachEditor.op'),'pack');assert.equal(run('coachEditor.base.code'),'a000000000000001');
  assert.equal(actions.length,0);
 });
+
+test('daily workspace includes completed, pending, future and missed bookings and shows balance without charging',()=>{
+ const {ctx,root,run,actions}=fixture();
+ run("model.slots.push({id:'finished',at:Date.now()-120000,client:model.clients[1].code,attended:true},{id:'later',at:Date.now()+120000,client:model.clients[1].code,attended:false},{id:'miss',at:Date.now()-180000,client:model.clients[0].code,missed:true},{id:'old',at:Date.now()-86400000,client:model.clients[1].code,attended:false});renderCoach()");
+ assert.deepEqual(JSON.parse(run("JSON.stringify(Object.fromEntries(Object.entries(coachDailyModel(model.slots,Date.now())).filter(([k])=>k!=='items')))")),{booked:4,done:1,pending:1,upcoming:1,missed:1,free:1});
+ assert.ok(has(root,'Осталось 5 зан.'));assert.ok(has(root,'Ожидают отметки в другие дни · 1'));assert.equal(actions.length,0);
+ find(slotRow(root,'later'),'Программа клиента Борис').click();assert.equal(run('coachClientTab'),'plans');assert.equal(run('coachClient'),'b000000000000002');
+ const select=all(root,n=>n.attributes['aria-label']==='Переключить клиента')[0];select.value='a000000000000001';select.listeners.change();assert.equal(run('coachClient'),'a000000000000001');
+ find(root,'Назад').click();find(root,'К рабочему дню').click();assert.equal(run('coachTab'),'today');
+ ctx.window.confirm=()=>false;find(slotRow(root,'past'),'Отметить посещение').click();assert.equal(actions.length,0);
+});
+test('template library uses existing templates, prompts for exact recipient and clears strength weights only on confirmed assignment',()=>{
+ const {ctx,root,run,actions}=fixture();
+ find(root,'Шаблоны').click();assert.ok(has(root,'Мои шаблоны'));assert.ok(has(root,'База'));assert.ok(has(root,'Беговая'));
+ const item=all(root,n=>n.classes.has('coach-template-card'))[0];find(item,'Выбрать клиента').click();
+ const form=all(root,n=>n.tag==='form')[0],select=all(form,n=>n.tag==='select')[0];select.value='b000000000000002';
+ ctx.window.confirm=()=>false;form.listeners.submit({preventDefault(){}});assert.equal(actions.length,0);
+ ctx.window.confirm=()=>true;form.listeners.submit({preventDefault(){}});assert.equal(actions[0].op,'template_apply');assert.equal(actions[0].b.code,'b000000000000002');assert.equal(actions[0].b.templateId,'s');assert.equal(actions[0].b.clearWeights,true);
+});
+test('review reminder distinguishes legacy date from elapsed time and no plan; confirmation does not change attendance',()=>{
+ const {root,run,actions}=fixture();
+ run("model.clients[0].planReviewed={strength:'2026-12-01',hyrox:'2026-11-30'};model.clients[0].trainingPlanVersion='v1';model.clients[1].trainingPlan=null;model.clients[1].hyroxPlan=null;renderCoach()");
+ assert.equal(run("coachPlanReview(model.clients[0]).length"),1);assert.equal(run("coachPlanReview(model.clients[0])[0].kind"),'hyrox');
+ assert.equal(run("coachPlanReview(model.clients[1])[0].reason"),'Нет назначенного плана');
+ find(root,'Все на проверку · 2').click();assert.equal(run('coachFilter'),'review');
+ run("openCoachClient(model.clients[0].code,'strength')");find(root,'Отметить программу проверенной').click();
+ assert.equal(actions[0].op,'plan_review');assert.equal(actions[0].b.expectedPlanVersion,'v1');assert.equal(actions[0].b.kind,'strength');
+});
