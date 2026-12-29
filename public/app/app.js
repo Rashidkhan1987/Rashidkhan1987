@@ -2,6 +2,9 @@
 const tg=window.Telegram?.WebApp;
 const $=id=>document.getElementById(id);
 let data=null,busy=false,week=0,tab=(new URLSearchParams(location.search).get('tab')==='hyrox'||location.hash==='#hyrox')?'hyrox':'home';
+let coachContactEntry=null;
+const initialCoachParams=new URLSearchParams(location.search);
+if(initialCoachParams.get('tab')==='coach'){const code=initialCoachParams.get('client');coachContactEntry=/^[a-f0-9]{16}$/.test(code||'')?code:'clients';tab='coach'}
 const zone='Asia/Sakhalin',dayms=86400000;
 const date=(at,opts)=>new Intl.DateTimeFormat('ru-RU',{timeZone:zone,...opts}).format(new Date(at));
 const dayKey=at=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(at));
@@ -156,7 +159,7 @@ function render(){
 async function request(action,extra={}){
  if(busy)return;busy=true;status('Загружаем…');render();
  try{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});const out=await r.json();if(!r.ok)throw Error(action==='dashboard'&&r.status===503?'Кабинет временно недоступен. Попробуй открыть «Силовые» напрямую или нажми ↻.':out.error||'Ошибка соединения');if(out.dashboard?.limited&&data&&!data.limited)throw Error('Обновление недоступно. Показаны предыдущие данные.');
- data=out.dashboard;if(typeof syncRunner==='function')syncRunner();if(typeof updateClubRun==='function')updateClubRun();$('refresh').hidden=!data.financeUnavailable;status(data.financeUnavailable?'Абонемент временно недоступен. Остальные разделы открыты.':action==='dashboard'?'':out.message||'Сохранено');render();selectTab(tab)}
+ data=out.dashboard;if(!data.isOwner)coachContactEntry=null;if(typeof syncRunner==='function')syncRunner();if(typeof updateClubRun==='function')updateClubRun();$('refresh').hidden=!data.financeUnavailable;status(data.financeUnavailable?'Абонемент временно недоступен. Остальные разделы открыты.':action==='dashboard'?'':out.message||'Сохранено');render();selectTab(tab)}
  catch(e){
   if(action==='dashboard'&&!data&&tg?.initData&&tab==='home')$('home').hidden=false;
   status(e.message||'Не удалось подключиться.');$('refresh').hidden=false

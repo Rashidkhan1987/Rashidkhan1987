@@ -24,7 +24,10 @@ async function loadCoach(){
  if(!data?.isOwner)return;
  if(coachEditor&&coachData)return; // An open form must not be destroyed by a background reload.
  if(coachData&&!['progress','report','insights'].includes(coachClientTab))renderCoach();
- if(await coachRequest('coach_dashboard'))renderCoach();
+ if(await coachRequest('coach_dashboard')){
+  if(typeof coachContactEntry!=='undefined'&&coachContactEntry){coachTab='clients';coachDeckMode='cards';coachDeckCode=coachData.clients.some(c=>c.code===coachContactEntry)?coachContactEntry:null;coachQuery='';coachFilter='all';coachClient=null;coachContactEntry=null}
+  renderCoach();
+ }
 }
 async function mutate(op,extra={},onSaved){
  if(await coachRequest('coach_action',{op,confirm:true,...extra})){onSaved?.();coachEditor=null;renderCoach();return true}return false;
@@ -45,6 +48,18 @@ function editor(){
   if(field.options){for(const [value,name] of field.options){const option=el('option',name);option.value=value;input.append(option)}}else if(!field.multiline){input.type=field.type||'text';if(field.type==='number'){input.min=field.min??0;input.max=field.max??1000000;input.step=1}}
   input.required=true;if(field.maxLength)input.maxLength=field.maxLength;if(field.placeholder)input.placeholder=field.placeholder;if(field.value!==undefined)input.value=field.value;inputs[field.key]=input;lab.append(input);form.append(lab);
  }
+ if(op==='new_client'){
+  const contacts=el('div',undefined,'coach-contact-tools');
+  contacts.append(btn('Из контактов Telegram',coachPickTelegram,'secondary'));
+  if(typeof navigator!=='undefined'&&typeof navigator.contacts?.select==='function')contacts.append(btn('Контакты телефона',async()=>{
+   if(coachBusy)return;
+   try{const picked=await navigator.contacts.select(['name'],{multiple:false});if(coachEditor?.op!=='new_client'||form.isConnected===false)return;
+    const name=Array.isArray(picked?.[0]?.name)?picked[0].name[0]:null;
+    if(name){inputs.name.value=String(name).replace(/[\p{Cc}\p{Cf}]/gu,' ').trim().slice(0,40);inputs.name.focus?.();cs('Проверь имя и сохрани карточку.')}
+   }catch(e){if(e.name!=='AbortError')cs('Телефонная книга недоступна. Выбери контакт Telegram или введи имя.')}
+  },'secondary'));
+  wrap.append(contacts);
+ }
  const submit=el('button',op==='contact'?'Отправить':'Сохранить','primary');submit.type='submit';form.append(submit,btn('Отмена',()=>{coachEditor=null;renderCoach()}));
  form.addEventListener('submit',e=>{e.preventDefault();if(coachBusy)return;const values={...base};for(const [k,input] of Object.entries(inputs))values[k]=input.value;
   if(op==='template_apply'||op==='copy_plan'){
@@ -64,9 +79,14 @@ function openCoachClient(code,section='overview'){
 function coachOpenTab(name){
  coachTemplatesOpen=false;coachTab=name;coachClient=null;coachClientReturn=null;coachClientTab='overview';coachEditor=null;renderCoach();
 }
+function coachPickTelegram(){
+ const url='https://t.me/rashid1987_coach40_helper_bot?start=gsport_client';
+ try{if(tg?.openTelegramLink){tg.openTelegramLink(url);return}}catch{}
+ window.location.href=url;
+}
 function addCoachClient(){
  coachTab='clients';coachClient=null;coachClientTab='overview';
- showEditor('Новый клиент',[{key:'name',label:'Согласованное имя или псевдоним',maxLength:40}],'new_client',{},'Ручная карточка — Telegram не требуется. Не указывай контакты, документы или медицинские сведения.');
+ showEditor('Новый клиент',[{key:'name',label:'Имя клиента',maxLength:40}],'new_client',{},'Выбери контакт или введи согласованное имя вручную. Номер телефона не сохраняется.');
 }
 function addCoachSlots(selected){
  const today=dayKey(Date.now()),day=typeof selected==='string'&&selected>=today?selected:today;
@@ -347,7 +367,7 @@ function renderClientOverview(c,root){
  root.append(shortcuts);
  if(!c.manual)root.append(clientMessage(c));
  const detail=el('details',undefined,'profile-disclosure coach-client-settings');detail.append(el('summary','Настройки клиента'),el('p',c.manual?'Ручная карточка · без Telegram':'Подключён через Telegram','muted'),el('p','Код: '+c.code.slice(0,8),'muted'),btn('Изменить имя',()=>showEditor('Имя клиента',[{key:'name',label:'Имя или псевдоним',maxLength:40,value:c.name}],'rename',{code:c.code})));
- const remove=btn('Удалить клиента',()=>removeCoachClient(c),'secondary');remove.setAttribute('style','color:#ff9696');detail.append(remove);root.append(detail);
+ const remove=btn('Удалить клиента',()=>removeCoachClient(c),'secondary');remove.setAttribute('style','color:#ff9696');detail.append(coachPhotoControls(c),remove);root.append(detail);
 }
 function renderClientPlans(c,root){
  const shortcuts=el('div',undefined,'coach-client-shortcuts');
@@ -561,9 +581,47 @@ function coachCardInitials(name){
 function coachDeckIndex(items,code){
  const i=items.findIndex(c=>c.code===code);return i<0?0:i;
 }
+// Re-encode locally: never send the original image, EXIF or its filename.
+async function coachPreparePhoto(file){
+ if(!file||file.size>20*1024*1024||(file.type&&!/^image\//i.test(file.type)))throw Error('Выбери изображение до 20 МБ.');
+ const url=URL.createObjectURL(file);
+ try{
+  const img=new Image();img.src=url;await img.decode();
+  if(!img.naturalWidth||!img.naturalHeight)throw Error('Не удалось открыть изображение.');
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+  if(!ctx)throw Error('Фото недоступно на этом устройстве.');
+  for(const limit of [480,360,280,200]){
+   const ratio=Math.min(1,limit/Math.max(img.naturalWidth,img.naturalHeight));canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio));
+   ctx.fillStyle='#222222';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+   for(const q of [.8,.65,.5,.35]){
+    const encoded=canvas.toDataURL('image/jpeg',q).replace(/^data:image\/jpeg;base64,/,'');
+    if(/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)&&encoded.length<=26668)return encoded;
+   }
+  }
+  throw Error('Не удалось подготовить фото. Выбери другое.');
+ }finally{URL.revokeObjectURL(url)}
+}
+function coachPhotoControls(c,{compact=false}={}){
+ const wrap=el('div',undefined,compact?'coach-photo-tools compact':'coach-photo-tools'),input=el('input');
+ input.type='file';input.accept='image/*';input.hidden=true;input.setAttribute('aria-label','Выбрать фото клиента');
+ const active=()=>data?.isOwner&&coachData?.clients.some(x=>x.code===c.code)&&coachTab==='clients'&&(typeof tab==='undefined'||tab==='coach')&&(coachClient===c.code||!coachClient&&coachDeckCode===c.code)&&wrap.isConnected!==false;
+ const trigger=btn(compact?'📷':c.customPhoto?'Заменить фото':'Добавить фото',()=>{if(active()&&!coachBusy)input.click()},compact?'coach-photo-camera':'secondary');
+ trigger.setAttribute('aria-label',c.customPhoto?'Заменить фото клиента':'Добавить фото клиента');
+ input.addEventListener('change',async()=>{
+  const file=input.files?.[0];input.value='';if(!file||!active()||coachBusy)return;
+  trigger.disabled=true;
+  try{cs('Подготавливаем фото…');const photo=await coachPreparePhoto(file);if(!active())return;
+   cs('');confirmCoach('Сохранить согласованное с клиентом фото «'+c.name+'» в закрытой карточке на срок до 90 дней?',()=>{if(active()&&!coachBusy)mutate('card_photo_set',{code:c.code,photo,photoConsent:true})});
+  }catch(e){if(active())cs(e.message||'Не удалось загрузить фото.')}
+  finally{if(wrap.isConnected!==false)trigger.disabled=coachBusy}
+ });
+ wrap.append(trigger,input);
+ if(c.customPhoto){const remove=btn(compact?'×':'Удалить фото',()=>confirmCoach('Удалить загруженное фото клиента «'+c.name+'»?',()=>{if(active()&&!coachBusy)mutate('card_photo_clear',{code:c.code})}),compact?'coach-photo-remove':'secondary');remove.setAttribute('aria-label','Удалить загруженное фото');wrap.append(remove)}
+ return wrap;
+}
 function coachDeckSwipe(dx,dy){return Math.abs(dx)>=48&&Math.abs(dx)>Math.abs(dy)*1.3?(dx<0?1:-1):0}
 async function coachDeckPhoto(c,host,generation){
- if(!c.photoShared||c.manual||!data?.isOwner||typeof tg==='undefined'||!tg?.initData)return;
+ if((!c.customPhoto&&(!c.photoShared||c.manual))||!data?.isOwner||typeof tg==='undefined'||!tg?.initData)return;
  try{
   const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action:'coach_client_photo',code:c.code}),cache:'no-store'}),out=await r.json();
   if(!r.ok||!data?.isOwner||coachTab!=='clients'||coachClient||coachDeckMode!=='cards'||coachDeckCode!==c.code||generation!==coachPhotoGeneration||host.isConnected===false||(typeof tab!=='undefined'&&tab!=='coach')||typeof out.photo!=='string'||out.photo.length>220000||!/^[A-Za-z0-9+/]+={0,2}$/.test(out.photo))return;
@@ -587,7 +645,7 @@ function renderCoachDeck(list,items){
   const c=items[index];coachDeckCode=c.code;const generation=++coachPhotoGeneration;
   const item=el('article',undefined,'coach-player-card');activeCard=item;item.dataset.direction=String(direction);item.dataset.code=c.code;item.dataset.dragging='false';
   const photo=el('div',undefined,'coach-player-photo');photo.append(el('span',coachCardInitials(c.name),'coach-player-initials'));
-  const header=el('div',undefined,'coach-player-name');header.append(el('h2',c.name),el('small',c.manual?'Ручная карточка':'Telegram'));photo.append(header);
+  const header=el('div',undefined,'coach-player-name');header.append(el('h2',c.name),el('small',c.manual?'Ручная карточка':'Telegram'));photo.append(header,coachPhotoControls(c,{compact:true}));
   item.append(photo);
   const balance=el('div',undefined,'coach-player-metrics'),membership=el('div'),visits=el('div');
   membership.append(el('strong',String(c.units)),el('span','Осталось занятий'));visits.append(el('strong',String(c.monthVisits??'—')),el('span','За месяц'));balance.append(membership,visits);item.append(balance);
@@ -597,7 +655,7 @@ function renderCoachDeck(list,items){
   viewport.replaceChildren(item);indicator.textContent=(index+1)+' / '+items.length;
   coachDeckPhoto(c,photo,generation);
  }
- viewport.addEventListener('pointerdown',e=>{if(coachBusy||e.isPrimary===false||e.button!==0)return;gesture={id:e.pointerId,x:e.clientX,y:e.clientY,axis:null};viewport.setPointerCapture?.(e.pointerId)});
+ viewport.addEventListener('pointerdown',e=>{if(coachBusy||e.isPrimary===false||e.button!==0||e.target?.closest?.('.coach-photo-tools'))return;gesture={id:e.pointerId,x:e.clientX,y:e.clientY,axis:null};viewport.setPointerCapture?.(e.pointerId)});
  viewport.addEventListener('pointermove',e=>{
   if(!gesture||gesture.id!==e.pointerId||coachBusy)return;
   const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y,ax=Math.abs(dx),ay=Math.abs(dy);

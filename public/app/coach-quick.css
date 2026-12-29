@@ -128,3 +128,12 @@
 @media(max-width:360px){#coach .coach-player-photo{aspect-ratio:1.23;min-height:174px}#coach .coach-player-viewport{padding-inline:9px}}
 
 @media(prefers-reduced-motion:reduce){#coach .coach-player-card{transform:translateX(var(--swipe-x,0px))}}
+
+/* Contact choice and private card photo controls. */
+#coach .coach-contact-tools{display:grid;gap:8px;margin:8px 0 14px}
+#coach .coach-contact-tools button{min-height:44px}
+#coach .coach-photo-tools{display:flex;gap:7px;flex-wrap:wrap}
+#coach .coach-photo-tools input[hidden]{display:none!important}
+#coach .coach-photo-tools.compact{position:absolute;top:9px;right:9px;z-index:4;display:flex;align-items:center;gap:6px;touch-action:manipulation}
+#coach .coach-photo-tools.compact button{display:grid;place-items:center;min-width:44px;width:44px;min-height:44px;height:44px;padding:0;border-radius:50%;border:1px solid #ffd50080;background:#0d0d0de8;color:#ffd500;font-size:19px;line-height:1}
+#coach .coach-photo-tools.compact .coach-photo-remove{font-size:26px;color:#fff}

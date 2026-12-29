@@ -297,3 +297,18 @@ test('photos are requested only for selected consented cards, late data cannot a
  assert.equal(all(root,n=>n.tag==='img')[0].src,'data:image/jpeg;base64,/9j/2Q==');
  run("coachOpenTab('today')");assert.equal(all(root,n=>n.tag==='img').length,0);assert.equal(calls.length,2);
 });
+test('new client offers Telegram contacts and device name picker, and never imports phone numbers',async()=>{
+ const {root,ctx,run}=fixture(),links=[],calls=[];
+ ctx.tg={openTelegramLink:url=>links.push(url)};ctx.navigator={contacts:{select:async(...args)=>{calls.push(args);return [{name:['Иван Контакт'],tel:['1234567890']}]}}};
+ run("coachOpenTab('clients')");find(root,'＋ Клиент').click();find(root,'Из контактов Telegram').click();assert.match(links[0],/start=gsport_client$/);
+ find(root,'Контакты телефона').click();await new Promise(r=>setImmediate(r));
+ assert.equal(JSON.stringify(calls),JSON.stringify([[['name'],{multiple:false}]]));assert.ok(all(root,n=>n.tag==='input').some(n=>n.value==='Иван Контакт'));assert.equal(all(root,n=>n.tag==='input').some(n=>n.value==='1234567890'),false);
+});
+test('card camera opens picker, confirmed save is bound to current card, cancel/switch prevents late upload',async()=>{
+ const {root,ctx,run,actions}=fixture();let resolve;ctx.tg={showConfirm:(msg,fn)=>fn(true)};
+ ctx.prepare=()=>new Promise(r=>resolve=r);run("coachPreparePhoto=prepare;coachOpenTab('clients')");
+ const file=()=>all(root,n=>n.tag==='input'&&n.type==='file')[0];assert.ok(find(root,'Добавить фото клиента'));
+ let f=file();f.files=[{type:'image/jpeg',size:12}];f.listeners.change();resolve('encoded');await new Promise(r=>setImmediate(r));assert.equal(actions[0].op,'card_photo_set');assert.equal(actions[0].b.code,'a000000000000001');assert.equal(actions[0].b.photoConsent,true);
+ f=file();f.files=[{type:'image/jpeg',size:12}];f.listeners.change();
+ const view=all(root,n=>n.className==='coach-player-viewport')[0];view.listeners.pointerdown({pointerId:1,clientX:200,clientY:100,button:0,isPrimary:true});view.listeners.pointerup({pointerId:1,clientX:100,clientY:100});resolve('late');await new Promise(r=>setImmediate(r));assert.equal(actions.length,1);
+});

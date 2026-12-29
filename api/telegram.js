@@ -1,3 +1,4 @@
+import {coachContactRoute,coachContactUpdate} from '../lib/coach-contacts.mjs';
 import {starsUpdate} from '../lib/gforce-stars.mjs';
 import {memoryAction,memoryNotice,strengthContext} from '../lib/sport-memory.mjs';
 import {appHereCommand,appStartCommand,pinGroupApp} from '../lib/group-app.mjs';
@@ -22,6 +23,7 @@ export default { async fetch(request) {
   const update=await request.json();
   if(await starsUpdate(token,storage,telegram,update))return new Response('OK');
   const message=update.message;
+  if(coachContactRoute(message)){await coachContactUpdate(message,token);return new Response('OK')}
   if(channelRequest(message)){
    if(message.from?.id!==administratorId()||!personalChat(message))return new Response('OK');
    let result;

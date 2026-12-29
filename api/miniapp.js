@@ -20,8 +20,8 @@ export default {async fetch(request){
   const raw=await boundedBody(request,32768),body=parseJsonBody(raw),user=validateInitData(body.initData,token);
   if(['vpn_node','vpn_claim'].includes(body.action)&&token&&raw.length<=32768)return json(await vpnAction({token,db:storage,clubPath:clubPath(token),body,secret:request.headers.get('authorization')}));
   if(!user)return json({error:'Открой приложение заново из Telegram.'},401);
-  // Only a signed coach program submission can use the larger bounded payload.
-  if(raw.length>12000&&!(body.action==='coach_action'&&['training_plan','hyrox_plan'].includes(body.op)&&Array.isArray(body.days)))return json({error:'Слишком большой запрос.'},400);
+  // Only signed owner program/photo submissions can use the larger bounded payload.
+  if(raw.length>12000&&!(body.action==='coach_action'&&(['training_plan','hyrox_plan'].includes(body.op)&&Array.isArray(body.days)||body.op==='card_photo_set'&&user.id===administratorId())))return json({error:'Слишком большой запрос.'},400);
   if(body.action==='vpn'){
    // Only use the user object from the already validated Telegram payload.
    if(['stars_buy','stars_cancel'].includes(body.op))return json(await starsAction(token,storage,telegram,user.id,body));
