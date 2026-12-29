@@ -227,7 +227,7 @@ function exercisePreferences(){
  if(!key)return {key,favorites:[],recent:[]};
  if(exercisePreferenceMemory.has(key))return exercisePreferenceMemory.get(key);
  let saved={};try{saved=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch{}
- const clean=ids=>Array.isArray(ids)?[...new Set(ids.filter(id=>exerciseCatalog.some(e=>e.id===id)))]:[];
+ const clean=ids=>Array.isArray(ids)?[...new Set(ids.filter(id=>exerciseCatalog.some(e=>e.id===id)||typeof id==='string'&&/^custom-[a-f0-9-]{36}$/.test(id)))]:[];
  const prefs={key,favorites:clean(saved.favorites),recent:clean(saved.recent).slice(0,20)};
  exercisePreferenceMemory.set(key,prefs);return prefs;
 }
@@ -318,7 +318,7 @@ function renderExerciseCatalog(refreshFilters=true){
  more.addEventListener('click',page);page();
 }
 // A pending selection is isolated from the program until the explicit confirmation.
-function openExerciseSelection({limit=1,exclude=[],onApply,title='Выбрать упражнения',single=false}){
+function openExerciseSelection({limit=1,exclude=[],onApply,title='Выбрать упражнения',single=false,allowCustom=false}){
  if(limit<1)return;
  const selected=new Map(),blocked=new Set(exclude),dialog=el('dialog',undefined,'exercise-batch-dialog');
  dialog.setAttribute('aria-label',title);
@@ -333,7 +333,8 @@ function openExerciseSelection({limit=1,exclude=[],onApply,title='Выбрать
  function render(reset=true){
   if(reset)list.scrollTop=0;
   list.replaceChildren();
-  const items=filteredExercises(search.value,group,mode,true,equipment).filter(e=>!blocked.has(e.id));
+  const custom=allowCustom&&group==='all'&&equipment==='all'?coachCustomExercises().filter(e=>exerciseWords(search.value).every(t=>exerciseWords(e.name+' '+e.muscles+' '+e.equipment).some(w=>w.startsWith(t)))&&(mode==='catalog'||mode==='favorites'&&exercisePreferences().favorites.includes(e.id))):[];
+  const items=[...custom,...filteredExercises(search.value,group,mode,true,equipment)].filter(e=>!blocked.has(e.id)&&!blocked.has(normalizeExercise(e.name))&&!blocked.has(e.name.trim().toLowerCase()));
   if(!items.length){list.append(el('p','Нет доступных упражнений в этом списке.','muted'));return}
   let offset=0;const more=el('button','Показать ещё','secondary');more.type='button';
   function page(){
@@ -350,7 +351,7 @@ function openExerciseSelection({limit=1,exclude=[],onApply,title='Выбрать
      // The whole list can include several pages; update existing buttons in place.
      for(const [id,b] of buttons)b.setAttribute('aria-pressed',String(selected.has(id)));
     });
-    if(typeof programView==='function'&&programView.thumbnail)row.append(programView.thumbnail(e,true));
+    if(e.id.startsWith('custom-'))row.append(coachCustomThumb(e));else if(typeof programView==='function'&&programView.thumbnail)row.append(programView.thumbnail(e,true));
     row.append(pick,exerciseFavorite(e,()=>{if(mode==='favorites')render(false)}));list.append(row);buttons.set(e.id,pick);
    }
    offset+=20;if(offset<items.length)list.append(more);
@@ -360,7 +361,7 @@ function openExerciseSelection({limit=1,exclude=[],onApply,title='Выбрать
  function choose(g,m,e=equipment){group=g;mode=m;equipment=e;exerciseGroupControls(filters,group,mode,choose,true,equipment);render()}
  search.addEventListener('input',()=>render());
  apply.addEventListener('click',()=>{if(!selected.size||apply.disabled)return;apply.disabled=true;const items=[...selected.values()];if(onApply(items)===false){sync();return}items.forEach(rememberExercise);dialog.close()});
- footer.append(notice,apply);dialog.append(header,search,filters,list,footer);
+ footer.append(notice,apply);dialog.append(header,search);if(allowCustom&&coachExerciseAllowed()){const customButton=el('button','＋ Своё упражнение','secondary');customButton.type='button';customButton.addEventListener('click',()=>openCoachExerciseLibrary(()=>{if(dialog.open)render(false)}));dialog.append(customButton);coachExerciseRequest('list').then(()=>{if(dialog.open)render(false)}).catch(()=>{});}dialog.append(filters,list,footer);
  dialog.addEventListener('close',()=>dialog.remove());document.body.append(dialog);
  choose(group,mode);sync();dialog.showModal();search.blur?.();
  return dialog;
@@ -452,3 +453,61 @@ $('exercise-search').addEventListener('input',()=>renderExerciseCatalog(false));
 $('exercise-ai').addEventListener('click',()=>{if(typeof openJournalAI==='function')openJournalAI()});
 
 
+
+// Trainer-only library. Images are requested on demand and are not embedded in
+// plans, dashboard snapshots, or AI prompts.
+let coachExerciseState=null,coachExerciseEpoch=0;
+const coachExerciseAllowed=()=>typeof data!=='undefined'&&data?.isOwner===true&&typeof tg!=='undefined'&&!!tg.initData;
+function clearCoachExerciseLibrary(){coachExerciseEpoch++;coachExerciseState=null}
+async function coachExerciseRequest(op,extra={}){
+ if(!coachExerciseAllowed())throw Error('Доступ закрыт.');
+ const session=tg.initData,epoch=coachExerciseEpoch;
+ const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:session,action:'coach_exercises',op,...extra})}),out=await r.json();
+ if(!coachExerciseAllowed()||tg.initData!==session||epoch!==coachExerciseEpoch)throw Error('Сеанс изменился.');
+ if(!r.ok)throw Error(out.error||'Библиотека недоступна.');
+ if(op!=='photo')coachExerciseState={...out,session};return out;
+}
+const coachCustomExercises=()=>coachExerciseAllowed()&&coachExerciseState?.session===tg.initData?coachExerciseState.items||[]:[];
+function coachCustomThumb(entry){
+ const box=el('div',undefined,'coach-custom-thumb');
+ if(!entry.hasPhoto){box.append(el('span','—','muted'));return box}
+ const b=el('button','Фото','secondary');b.type='button';box.append(b);
+ b.addEventListener('click',async()=>{b.disabled=true;try{const out=await coachExerciseRequest('photo',{exerciseId:entry.id});if(box.isConnected===false)return;const img=el('img');img.src='data:image/jpeg;base64,'+out.image;img.alt=entry.name;box.replaceChildren(img)}catch(e){if(box.isConnected!==false)b.textContent='Повторить'}finally{b.disabled=false}});return box;
+}
+function openCoachExerciseLibrary(onChange=()=>{}){
+ if(!coachExerciseAllowed())return;
+ const dialog=el('dialog',undefined,'exercise-batch-dialog'),head=el('div',undefined,'exercise-dialog-head'),content=el('div',undefined,'exercise-batch-list'),status=el('p','','status'),close=el('button','✕','exercise-dialog-close');close.type='button';close.addEventListener('click',()=>dialog.close());
+ head.append(el('h2','Свои упражнения'),close);dialog.append(head,status,content);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();
+ const session=tg.initData,current=()=>coachExerciseAllowed()&&session===tg.initData&&dialog.open&&dialog.isConnected!==false;
+ let busy=false;
+ const action=async(op,fields)=>{if(busy||!current())return;busy=true;status.textContent='Сохраняем…';try{await coachExerciseRequest(op,fields);if(current()){status.textContent='Сохранено';onChange();draw()}}catch(e){if(current())status.textContent=e.message}finally{busy=false}};
+ function draw(){
+  if(!current())return;content.replaceChildren();const add=el('button','＋ Своё упражнение','primary');add.type='button';add.addEventListener('click',()=>edit());content.append(add);
+  const items=coachCustomExercises();if(!items.length)content.append(el('p','Добавь собственное упражнение и фотографию.','muted'));
+  for(const x of items){
+   const row=el('div',undefined,'coach-custom-exercise'),copy=el('div');copy.append(el('strong',x.name),el('small',x.muscles+' · '+x.equipment,'muted'));
+   const editButton=el('button','Изменить','secondary');editButton.type='button';editButton.addEventListener('click',()=>edit(x));
+   const del=el('button','Удалить','text-button');del.type='button';del.addEventListener('click',()=>confirmCoach('Удалить упражнение из своей базы? Назначенные планы останутся.',()=>action('delete',{exerciseId:x.id,revision:coachExerciseState.revision,confirm:true})));
+   row.append(coachCustomThumb(x),copy,exerciseFavorite(x),editButton,del);content.append(row);
+  }
+ }
+ function edit(x=null){
+  content.replaceChildren();const form=el('form',undefined,'coach-form'),fields={};
+  for(const [key,label] of [['name','Название'],['muscles','Группа мышц'],['equipment','Оборудование']]){
+   const lab=el('label',label),input=el('input');input.required=true;input.maxLength=60;input.value=x?.[key]||'';lab.append(input);form.append(lab);fields[key]=input;
+  }
+  let photo;const file=el('input');file.type='file';file.accept='image/*';const imageLabel=el('label','Фото упражнения (по желанию)');imageLabel.append(file);form.append(imageLabel);
+  if(x?.hasPhoto){const remove=el('button','Убрать фото','secondary');remove.type='button';remove.addEventListener('click',()=>{photo=null;file.value='';status.textContent='Фото будет удалено после сохранения.'});form.append(remove)}
+  const submit=el('button','Сохранить упражнение','primary');submit.type='submit';const back=el('button','Отмена','secondary');back.type='button';back.addEventListener('click',draw);form.append(submit,back);content.append(form);
+  form.addEventListener('submit',async e=>{
+   e.preventDefault();if(busy||!current()||submit.disabled)return;submit.disabled=true;status.textContent='Подготовка…';
+   try{
+    if(exerciseCatalog.some(v=>normalizeExercise(v.name)===normalizeExercise(fields.name.value))){status.textContent='Такое название уже есть в основном каталоге. Выбери другое.';return}
+    if(file.files?.[0])photo=await coachPreparePhoto(file.files[0]);
+    if(!current())return;
+    await action('save',{...Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value])),...(x?{exerciseId:x.id}:{}),...(photo!==undefined?{photo}:{}),revision:coachExerciseState.revision,confirm:true});
+   }catch(e){if(current())status.textContent=e.message}finally{submit.disabled=false}
+  });
+ }
+ status.textContent='Загружаем…';coachExerciseRequest('list').then(()=>{if(current()){status.textContent='';draw()}}).catch(e=>{if(current())status.textContent=e.message});
+}

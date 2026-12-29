@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac,randomUUID} from 'node:crypto';
-import {coachDashboard,coachFinanceHistory,coachAction,coachClientPhoto,coachStrengthProgress,coachAthleteProgress,coachRefineDay,coachInsights} from '../lib/coachapp.mjs';
+import {coachDashboard,coachFinanceHistory,coachAction,coachClientPhoto,coachStrengthProgress,coachAthleteProgress,coachTemplateAI,coachRefineDay,coachInsights} from '../lib/coachapp.mjs';
+import {coachExercises} from '../lib/coach-exercises.mjs';
 import {miniDashboard} from '../lib/miniapp.mjs';
 import {clubPath,clubUpdate} from '../lib/club.mjs';
 import {loadFinance,account,financePath,financeMonth,monthlyReport,financeDailyIndex,financeCurrentPeriods,financeMonthSeries} from '../lib/finance.mjs';
@@ -17,7 +18,7 @@ test('owner only, signed Telegram non-owner cannot access or mutate coach API',(
  try{
   const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id:1})});
   p.set('hash',createHmac('sha256',createHmac('sha256','WebAppData').update(token).digest()).update([...p].map(([k,v])=>k+'='+v).join('\n')).digest('hex'));
-  for(const action of ['coach_dashboard','coach_finance_history','coach_action','coach_strength_progress','coach_athlete_progress','coach_refine_day','coach_weekly_report','coach_insights']){const r=await handler.fetch(new Request('https://test.example/api/miniapp',{method:'POST',body:JSON.stringify({initData:p.toString(),action,op:'new_client',id:99,confirm:true})}));assert.equal(r.status,403);assert.equal(r.headers.get('cache-control'),'no-store');assert.deepEqual(Object.keys(await r.json()),['error'])}
+  for(const action of ['coach_dashboard','coach_finance_history','coach_action','coach_strength_progress','coach_athlete_progress','coach_template_ai','coach_exercises','coach_refine_day','coach_weekly_report','coach_insights']){const r=await handler.fetch(new Request('https://test.example/api/miniapp',{method:'POST',body:JSON.stringify({initData:p.toString(),action,op:'new_client',id:99,confirm:true})}));assert.equal(r.status,403);assert.equal(r.headers.get('cache-control'),'no-store');assert.deepEqual(Object.keys(await r.json()),['error'])}
  }finally{if(oldToken===undefined)delete process.env.TELEGRAM_BOT_TOKEN;else process.env.TELEGRAM_BOT_TOKEN=oldToken;if(oldEnv===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=oldEnv}
 }));
 test('manual card created once, no duplicate by name, finance idempotency and attendance shared with bot',()=>withOwner(async()=>{
@@ -502,4 +503,47 @@ test('athlete HYROX details require separate revocable permission and never cont
  await assert.rejects(coachAthleteProgress(token,99,{code,mode:'body'},db),{status:403});
  await communityAction(token,1,'community_coach_hyrox',{enabled:false,confirm:true},{db});
  await assert.rejects(coachAthleteProgress(token,99,{code,mode:'hyrox'},db),{status:403});
+}));
+
+test('standalone trainer library creates and edits three directions without altering any client plans',()=>withOwner(async()=>{
+ const {db,run,sent}=fake();await run('new_client',{name:'Алекс',nonce:randomUUID()});
+ const c=(await coachDashboard(token,99,db)).clients[0];
+ await run('training_plan',{code:c.code,title:'Старый план',exercises:[{name:'Жим',sets:3,reps:8,weight:50}]});
+ const original=(await coachDashboard(token,99,db)).clients[0].trainingPlan;
+ const days=[{title:'Грудь',exercises:[{name:'Жим',sets:3,reps:8,weight:20,restSeconds:75}]}];
+ let out=await run('template_write',{kind:'strength',title:'Новый',name:'Новый',days}),t=out.coach.templates[0];
+ assert.equal(t.plan.days[0].exercises[0].restSeconds,75);
+ out=await run('template_write',{kind:'strength',templateId:t.id,revision:t.revision,title:'Изменён',name:'Изменён',days});
+ assert.deepEqual(out.coach.clients[0].trainingPlan,original);
+ await assert.rejects(run('template_write',{kind:'strength',templateId:t.id,revision:t.revision,title:'Старый',name:'Старый',days}),{status:409});
+ await assert.rejects(run('template_write',{kind:'strength',title:'Bad',name:'Bad',days:[{title:'День',exercises:[{name:'Жим',sets:3,reps:8,weight:20,restSeconds:601}]}]}),{status:400});
+ await run('template_write',{kind:'hyrox',title:'HYROX',name:'HYROX',days:[{title:'День',blocks:[{name:'Бег',unit:'meters',amount:500,rounds:2,load:null}]}]});
+ out=await run('template_write',{kind:'running',name:'Бег',workouts:[{offset:3,type:'easy',km:5,minutes:30,pace:'',details:'',result:{km:3}}]});
+ assert.equal(out.coach.templates.length,3);assert.equal(out.coach.templates[2].plan.workouts[0].result,undefined);
+ assert.equal(out.coach.clients[0].runWorkouts.length,0);assert.equal(sent.length,0);
+}));
+
+test('coach custom exercises are owner-only, validated, separate, revision guarded and photo fetched explicitly',()=>withOwner(async()=>{
+ const {db}=fake();const initial=await coachExercises(token,99,{op:'list'},db);assert.deepEqual(initial.items,[]);
+ await assert.rejects(coachExercises(token,1,{op:'list'},db),{status:403});
+ const fields={op:'save',confirm:true,revision:initial.revision,name:'Своё упражнение',muscles:'Грудь',equipment:'Зал'};
+ await assert.rejects(coachExercises(token,99,{...fields,photo:'invalid'},db),{status:400});
+ // Small bounded JPEG fixture: valid SOI, SOF, SOS and EOI, no metadata.
+ const photo=Buffer.from([255,216,255,192,0,11,8,0,1,0,1,1,1,17,0,255,218,0,8,1,1,0,0,63,0,255,217]).toString('base64');
+ const saved=await coachExercises(token,99,{...fields,photo},db);assert.equal(saved.items[0].hasPhoto,true);assert.equal(saved.items[0].photo,undefined);
+ const exerciseId=saved.items[0].id;assert.deepEqual(await coachExercises(token,99,{op:'photo',exerciseId},db),{image:photo});
+ await assert.rejects(coachExercises(token,1,{op:'photo',exerciseId},db),{status:403});
+ await assert.rejects(coachExercises(token,99,fields,db),{status:409});
+ const result=await coachExercises(token,99,{op:'delete',exerciseId,revision:saved.revision,confirm:true},db);assert.equal(result.items.length,0);
+ await assert.rejects(coachExercises(token,99,{op:'photo',exerciseId},db),{status:404});
+ assert.equal((await coachDashboard(token,99,db)).templates.length,0);
+}));
+
+test('generic trainer AI creates an unsaved preview, enforces allowed movements and avoids all client records',()=>withOwner(async()=>{
+ const {db}=fake(),body={mode:'create',goal:'Сила',days:1,level:'beginner',equipment:'gym',adult:true,consent:true,requestId:randomUUID()};
+ const generate=async input=>{assert.equal(input.weeks,undefined);assert.equal(input.bodyKg,undefined);return {ok:true,days:[{focus:'full',exercises:['squat','bench','lat','row','triceps'].map(id=>({id,sets:2,reps:8}))}]}};
+ const out=await coachTemplateAI(token,99,body,{db,auth:'test',quota:async()=>true,generate});
+ assert.equal(out.plan.days[0].exercises.length,5);assert.equal(out.plan.days[0].exercises[0].weight,null);assert.equal((await coachDashboard(token,99,db)).templates.length,0);
+ await assert.rejects(coachTemplateAI(token,1,body,{db,auth:'test',quota:async()=>true,generate}),{status:403});
+ await assert.rejects(coachTemplateAI(token,99,{...body,requestId:randomUUID(),consent:false},{db,auth:'test',quota:async()=>true,generate}),{status:400});
 }));

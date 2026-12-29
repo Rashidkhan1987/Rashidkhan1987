@@ -666,3 +666,11 @@ test('HYROX draft is scoped, restored only for matching plan ID, and copied days
  view=run('hyroxPlanEditor(client)');assert.equal(all(view,n=>n.tag==='details').length,2);all(view,n=>n.tag==='form')[0].listeners.submit({preventDefault(){}});assert.equal(sent[0].values.expectedPlanId,'p1');assert.equal(sent[0].values.days.length,2);
  ctx.client.hyroxPlan.id='p2';assert.equal(all(run('hyroxPlanEditor(client)'),n=>n.tag==='details').length,1);
 });
+
+test('same strength editor saves standalone template with rest prescription and no client code',()=>{
+ const {ctx,run,sent}=setup();ctx.template={kind:'strength',id:'template',revision:'previous',name:'Свой план',plan:{title:'Свой план',days:[{title:'День',exercises:[{name:'Жим',sets:2,reps:10,weight:null,restSeconds:60}]}]}};
+ ctx.client={manual:true,trainingPlan:ctx.template.plan,trainingPlanVersion:'previous'};
+ const view=run('trainingPlanEditor(client,template)');assert.ok(find(view,'Сохранить в библиотеку'));
+ all(view,n=>n.tag==='form')[0].listeners.submit({preventDefault(){}});
+ assert.equal(sent[0].op,'template_write');assert.equal(sent[0].values.templateId,'template');assert.equal(sent[0].values.revision,'previous');assert.equal(sent[0].values.code,undefined);assert.equal(sent[0].values.days[0].exercises[0].restSeconds,60);
+});

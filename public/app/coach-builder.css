@@ -42,3 +42,10 @@
 #coach .hy-quick-editor [hidden]{display:none!important}
 #coach .hy-compact-row{display:grid;gap:6px;background:#222;border:1px solid #3b3b3b;border-radius:11px;padding:8px}
 #coach .hy-compact-summary{background:transparent;color:#ffd500;border:0;text-align:left;min-height:44px;white-space:normal;font-size:13px;font-weight:750}
+
+.coach-custom-exercise{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:8px;align-items:center;background:#222;border:1px solid #3b3b3b;border-radius:12px;padding:10px}
+.coach-custom-exercise>div:nth-child(2){display:grid;gap:4px;overflow-wrap:anywhere}
+.coach-custom-thumb{display:grid;place-items:center;min-height:50px;min-width:0;overflow:hidden;border-radius:8px;background:#303030}
+.coach-custom-thumb img{display:block;width:100%;max-height:110px;object-fit:contain}
+.coach-custom-thumb button{font-size:11px;padding:5px;min-height:34px}
+#coach .plan-quick-row .journal-fields{grid-template-columns:repeat(2,minmax(0,1fr))}

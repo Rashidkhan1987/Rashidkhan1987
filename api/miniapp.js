@@ -11,7 +11,8 @@ import {communityAction,CommunityError} from '../lib/community.mjs';
 import {aiProgramAction} from '../lib/ai-program.mjs';
 import {planSolo,journalDashboard,journalAction,JournalError} from '../lib/journal.mjs';
 import {validateInitData,miniDashboard,miniAction,limitedDashboard} from '../lib/miniapp.mjs';
-import {coachAIUsage,coachDashboard,coachFinanceHistory,coachAction,coachClientPhoto,coachStrengthProgress,coachAthleteProgress,coachRefineDay,coachWeeklyReport,coachInsights,CoachError} from '../lib/coachapp.mjs';
+import {coachExercises} from '../lib/coach-exercises.mjs';
+import {coachAIUsage,coachDashboard,coachFinanceHistory,coachAction,coachClientPhoto,coachStrengthProgress,coachAthleteProgress,coachTemplateAI,coachRefineDay,coachWeeklyReport,coachInsights,CoachError} from '../lib/coachapp.mjs';
 import {hyroxDashboard,hyroxAction,HyroxError} from '../lib/hyrox.mjs';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
 export default {async fetch(request){
@@ -22,7 +23,7 @@ export default {async fetch(request){
   if(['vpn_node','vpn_claim'].includes(body.action)&&token&&raw.length<=32768)return json(await vpnAction({token,db:storage,clubPath:clubPath(token),body,secret:request.headers.get('authorization')}));
   if(!user)return json({error:'Открой приложение заново из Telegram.'},401);
   // Only signed owner program/photo submissions can use the larger bounded payload.
-  if(raw.length>12000&&!(body.action==='coach_action'&&(['training_plan','hyrox_plan'].includes(body.op)&&Array.isArray(body.days)||body.op==='card_photo_set'&&user.id===administratorId())))return json({error:'Слишком большой запрос.'},400);
+  if(raw.length>12000&&!(body.action==='coach_action'&&(['training_plan','hyrox_plan','template_write'].includes(body.op)&&Array.isArray(body.days)||body.op==='card_photo_set'&&user.id===administratorId())||body.action==='coach_exercises'&&body.op==='save'&&user.id===administratorId()||body.action==='coach_template_ai'&&body.mode==='refine'&&user.id===administratorId()))return json({error:'Слишком большой запрос.'},400);
   if(body.action==='vpn'){
    // Only use the user object from the already validated Telegram payload.
    if(['stars_buy','stars_cancel'].includes(body.op))return json(await starsAction(token,storage,telegram,user.id,body));
@@ -37,6 +38,8 @@ export default {async fetch(request){
   if(['hyrox_save','hyrox_delete','hyrox_wod','hyrox_plan_save','hyrox_custom_save','hyrox_race_date'].includes(body.action))return json(await hyroxAction(token,user.id,body.action,body));
   if(body.action==='sport_memory')return json({memory:await memoryAction(token,user.id,body)});
   if(body.action==='coach_memory')return json(await coachMemory(token,user.id,body.code));
+  if(body.action==='coach_exercises')return json(await coachExercises(token,user.id,body));
+  if(body.action==='coach_template_ai')return json(await coachTemplateAI(token,user.id,body));
   if(body.action==='coach_refine_day')return json(await coachRefineDay(token,user.id,body));
   if(body.action==='coach_client_photo')return json(await coachClientPhoto(token,user.id,body.code,{checkOnly:body.checkOnly===true,versioned:body.versioned===true,knownRevision:typeof body.knownRevision==='string'?body.knownRevision:null}));
   if(body.action==='coach_athlete_progress')return json(await coachAthleteProgress(token,user.id,body));

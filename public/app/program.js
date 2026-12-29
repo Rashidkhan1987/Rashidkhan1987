@@ -156,7 +156,7 @@ const programView=(()=>{
  globalThis.window?.addEventListener?.('scroll',releasePreview,{passive:true});
  globalThis.document?.addEventListener?.('visibilitychange',releasePreview);
  globalThis.document?.addEventListener?.('keydown',ev=>{if(ev.key==='Escape')releasePreview()});
- function target(x){return x.sets&&x.reps?x.sets+' × '+x.reps+' повт.'+(x.weight!=null?' · '+x.weight+' кг':''):'Техника выполнения'}
+ function target(x){return x.sets&&x.reps?x.sets+' × '+x.reps+' повт.'+(x.weight!=null?' · '+x.weight+' кг':'')+(x.restSeconds!==undefined?' · отдых '+x.restSeconds+' сек':''):'Техника выполнения'}
  function open(x,e){
   const sheet=node('dialog','sheet'),content=node('div','content'),tabs=node('div','tabs');
   sheet.setAttribute('aria-label',x.name);
