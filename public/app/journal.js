@@ -696,26 +696,56 @@ function renderPlanChoices(panel,plan,source='coach',onPick){
  if(days.length>1){for(let i=0;i<days.length;i++)choices.append(jbutton('День '+(i+1),()=>{show(i);onPick?.(days[i],source)},'program-day-button'));panel.append(choices)}
  panel.append(detail);show(chosen);
 }
-let journalAIRequestTracker=null;
+let journalAIRequestTracker=null,journalCache=null;
+const journalReadState=()=>journalCache??=createScreenReadState(journalRoot());
+const journalReadDay=()=>dayKey(Date.now());
+function acceptJournal(out){
+ if(!out?.journal||!Array.isArray(out.journal.sessions))return false;
+ if(journalData?.draftKey&&out.journal.draftKey&&journalData.draftKey!==out.journal.draftKey)journalDraft=null;
+ journalData=out.journal;if(typeof syncClubStrength==='function')syncClubStrength(journalData);
+ if(data&&journalData.progress){data.progress=journalData.progress;renderHomeProgress(data.progress)}
+ return true;
+}
+function clearJournalRead(){journalCache?.reset();journalData=null;journalDraft=null;journalAIEditing=false;journalRoot().replaceChildren()}
+function journalHasEditor(){return journalDraft||journalAIEditing||journalRoot().querySelector?.('.ai-program-form,.gs-active-workout,.workout-result')}
+function journalReadRequest(session){return appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:session,action:'journal_dashboard'}),cache:'no-store'})}
+async function refreshJournal(){
+ const cache=journalReadState(),session=tg.initData,day=journalReadDay();
+ return cache.refresh(session,day,{
+  read:()=>journalReadRequest(session),
+  active:()=>tg.initData===session&&!data?.limited&&(typeof tab==='undefined'||tab==='journal')&&!document.hidden,
+  safe:()=>!journalBusy&&!journalHasEditor(),
+  apply:out=>{
+   if(!out.journal||!Array.isArray(out.journal.sessions))return false;
+   if(JSON.stringify(journalData)!==JSON.stringify(out.journal)){if(!acceptJournal(out))return false;renderJournal()}
+   jstatus('');return true;
+  },denied:out=>{clearJournalRead();jstatus(out.error||'Открой приложение заново.')},
+  error:()=>jstatus('Не удалось обновить. Показаны последние данные.')
+ });
+}
 async function journalRequest(action,extra={}){
  if(journalBusy||!tg?.initData)return false;
+ const cache=journalReadState(),session=tg.initData,day=journalReadDay();cache.invalidate();
  const tracker=action==='ai_program_generate'&&typeof createAIRequestTracker==='function'?(journalAIRequestTracker??=createAIRequestTracker()):null;
  const payload=tracker?tracker.prepare(extra):extra;
  journalBusy=true;jstatus(action==='ai_program_generate'?'ИИ составляет программу…':'Загружаем…');const inputs=[...journalRoot().querySelectorAll('button,input,select,textarea')].map(x=>[x,x.disabled]);inputs.forEach(([x])=>x.disabled=true);
  try{
-  const res=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...payload}),cache:'no-store'}),out=await res.json();
+  const res=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:session,action,...payload}),cache:'no-store'}),out=await res.json();
   tracker?.received(res.status,out.error);
-  if(!res.ok){if(res.status===401){journalData=null;journalDraft=null;journalAIEditing=false;journalRoot().replaceChildren()}throw Error(out.error||'Ошибка соединения')}
+  if(tg.initData!==session||data?.limited)return false;
+  if(!res.ok){if(res.status===401){clearJournalRead()}throw Error(out.error||'Ошибка соединения')}
   if(extra.single===true){
    if(!out.workout?.exercises?.length)throw Error('Не удалось получить тренировку.');
    jstatus('');return out.workout;
   }
-  if(journalData?.draftKey&&out.journal?.draftKey&&journalData.draftKey!==out.journal.draftKey)journalDraft=null;
-  journalData=out.journal;if(typeof syncClubStrength==="function")syncClubStrength(journalData);if(data&&journalData?.progress){data.progress=journalData.progress;renderHomeProgress(data.progress)}jstatus(out.message||'');return true;
+  if(!acceptJournal(out))throw Error('Не удалось получить дневник.');cache.mark(session,day);jstatus(out.message||'');return true;
  }catch(e){jstatus(e.message||'Не удалось подключиться.');return false}finally{journalBusy=false;inputs.forEach(([x,was])=>x.disabled=was)}
 }
 async function loadJournal(){
+ if(!tg?.initData||journalBusy)return;
+ const cache=journalReadState(),session=tg.initData;
  if(typeof data!=='undefined'&&data?.limited){
+  cache.reset();
   if(journalDraft&&journalData?.draftKey===data.draftKey&&journalRoot().querySelector?.('form'))return;
   if(journalData?.draftKey!==data.draftKey)journalDraft=null;
   journalData={limited:true,draftKey:data.draftKey,sessions:deviceSessions(data.draftKey)};
@@ -723,12 +753,19 @@ async function loadJournal(){
   renderJournal();return;
  }
  const resuming=journalData?.limited;
+ if(journalData&&!resuming&&!cache.same(session))clearJournalRead();
+ if(journalData&&!resuming&&cache.same(session)){
+  if(!journalRoot().children.length||journalAIEditing&&!journalRoot().querySelector?.('.ai-program-form'))renderJournal();
+  if(journalHasEditor())return;
+  return refreshJournal();
+ }
  if(await journalRequest('journal_dashboard')&&(!journalDraft||resuming)){
- journalPlanDay=nextStrengthDay(journalData.plan,journalData.sessions);
- journalAIDay=nextStrengthDay(journalData.aiPlan,journalData.sessions);
- journalDraft=journalDraft||restoreStrengthDraft();renderJournal();
- if(journalDraft)jstatus('Восстановлена незавершённая тренировка.');
- }}
+  journalPlanDay=nextStrengthDay(journalData.plan,journalData.sessions);
+  journalAIDay=nextStrengthDay(journalData.aiPlan,journalData.sessions);
+  journalDraft=journalDraft||restoreStrengthDraft();renderJournal();
+  if(journalDraft)jstatus('Восстановлена незавершённая тренировка.');
+ }
+}
 function buildJournalDraft(plan){
  const exercises=(plan?.exercises||[]).map(x=>{
   const past=previousStrengthSets(journalData?.sessions||[],x.name);
@@ -1087,6 +1124,7 @@ function renderAIProgram(root,member,plan,onPick,settingsOnly=false){
 }
 let journalLibrary;
 function renderJournal(preferAI=false){
+ journalCache?.rendered();
  const libraryButton=$('exercise-journal');
  if(libraryButton?.id==='exercise-journal')journalLibrary=libraryButton;
  if(journalLibrary)journalLibrary.hidden=true;

@@ -63,3 +63,31 @@ function createAIRequestTracker(createId=()=>nonce(),clock=Date.now){
   }
  };
 }
+
+// Short-lived, signed-session snapshot metadata. The actual section data stays
+// in JS memory. Reads never block controls and cannot outlive a newer write.
+function createScreenReadState(root,clock=Date.now){
+ let session=null,stamp=null,at=-Infinity,epoch=0,pending=null,interaction=0,dirty=false;
+ for(const name of ['pointerdown','click','keydown','input','change'])root?.addEventListener?.(name,()=>{interaction++;if(name==='input'||name==='change')dirty=true},true);
+ const fresh=(key,day)=>session===key&&stamp===day&&clock()-at<20000;
+ const mark=(key,day)=>{session=key;stamp=day;at=clock()};
+ const invalidate=()=>{epoch++;pending=null;at=-Infinity};
+ return {
+  same:key=>session===key,fresh,mark,invalidate,
+  reset(){invalidate();session=stamp=null;dirty=false;interaction++},
+  rendered(){dirty=false;interaction++},
+  async refresh(key,day,{read,active,safe,apply,denied,error}){
+   if(!key||session!==key||fresh(key,day)||pending||dirty||!active()||!safe())return;
+   const ticket={},version=epoch,gesture=interaction;pending=ticket;
+   const current=()=>epoch===version&&pending===ticket&&active();
+   const paintable=()=>current()&&interaction===gesture&&!dirty&&safe();
+   try{
+    const r=await read(),out=await r.json();
+    if(!current())return;
+    if(!r.ok){if(r.status===401||r.status===403){denied(out);return}throw Error(out.error||'Обновление недоступно.')}
+    if(paintable()&&apply(out)!==false)mark(key,day);
+   }catch(e){if(paintable())error(e)}
+   finally{if(pending===ticket)pending=null}
+  }
+ };
+}

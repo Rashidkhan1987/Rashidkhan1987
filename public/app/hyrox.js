@@ -12,7 +12,9 @@ const hyTypes={
 };
 const hyFormats={solo_open:'Solo Open',solo_pro:'Solo Pro',doubles_open:'Doubles Open',doubles_pro:'Doubles Pro',relay:'Relay',other:'Другая категория'};
 const hyEl=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
-let hyData=null,hyBusy=false,hyTab='today',hyNonce=null,hySelected=false;
+let hyData=null,hyBusy=false,hyTab='today',hyNonce=null,hySelected=false,hyCache=null;
+const hyReadState=()=>hyCache??=createScreenReadState($('hyrox'));
+const hyReadDay=()=>dayKey(Date.now())+'|'+dayKey(Date.now()-9*3600000);
 const hyStatus=t=>{$('hy-status').textContent=t||''};
 const hyTime=s=>s==null?'—':Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 const hyVariant=r=>r.load!==null&&r.load!==undefined?r.load+' кг':r.format?hyFormats[r.format]||r.format:'';
@@ -26,8 +28,9 @@ for(const [i,k] of ['ski','push','pull','burpee','row','carry','lunges','wall'].
  const row=hyEl('div',undefined,'hy-station'),info=hyEl('div');info.append(hyEl('h3',hyTypes[k].name),hyEl('p',hyTypes[k].desc));row.append(hyEl('span',String(i+1).padStart(2,'0'),'number'),info);$('hy-station-list').append(row)
 }
 function hySelectTab(name){hyTab=name;for(const t of ['today','journal','stations','training'])$('hy-'+t).hidden=t!==name;for(const b of document.querySelectorAll('[data-hy-tab]'))b.classList.toggle('active',b.dataset.hyTab===name)}
-function clearHyrox(){hyData=null;if(typeof clearHyroxPlan==='function')clearHyroxPlan();if(typeof clearHyroxLive==='function')clearHyroxLive();$('wod-content').replaceChildren();closeWodForm();$('hy-results').hidden=true;$('hy-form').hidden=true;$('hy-join').hidden=false;$('hy-history').replaceChildren();$('hy-records').replaceChildren()}
+function clearHyrox(){hyCache?.reset();hyData=null;if(typeof clearHyroxPlan==='function')clearHyroxPlan();if(typeof clearHyroxLive==='function')clearHyroxLive();$('wod-content').replaceChildren();closeWodForm();$('hy-results').hidden=true;$('hy-form').hidden=true;$('hy-join').hidden=false;$('hy-history').replaceChildren();$('hy-records').replaceChildren()}
 function hyRender(){
+ hyCache?.rendered();
  renderWod();if(typeof renderHyroxLive==='function')renderHyroxLive();if(typeof renderHyroxPlan==='function')renderHyroxPlan();
  if(!hyData){$('hy-join').hidden=!!data?.member;$('hy-results').hidden=true;return}
  $('hy-join').hidden=hyData.member;$('hy-results').hidden=!hyData.member||!$('hy-form').hidden;
@@ -55,15 +58,30 @@ function hyRender(){
  }
 }
 async function hyRequest(action,extra={}){
- if(hyBusy)return false;hyBusy=true;hyStatus('Загрузка…');for(const e of [...$('hy-form').elements,...$('wod-form').elements])e.disabled=true;$('hy-add').disabled=true;
- try{const response=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});const out=await response.json();
+ if(hyBusy||!tg?.initData)return false;const cache=hyReadState(),session=tg.initData,day=hyReadDay();cache.invalidate();hyBusy=true;hyStatus('Загрузка…');for(const e of [...$('hy-form').elements,...$('wod-form').elements])e.disabled=true;$('hy-add').disabled=true;
+ try{const response=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:session,action,...extra}),cache:'no-store'});const out=await response.json();
+  if(tg.initData!==session||data?.limited)return false;
   if(!response.ok){if(response.status===401){clearHyrox();$('hy-join').hidden=true}throw Error(out.error||'Не удалось загрузить результаты.')}
-  hyData=out.hyrox;if(typeof syncClubRace==="function")syncClubRace(hyData);hyStatus(out.message||'');if(action==='hyrox_save'){$('hy-filter').value=extra.benchmark;hySelected=true;closeHyForm()}if(action==='hyrox_wod')closeWodForm();if(action==='hyrox_plan_save'&&typeof closeHyroxPlanForm==='function')closeHyroxPlanForm();if(action==='hyrox_custom_save'){closeHyroxCustomForm();hySelectTab('journal')}hyRender();if(action==='hyrox_custom_save')$('hy-history').scrollIntoView?.({block:'start'});return true;
+  if(!out.hyrox||!Array.isArray(out.hyrox.results))throw Error('Не удалось получить HYROX.');hyData=out.hyrox;cache.mark(session,day);if(typeof syncClubRace==="function")syncClubRace(hyData);hyStatus(out.message||'');if(action==='hyrox_save'){$('hy-filter').value=extra.benchmark;hySelected=true;closeHyForm()}if(action==='hyrox_wod')closeWodForm();if(action==='hyrox_plan_save'&&typeof closeHyroxPlanForm==='function')closeHyroxPlanForm();if(action==='hyrox_custom_save'){closeHyroxCustomForm();hySelectTab('journal')}hyRender();if(action==='hyrox_custom_save')$('hy-history').scrollIntoView?.({block:'start'});return true;
  }catch(e){hyStatus(e.message||'Ошибка соединения.');return false}
  finally{hyBusy=false;for(const e of [...$('hy-form').elements,...$('wod-form').elements])e.disabled=false;$('hy-add').disabled=false;for(const b of $('hy-history').querySelectorAll('button'))b.disabled=false;hyUpdateForm()}
 }
+function hyHasEditor(){return hyNonce||wodNonce||(typeof hyPlanDraft!=='undefined'&&hyPlanDraft)||(typeof hyCustomForm!=='undefined'&&hyCustomForm)}
 async function loadHyrox(){
- if(hyData)hyRender();await hyRequest('hyrox_dashboard')
+ if(hyBusy||!tg?.initData)return;
+ const cache=hyReadState(),session=tg.initData,day=hyReadDay();
+ if(hyData&&(hyData.limited||!cache.same(session)))clearHyrox();
+ if(!hyData)return hyRequest('hyrox_dashboard');
+ if(hyHasEditor())return;
+ return cache.refresh(session,day,{
+  read:()=>appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:session,action:'hyrox_dashboard'}),cache:'no-store'}),
+  active:()=>tg.initData===session&&!data?.limited&&(typeof tab==='undefined'||tab==='hyrox')&&!document.hidden,
+  safe:()=>!hyBusy&&!hyHasEditor(),
+  apply:out=>{if(!out.hyrox||!Array.isArray(out.hyrox.results))return false;
+   if(JSON.stringify(hyData)!==JSON.stringify(out.hyrox)){hyData=out.hyrox;if(typeof syncClubRace==='function')syncClubRace(hyData);hyRender()}
+   hyStatus('');return true;
+  },denied:out=>{clearHyrox();hyStatus(out.error||'Открой приложение заново.')},error:()=>hyStatus('Не удалось обновить. Показаны последние данные.')
+ });
 }
 function hyUpdateForm(){
  const kind=$('hy-kind').value,b=hyTypes[kind];$('hy-load-label').hidden=!b.weighted;$('hy-load-hint').hidden=!b.weighted;$('hy-load').required=!!b.weighted;

@@ -1,12 +1,35 @@
 'use strict';
-let personalData=null,personalTab='food',personalBusy=false,communityBusy=false;
+let personalData=null,personalTab='food',personalBusy=false,communityBusy=false,personalCache=null,personalPaintedTab=null;
+const personalReadState=()=>personalCache??=createScreenReadState(personalRoot());
+function acceptPersonal(out){if(!out?.personal)return false;personalData=out.personal;if(data){const d=personalData.daily;data.food=d?{date:d.date,count:d.count,missing:d.missing,kcal:d.totals.kcal,goal:d.goals.kcal||null}:null}return true}
+function clearPersonalRead(){personalCache?.reset();personalData=null;personalPaintedTab=null;personalRoot().replaceChildren()}
+function leavePersonal(){if(personalPaintedTab==='photos'){personalCache?.rendered();personalPaintedTab=null;personalRoot().replaceChildren()}}
 const personalRoot=()=>$('personal-content');
 const ps=t=>{$('personal-status').textContent=t||''};
 async function personalRequest(action,fields={},paint=true){
- if(personalBusy||!tg?.initData)return null;personalBusy=true;ps('Загрузка…');
- try{const r=await appFetch('/api/personal',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({action,initData:tg.initData,...fields})}),out=await r.json();if(!r.ok){if(r.status===401){personalData=null;personalRoot().replaceChildren()}throw Error(out.error||'Ошибка запроса')}if(out.personal){personalData=out.personal;if(data){const d=personalData.daily;data.food=d?{date:d.date,count:d.count,missing:d.missing,kcal:d.totals.kcal,goal:d.goals.kcal||null}:null}}ps(out.message||'');if(paint&&out.personal)renderPersonal();return out}catch(e){ps(e.message||'Ошибка соединения');return null}finally{personalBusy=false}
+ if(personalBusy||!tg?.initData)return null;
+ const cache=personalReadState(),session=tg.initData,day=dayKey(Date.now());cache.invalidate();personalBusy=true;ps('Загрузка…');
+ try{const r=await appFetch('/api/personal',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({action,initData:session,...fields})}),out=await r.json();
+  if(tg.initData!==session)return null;
+  if(!r.ok){if(r.status===401)clearPersonalRead();throw Error(out.error||'Ошибка запроса')}
+  if(acceptPersonal(out))cache.mark(session,day);
+  ps(out.message||'');if(paint&&out.personal){if(typeof tab==='undefined'||tab==='personal')renderPersonal();else personalPaintedTab=null}return out
+ }catch(e){ps(e.message||'Ошибка соединения');return null}finally{personalBusy=false}
 }
-async function loadPersonal(){personalData=null;personalRoot().replaceChildren();await personalRequest('personal_dashboard')}
+async function loadPersonal(){
+ if(!tg?.initData||personalBusy)return;
+ const cache=personalReadState(),session=tg.initData,day=dayKey(Date.now());
+ if(personalData&&!cache.same(session))clearPersonalRead();
+ if(!personalData)return personalRequest('personal_dashboard');
+ if(personalPaintedTab!==personalTab||!personalRoot().children.length)renderPersonal();
+ return cache.refresh(session,day,{
+  read:()=>appFetch('/api/personal',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({action:'personal_dashboard',initData:session})}),
+  active:()=>tg.initData===session&&(typeof tab==='undefined'||tab==='personal')&&!document.hidden,
+  safe:()=>!personalBusy,
+  apply:out=>{if(!out.personal)return false;if(JSON.stringify(personalData)!==JSON.stringify(out.personal)){acceptPersonal(out);renderPersonal()}ps('');return true},
+  denied:out=>{clearPersonalRead();ps(out.error||'Открой приложение заново.')},error:()=>ps('Не удалось обновить. Показаны последние данные.')
+ });
+}
 function consentField(text){const input=el('input');input.type='checkbox';input.required=true;const wrap=el('label',undefined,'check');wrap.append(input,document.createTextNode(text));return {input,wrap}}
 function submitButton(text){const b=el('button',text,'primary');b.type='submit';return b}
 function adultPanel(root){const p=el('div',undefined,'panel');p.append(el('h2','Возрастная группа'),el('p','Числовые оценки питания, замеры и фото доступны только взрослым. Выбор возраста хранится в личном профиле до 90 дней после последнего изменения.'),jbutton('Мне 18 лет или больше',()=>personalRequest('personal_adult',{confirm:true,adult:true}),'secondary'));root.append(p)}
@@ -187,7 +210,7 @@ function renderPhotos(root,p){
  ordered.forEach((node,i)=>node.lastChild.textContent=(i?'После · ':'До · ')+node.dataset.date)},'secondary'),jbutton('Удалить',()=>deleteItem('photos',photo.id),'text-button'));root.append(c)}
  if(!p.photos.length)compare.append(el('p','Добавь два фото, чтобы сравнить их рядом.'));
 }
-function renderPersonal(){const root=personalRoot();root.replaceChildren();if(!personalData)return;for(const b of document.querySelectorAll('[data-personal-tab]'))b.classList.toggle('active',b.dataset.personalTab===personalTab);if(personalTab==='food')renderFood(root,personalData);else if(personalTab==='body')renderBody(root,personalData);else renderPhotos(root,personalData)}
+function renderPersonal(){personalCache?.rendered();personalPaintedTab=personalTab;const root=personalRoot();root.replaceChildren();if(!personalData)return;for(const b of document.querySelectorAll('[data-personal-tab]'))b.classList.toggle('active',b.dataset.personalTab===personalTab);if(personalTab==='food')renderFood(root,personalData);else if(personalTab==='body')renderBody(root,personalData);else renderPhotos(root,personalData)}
 for(const b of document.querySelectorAll('[data-personal-tab]'))b.addEventListener('click',()=>{if(personalBusy)return;personalTab=b.dataset.personalTab;renderPersonal()});
 function clientRecoveryPanel(c){
  const box=el('div',undefined,'panel gs-recovery-panel'),today=dayKey(Date.now()),latest=(c.recovery||[]).find(x=>x.date===today);

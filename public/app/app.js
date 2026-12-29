@@ -12,8 +12,8 @@ const date=(at,opts)=>{const key=JSON.stringify(opts);let fmt=dateFormats.get(ke
 const dayKey=at=>dayFormatter.format(new Date(at));
 const rub=value=>value==null?'—':rubFormatter.format(value);
 const status=t=>{$('status').textContent=t||''};
-function selectTab(name){if(tab==='coach'&&name!==tab&&typeof leaveCoachProgress==='function')leaveCoachProgress();if(tab==='strength-progress'&&name!==tab&&typeof leaveStrengthProgress==='function')leaveStrengthProgress();if(name==='feed')name='home';if(name==='coach'&&!data?.isOwner)name='home';if(name==='pass'&&data?.isOwner)name='profile';tab=name;if(name==='schedule'&&data&&!data.limited)buildSlots();for(const t of ['home','run','schedule','pass','hyrox','profile','garmin','journal','exercises','coach','personal','community','social','strength-progress'])$(t).hidden=t!==name;window.scrollTo(0,0);if(name==='social'&&typeof enterSocial==='function')enterSocial(name);else if(typeof exitSocial==='function')exitSocial();if(name==='personal'&&typeof loadPersonal==='function')loadPersonal();if(name==='community'&&typeof loadCommunity==='function')loadCommunity();if(name==='coach'&&typeof loadCoach==='function')loadCoach();if(name==='hyrox'&&typeof loadHyrox==='function'){
- if(data?.limited){hyData={member:false,workout:data.workout};hySelectTab('today');hyRender();$('wod-content').querySelector('button')?.remove();$('hy-join').hidden=true;hyStatus('Доступна общая тренировка дня. Личные результаты временно недоступны.')}
+function selectTab(name){if(tab==='personal'&&name!==tab&&typeof leavePersonal==='function')leavePersonal();if(tab==='coach'&&name!==tab&&typeof leaveCoachProgress==='function')leaveCoachProgress();if(tab==='strength-progress'&&name!==tab&&typeof leaveStrengthProgress==='function')leaveStrengthProgress();if(name==='feed')name='home';if(name==='coach'&&!data?.isOwner)name='home';if(name==='pass'&&data?.isOwner)name='profile';tab=name;if(name==='schedule'&&data&&!data.limited)buildSlots();if(name==='run'&&typeof runIndex!=='undefined'&&runIndex<0){refreshRun();refreshDashboardIfStale(20000)}for(const t of ['home','run','schedule','pass','hyrox','profile','garmin','journal','exercises','coach','personal','community','social','strength-progress'])$(t).hidden=t!==name;window.scrollTo(0,0);if(name==='social'&&typeof enterSocial==='function')enterSocial(name);else if(typeof exitSocial==='function')exitSocial();if(name==='personal'&&typeof loadPersonal==='function')loadPersonal();if(name==='community'&&typeof loadCommunity==='function')loadCommunity();if(name==='coach'&&typeof loadCoach==='function')loadCoach();if(name==='hyrox'&&typeof loadHyrox==='function'){
+ if(data?.limited){hyData={limited:true,member:false,workout:data.workout};hySelectTab('today');hyRender();$('wod-content').querySelector('button')?.remove();$('hy-join').hidden=true;hyStatus('Доступна общая тренировка дня. Личные результаты временно недоступны.')}
  else loadHyrox();
 }if(name==='garmin'&&typeof loadGarmin==='function')loadGarmin();if(name==='journal'&&typeof loadJournal==='function')loadJournal();if(name==='exercises'&&typeof renderExerciseCatalog==='function')renderExerciseCatalog();if(name==='strength-progress'&&typeof loadStrengthProgress==='function')loadStrengthProgress()}
 function coach(){if(data?.coachUrl)tg.openTelegramLink(data.coachUrl)}
@@ -170,8 +170,8 @@ async function request(action,extra={}){
 }
 // Only automatic navigation/focus refreshes are throttled; explicit refresh
 // and every mutation always go to the server.
-function refreshDashboardIfStale(){if(tg?.initData&&!busy&&(!data||Date.now()-lastDashboardAt>=5000))return request('dashboard')}
-for(const b of document.querySelectorAll('[data-tab]'))b.addEventListener('click',()=>{if(b.dataset.tab==='run'&&runIndex<0)refreshDashboardIfStale();if(b.dataset.tab==='schedule'){moving=null;pickedDay=null;week=0;refreshDashboardIfStale()}selectTab(b.dataset.tab)});
+function refreshDashboardIfStale(maxAge=5000){if(tg?.initData&&!busy&&(!data||Date.now()-lastDashboardAt>=maxAge||dayKey(lastDashboardAt)!==dayKey(Date.now())))return request('dashboard')}
+for(const b of document.querySelectorAll('[data-tab]'))b.addEventListener('click',()=>{if(b.dataset.tab==='schedule'){moving=null;pickedDay=null;week=0;refreshDashboardIfStale()}selectTab(b.dataset.tab)});
 $('prev').addEventListener('click',()=>{changeWeek(Math.max(-12,week-1))});$('next').addEventListener('click',()=>{changeWeek(Math.min(12,week+1))});
 $('refresh').addEventListener('click',()=>request('dashboard'));$('consent').addEventListener('change',()=>{$('join').disabled=busy||!$('consent').checked});
 $('join').addEventListener('click',()=>request('join',{consent:$('consent').checked}));
@@ -184,7 +184,7 @@ else{tg.ready();try{tg.expand();tg.setHeaderColor('#0d0d0d');tg.setBackgroundCol
 
 $('quick-ai').addEventListener('click',()=>openJournalAI());
 document.addEventListener?.('visibilitychange',()=>{
- if(!document.hidden&&(['home','schedule'].includes(tab)||tab==='run'&&runIndex<0))refreshDashboardIfStale();
+ if(!document.hidden){if(['home','schedule'].includes(tab)||tab==='run'&&runIndex<0)refreshDashboardIfStale(tab==='run'?20000:5000);else if(tab==='journal'&&typeof loadJournal==='function')loadJournal();else if(tab==='hyrox'&&typeof loadHyrox==='function'&&!data?.limited)loadHyrox();else if(tab==='personal'&&typeof loadPersonal==='function')loadPersonal()}
 });
 function dailyRun(at){
  const day=Date.parse(dayKey(at))/dayms;
