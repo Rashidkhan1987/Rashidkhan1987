@@ -243,7 +243,8 @@ test('coach card photo is opt-in, owner-only, bound to selected client and reche
  await assert.rejects(read(),{status:403});assert.equal(calls.length,0);
  const allowed=await opt(true);assert.equal(allowed.community.photoOptIn,true);
  assert.equal((await coachDashboard(token,99,db,now)).clients[0].photoShared,true);
+ assert.deepEqual(await coachClientPhoto(token,99,code,{db,now,send,fetcher,checkOnly:true}),{revision:'telegram'});assert.equal(calls.length,0);
  await assert.rejects(read(2),{status:403});await assert.rejects(read(99,'bcdef01234567890'),{status:403});assert.equal(calls.length,0);
  assert.deepEqual(await read(),{photo:jpeg.toString('base64')});assert.deepEqual(calls[0],['getUserProfilePhotos',{user_id:uid,limit:1}]);assert.ok(!JSON.stringify((await db.read(clubPath(token))).profile).includes(jpeg.toString('base64')));
- badPath=true;assert.deepEqual(await read(),{photo:null});badPath=false;revoke=true;await assert.rejects(read(),{status:403});assert.equal((await coachDashboard(token,99,db,now)).clients[0].photoShared,false);
+ badPath=true;assert.deepEqual(await read(),{photo:null});badPath=false;revoke=true;await assert.rejects(read(),{status:403});assert.equal((await coachDashboard(token,99,db,now)).clients[0].photoShared,false);await assert.rejects(coachClientPhoto(token,99,code,{db,now,send,fetcher,checkOnly:true}),{status:403});
 }));

@@ -137,3 +137,35 @@
 #coach .coach-photo-tools.compact{position:absolute;top:9px;right:9px;z-index:4;display:flex;align-items:center;gap:6px;touch-action:manipulation}
 #coach .coach-photo-tools.compact button{display:grid;place-items:center;min-width:44px;width:44px;min-height:44px;height:44px;padding:0;border-radius:50%;border:1px solid #ffd50080;background:#0d0d0de8;color:#ffd500;font-size:19px;line-height:1}
 #coach .coach-photo-tools.compact .coach-photo-remove{font-size:26px;color:#fff}
+
+/* Responsive client browser: no intrinsic-size grid track from filter controls. */
+#coach:has(.coach-player-toolbar){width:100%;min-width:0;max-width:100%;overflow-x:clip}
+#coach #coach-content:has(.coach-player-toolbar){grid-template-columns:minmax(0,1fr);min-width:0;max-width:100%;width:100%}
+#coach #coach-content:has(.coach-player-toolbar)>*{min-width:0;max-width:100%}
+#coach .coach-player-toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#coach .coach-player-toolbar button{min-width:0;width:100%;white-space:normal}
+#coach .coach-player-filter-panel{width:100%;min-width:0;padding:0 11px;border-radius:13px}
+#coach .coach-player-filter-panel .coach-filter-summary{display:flex;align-items:center;gap:8px;min-width:0;min-height:46px;padding:9px 0;list-style:none}
+#coach .coach-filter-summary::-webkit-details-marker{display:none}
+#coach .coach-filter-summary::before{content:"";width:8px;height:8px;flex:0 0 8px;border:solid #b8b8b8;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);margin:0 3px}
+#coach .coach-player-filter-panel[open] .coach-filter-summary::before{transform:rotate(45deg)}
+#coach .coach-filter-summary>span:first-of-type{flex:1;min-width:0;overflow-wrap:anywhere;color:#eee;font-weight:650;font-size:13px}
+#coach .coach-filter-summary .coach-list-count{flex:none;font-size:12px;color:#ffd500;font-variant-numeric:tabular-nums}
+#coach .coach-filter-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:4px 0 10px}
+#coach .coach-filter-controls label{display:grid;grid-template-columns:minmax(74px,.45fr) minmax(0,1fr);align-items:center;gap:7px;color:#bdbdbd;font-size:12px;min-width:0}
+#coach .coach-filter-controls select{width:100%;max-width:100%;min-width:0;min-height:44px;border:1px solid #393939;border-radius:10px;background:#161616;color:#eee;padding:5px 7px;font-size:14px}
+#coach .coach-filter-reset{justify-self:end;min-height:36px;width:auto;padding:6px 12px;font-size:12px}
+#coach .coach-client-results{grid-template-columns:minmax(0,1fr);min-width:0;width:100%}
+#coach .coach-player-deck{grid-template-columns:minmax(0,1fr);width:100%;max-width:min(450px,100%);margin-inline:auto}
+#coach .coach-player-viewport{min-width:0;max-width:100%;padding-inline:10px;overflow:hidden}
+#coach .coach-player-actions{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);min-width:0;width:100%;padding-inline:10px}
+#coach .coach-player-actions button{min-width:0;white-space:normal;overflow-wrap:anywhere}
+#coach .coach-player-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+#coach .coach-player-metrics span{overflow-wrap:anywhere}
+#coach .coach-photo-status{position:absolute;top:12px;left:12px;z-index:3;max-width:calc(100% - 110px);color:#fff;font-size:11px;background:#151515d9;border-radius:7px;padding:4px 7px;pointer-events:none}
+#coach .coach-photo-status:empty{display:none}
+#coach .coach-contact-import{display:grid;gap:8px;min-width:0;padding:10px;background:#151515;border:1px solid #343434;border-radius:12px}
+#coach .coach-contact-import input[type=search]{width:100%;min-width:0;min-height:44px;border:1px solid #393939;border-radius:9px;padding:10px;background:#222;color:#eee}
+#coach .coach-contact-results{display:grid;gap:4px;max-height:285px;overflow:auto;overscroll-behavior:contain}
+#coach .coach-contact-name{text-align:left;min-width:0;background:#242424;padding:10px 12px;border-radius:8px;overflow-wrap:anywhere}
+@media(max-width:360px){#coach .coach-player-actions{padding-inline:8px}#coach .coach-player-viewport{padding-inline:8px}#coach .coach-filter-controls select{font-size:13px}}

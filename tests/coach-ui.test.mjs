@@ -34,8 +34,8 @@ test('owner opens Today and can mark attendance using exactly the booked client 
 test('client filters and separate training directions preserve all actions without mixing plans',()=>{
  const {root,tabs,run}=fixture();tabs[1].click();find(root,'Показать списком').click();
  assert.equal(all(root,n=>n.className==='coach-client-row').length,2);
- find(root,'Заканчивается').click();assert.equal(all(root,n=>n.className==='coach-client-row').length,1);
- find(root,'К оплате').click();assert.equal(all(root,n=>n.className==='coach-client-row').length,1);
+ const filter=all(root,n=>n.attributes['aria-label']==='Фильтр клиентов')[0];filter.value='low';filter.listeners.change();assert.equal(all(root,n=>n.className==='coach-client-row').length,1);
+ filter.value='debt';filter.listeners.change();assert.equal(all(root,n=>n.className==='coach-client-row').length,1);
  const row=all(root,n=>n.className==='coach-client-row')[0];row.click();
  assert.equal(run('coachClient'),'b000000000000002');assert.ok(has(root,'Посещений за месяц'));assert.equal(find(root,'＋ Добавить абонемент'),undefined);
  find(root,'Расписание').click();assert.ok(has(root,'Ближайшие тренировки'));assert.ok(find(root,'＋ Записать на тренировку'));find(root,'Назад').click();
@@ -285,17 +285,24 @@ test('client cards swipe without arrows, drag and vertical gestures, search and 
  const search=all(root,n=>n.attributes['aria-label']==='Поиск клиента')[0];search.value='Анна';search.listeners.input();assert.equal(current(),'a000000000000001');assert.ok(has(root,'1 / 1'));
  find(root,'Показать списком').click();assert.equal(all(root,n=>n.className==='coach-client-row').length,1);
 });
-test('photos are requested only for selected consented cards, late data cannot appear in another card or after leaving',async()=>{
+test('nearby consented photos prefetch once; cached photo is checked before showing, stale replies never paint another card',async()=>{
  const {root,ctx,run}=fixture(),calls=[],resolvers=[];ctx.tg={initData:'signed'};
  ctx.appFetch=async(url,opt)=>{calls.push(JSON.parse(opt.body));return new Promise(r=>resolvers.push(r))};
- run("model.clients[0].photoShared=true;model.clients[1].photoShared=false;coachOpenTab('clients')");
- assert.equal(calls.length,1);assert.deepEqual(calls[0],{initData:'signed',action:'coach_client_photo',code:'a000000000000001'});
+ run("model.clients[0].photoShared=true;model.clients[1].photoShared=true;coachOpenTab('clients')");
+ assert.equal(calls.length,2);assert.deepEqual(calls[0],{initData:'signed',action:'coach_client_photo',code:'a000000000000001',versioned:true});assert.equal(calls[1].code,'b000000000000002');
  const view=all(root,n=>n.className==='coach-player-viewport')[0],swipe=(x1,x2)=>{view.listeners.pointerdown({pointerId:1,clientX:x1,clientY:100,button:0,isPrimary:true});view.listeners.pointerup({pointerId:1,clientX:x2,clientY:100})};
- swipe(200,100);assert.equal(calls.length,1);
- resolvers[0]({ok:true,json:async()=>({photo:'/9j/2Q=='})});await new Promise(r=>setImmediate(r));assert.equal(all(root,n=>n.tag==='img').length,0);
- swipe(100,200);assert.equal(calls.length,2);resolvers[1]({ok:true,json:async()=>({photo:'/9j/2Q=='})});await new Promise(r=>setImmediate(r));
- assert.equal(all(root,n=>n.tag==='img')[0].src,'data:image/jpeg;base64,/9j/2Q==');
- run("coachOpenTab('today')");assert.equal(all(root,n=>n.tag==='img').length,0);assert.equal(calls.length,2);
+ const flush=()=>new Promise(r=>setImmediate(r));
+ resolvers[1]({ok:true,json:async()=>({photo:'/9j/2Q==',revision:'telegram'})});await flush();assert.equal(all(root,n=>n.tag==='img').length,0);
+ swipe(200,100);assert.equal(calls.length,3);assert.equal(calls[2].checkOnly,true);assert.equal(calls[2].code,'b000000000000002');
+ assert.equal(all(root,n=>n.tag==='img').length,0);
+ resolvers[2]({ok:true,json:async()=>({revision:'telegram'})});await flush();assert.equal(all(root,n=>n.tag==='img')[0].src,'data:image/jpeg;base64,/9j/2Q==');
+ resolvers[0]({ok:true,json:async()=>({photo:'/9j/8Q==',revision:'telegram'})});await flush();assert.equal(all(root,n=>n.tag==='img')[0].src,'data:image/jpeg;base64,/9j/2Q==');
+ swipe(100,200);assert.equal(calls[3].checkOnly,true);
+ resolvers[3]({ok:false,status:403,json:async()=>({error:'Фото не разрешено'})});await flush();assert.equal(all(root,n=>n.tag==='img').length,0);assert.ok(has(root,'Фото недоступно'));
+ run("coachOpenTab('today')");assert.equal(run('coachPhotoCache.size'),0);assert.equal(all(root,n=>n.tag==='img').length,0);
+});
+test('photo-less cards make no unauthorized request and only show the initials',()=>{
+ const {root,ctx,run}=fixture();ctx.tg={initData:'signed'};let calls=0;ctx.appFetch=async()=>{calls++;return null};run("coachOpenTab('clients')");assert.equal(calls,0);assert.ok(has(root,'Нет фото'));
 });
 test('new client offers Telegram contacts and device name picker, and never imports phone numbers',async()=>{
  const {root,ctx,run}=fixture(),links=[],calls=[];
@@ -311,4 +318,32 @@ test('card camera opens picker, confirmed save is bound to current card, cancel/
  let f=file();f.files=[{type:'image/jpeg',size:12}];f.listeners.change();resolve('encoded');await new Promise(r=>setImmediate(r));assert.equal(actions[0].op,'card_photo_set');assert.equal(actions[0].b.code,'a000000000000001');assert.equal(actions[0].b.photoConsent,true);
  f=file();f.files=[{type:'image/jpeg',size:12}];f.listeners.change();
  const view=all(root,n=>n.className==='coach-player-viewport')[0];view.listeners.pointerdown({pointerId:1,clientX:200,clientY:100,button:0,isPrimary:true});view.listeners.pointerup({pointerId:1,clientX:100,clientY:100});resolve('late');await new Promise(r=>setImmediate(r));assert.equal(actions.length,1);
+});
+
+test('client filters are collapsed by default, use bounded selects, preserve cards, and reset both settings',()=>{
+ const {root,run}=fixture();run("coachOpenTab('clients')");
+ const panel=all(root,n=>n.className==='coach-player-filter-panel')[0],filter=all(root,n=>n.attributes['aria-label']==='Фильтр клиентов')[0],sort=all(root,n=>n.attributes['aria-label']==='Сортировка клиентов')[0];
+ assert.equal(panel.open,false);assert.equal(all(root,n=>n.className==='coach-filters').length,0);
+ panel.open=true;sort.value='debt';sort.listeners.change();filter.value='debt';filter.listeners.change();assert.equal(run('coachFilter'),'debt');assert.equal(run('coachClientSort'),'debt');assert.ok(has(root,'1 / 1'));
+ find(root,'Сбросить').click();assert.equal(panel.open,false);assert.equal(run('coachFilter'),'all');assert.equal(run('coachClientSort'),'default');assert.ok(has(root,'2 / 2'));assert.equal(run('coachDeckCode'),'b000000000000002');
+ const css=readFileSync(new URL('../public/app/coach-quick.css',import.meta.url),'utf8');assert.match(css,/#coach #coach-content:has\(\.coach-player-toolbar\)\{grid-template-columns:minmax\(0,1fr\)/);assert.match(css,/coach-player-actions\{grid-template-columns:minmax\(0,1.3fr\) minmax\(0,1fr\)/);
+});
+test('phone contacts fallback reads a local VCF, searchable names only, imports once per coach section',async()=>{
+ const {root,run,ctx}=fixture();ctx.tg={};run("coachOpenTab('clients')");find(root,'＋ Клиент').click();find(root,'Контакты телефона').click();
+ const raw=['BEGIN:VCARD','VERSION:3.0','FN:Ирина Тест','TEL:+79991234567','EMAIL:private@example.test','END:VCARD','BEGIN:VCARD','VERSION:2.1','N:Иванов;Иван;;;','TEL:88005553535','END:VCARD','BEGIN:VCARD','FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=D0=90=',' =D0=BD=D0=BD=D0=B0','END:VCARD','BEGIN:VCARD','FN:+79999999999','END:VCARD'].join('\r\n');
+ // Standard quoted-printable soft line breaks are supported.
+ const parsed=run('coachVCardNames('+JSON.stringify(raw)+')');assert.ok(parsed.includes('Анна'));assert.ok(parsed.includes('Ирина Тест'));assert.ok(parsed.includes('Иван Иванов'));assert.equal(parsed.length,3);
+ const f=all(root,n=>n.attributes['aria-label']==='Файл телефонной книги VCF')[0];f.files=[{size:raw.length,text:async()=>raw}];f.listeners.change();await new Promise(r=>setImmediate(r));
+ assert.ok(find(root,'Анна'));assert.ok(find(root,'Ирина Тест'));assert.ok(find(root,'Иван Иванов'));assert.equal(has(root,'+79991234567'),false);assert.equal(has(root,'private@example.test'),false);
+ const search=all(root,n=>n.attributes['aria-label']==='Поиск контакта телефона')[0];search.value='Ирина';search.listeners.input();assert.ok(find(root,'Ирина Тест'));assert.equal(find(root,'Иван Иванов'),undefined);find(root,'Ирина Тест').click();
+ assert.ok(all(root,n=>n.tag==='input').some(n=>n.value==='Ирина Тест'));assert.ok(run('coachPhoneBook.length')>=2);
+ find(root,'Отмена').click();find(root,'＋ Клиент').click();find(root,'Контакты телефона').click();assert.ok(find(root,'Иван Иванов'));
+ run("coachOpenTab('today')");assert.equal(run('coachPhoneBook.length'),0);
+});
+
+test('existing client can adopt phone-book name without creating a new client',async()=>{
+ const {root,ctx,run,actions}=fixture();ctx.navigator={contacts:{select:async()=>[{name:['Имя из книги']}]}};ctx.tg={showConfirm:(message,fn)=>fn(true)};
+ run("coachOpenTab('clients');openCoachClient('a000000000000001')");find(root,'Изменить имя').click();find(root,'Контакты телефона').click();await new Promise(r=>setImmediate(r));
+ assert.equal(find(root,'Из контактов Telegram'),undefined);assert.ok(all(root,n=>n.tag==='input').some(n=>n.value==='Имя из книги'));
+ all(root,n=>n.tag==='form')[0].listeners.submit({preventDefault(){}});assert.equal(actions[0].op,'rename');assert.equal(actions[0].b.code,'a000000000000001');assert.equal(actions[0].b.name,'Имя из книги');
 });

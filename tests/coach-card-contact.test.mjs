@@ -48,9 +48,11 @@ test('uploaded card photo is validated, separate, owner-only, replaceable, remov
  const dash=await coachDashboard(token,99,db),member=(await db.read(clubPath(token))).profile.members[code],oldRef=member.cardPhoto.ref;
  assert.equal(dash.clients[0].customPhoto,true);assert.ok(!JSON.stringify(dash).includes(jpeg));assert.ok(!JSON.stringify(member).includes(jpeg));assert.ok(rows.has(cardPhotoPath(token,code,oldRef)));
  assert.deepEqual(await coachClientPhoto(token,99,code,{db,send}),{photo:jpeg});
+ assert.deepEqual(await coachClientPhoto(token,99,code,{db,send,versioned:true}),{photo:jpeg,revision:oldRef});
+ assert.deepEqual(await coachClientPhoto(token,99,code,{db,send,checkOnly:true}),{revision:oldRef});
  await assert.rejects(coachClientPhoto(token,7,code,{db,send}),{status:403});
  assert.ok(!JSON.stringify(await miniDashboard(token,7,db)).includes(jpeg));
- await run('card_photo_set',{code,photo:jpeg,photoConsent:true});assert.equal(rows.has(cardPhotoPath(token,code,oldRef)),false);
+ await run('card_photo_set',{code,photo:jpeg,photoConsent:true});assert.equal(rows.has(cardPhotoPath(token,code,oldRef)),false);assert.notEqual((await coachClientPhoto(token,99,code,{db,send,checkOnly:true})).revision,oldRef);
  await run('card_photo_clear',{code});assert.equal((await coachDashboard(token,99,db)).clients[0].customPhoto,false);await assert.rejects(coachClientPhoto(token,99,code,{db,send}),{status:403});
  await run('card_photo_set',{code,photo:jpeg,photoConsent:true});const ref=(await db.read(clubPath(token))).profile.members[code].cardPhoto.ref;
  await run('remove_client',{code,expectedName:'Ручной'});assert.equal(rows.has(cardPhotoPath(token,code,ref)),false);await assert.rejects(coachClientPhoto(token,99,code,{db,send}),{status:403});
