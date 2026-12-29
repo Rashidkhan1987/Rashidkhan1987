@@ -51,19 +51,26 @@ function editor(){
  const form=el('form',undefined,'coach-form'),inputs={};
  for(const field of fields){
   const lab=el('label',field.label),input=el(field.options?'select':field.multiline?'textarea':'input');
-  if(field.options){for(const [value,name] of field.options){const option=el('option',name);option.value=value;input.append(option)}}else if(!field.multiline){input.type=field.type||'text';if(field.type==='number'){input.min=field.min??0;input.max=field.max??1000000;input.step=1}}
+  if(field.options){for(const [value,name] of field.options){const option=el('option',name);option.value=value;input.append(option)}}else if(!field.multiline){input.type=field.type||'text';if(field.type==='number'){input.min=field.min??0;input.max=field.max??1000000;input.step=1}else if(field.type==='date'){input.min=field.min;input.max=field.max}}
   input.required=true;if(field.maxLength)input.maxLength=field.maxLength;if(field.placeholder)input.placeholder=field.placeholder;if(field.value!==undefined)input.value=field.value;inputs[field.key]=input;lab.append(input);form.append(lab);
+ }
+ if(op==='pack'){
+  const balance=el('div',undefined,'coach-payment-preview'),amount=el('strong');
+  const update=()=>{const price=Number(inputs.price.value),paid=Number(inputs.paid.value);amount.textContent=String(inputs.price.value??'').trim()===''?'—':Number.isFinite(price)&&Number.isFinite(paid)&&price>=paid&&paid>=0?rub(price-paid):'Проверь сумму';};
+  balance.append(el('span','К оплате по этому абонементу'),amount);form.append(balance);
+  inputs.price.addEventListener('input',update);inputs.paid.addEventListener('input',update);update();
  }
  if(op==='rename')wrap.append(coachContactControls(inputs.name,form,coachEditor));
  const submit=el('button',op==='contact'?'Отправить':'Сохранить','primary');submit.type='submit';form.append(submit,btn('Отмена',()=>{coachEditor=null;renderCoach()}));
  form.addEventListener('submit',e=>{e.preventDefault();if(coachBusy)return;const values={...base};for(const [k,input] of Object.entries(inputs))values[k]=input.value;
+  if(op==='pack'&&Number(values.paid)>Number(values.price)){cs('Оплата не может превышать стоимость абонемента.');return}
   if(op==='template_apply'||op==='copy_plan'){
    const target=coachData.clients.find(c=>c.code===values.code);
    if(!target){cs('Клиент недоступен. Обнови кабинет.');return}
    if(values.kind==='strength'&&Object.hasOwn(target,'trainingPlanVersion'))values.expectedPlanVersion=target.trainingPlanVersion;
    if(values.kind==='hyrox')values.expectedPlanId=target.hyroxPlan?.id??null;
   }
-  const message=op==='contact'?'Отправить сообщение клиенту «'+title+'» через бота?':op==='pack'?'Добавить абонемент клиенту «'+clientName(values.code)+'»: '+values.units+' занятий, '+values.price+' ₽, получено '+values.paid+' ₽?':op==='payment'?'Записать фактически полученные '+values.paid+' ₽ от клиента «'+clientName(values.code)+'»?':op==='book'?'Подтвердить согласованную запись?':op==='move'?'Подтвердить согласованный перенос?':op==='template_apply'?'Назначить шаблон клиенту «'+clientName(values.code)+'»? Текущая программа этого направления будет заменена. '+(values.clearWeights?'Силовые веса будут пустыми.':'Проверь параметры перед назначением.'):op==='template_save'?'Сохранить программу клиента «'+clientName(values.code)+'» как шаблон?':'Сохранить изменения?';
+  const message=op==='contact'?'Отправить сообщение клиенту «'+title+'» через бота?':op==='pack'?'Добавить абонемент клиенту «'+clientName(values.code)+'»: '+values.units+' занятий, '+values.price+' ₽, получено '+values.paid+' ₽'+financeConfirmDetails(values)+'?':op==='payment'?'Записать фактически полученные '+values.paid+' ₽ от клиента «'+clientName(values.code)+'»'+financeConfirmDetails(values)+'?':op==='tariff_set'?'Сохранить тариф клиента «'+clientName(values.code)+'»: '+values.units+' занятий за '+values.price+' ₽? Оплата не записывается.':op==='book'?'Подтвердить согласованную запись?':op==='move'?'Подтвердить согласованный перенос?':op==='template_apply'?'Назначить шаблон клиенту «'+clientName(values.code)+'»? Текущая программа этого направления будет заменена. '+(values.clearWeights?'Силовые веса будут пустыми.':'Проверь параметры перед назначением.'):op==='template_save'?'Сохранить программу клиента «'+clientName(values.code)+'» как шаблон?':'Сохранить изменения?';
   confirmCoach(message,()=>mutate(op,values))
  });wrap.append(form);return wrap;
 }
@@ -367,14 +374,26 @@ function quickCoachBook(c){
  if(!options.length){coachEditor=null;renderCoach();return}
  showEditor('Выбрать время',[{key:'slot',label:'Свободное время (Сахалин)',options}],'book',{code:c.code});
 }
+const financeMethods=[['unspecified','Не указан'],['cash','Наличные'],['transfer','Перевод'],['sbp','СБП']];
+function financeMethodLabel(method){return financeMethods.find(x=>x[0]===method)?.[1]||'Не указан'}
+function financeConfirmDetails(values){return (values.date?' · '+values.date:'')+(Number(values.paid)>0?' · '+financeMethodLabel(values.method):'')}
+function financeDateField(label){
+ const max=dayKey(Date.now()),min=new Date(Date.parse(max+'T00:00:00Z')-365*86400000).toISOString().slice(0,10);
+ return {key:'date',label,type:'date',value:max,min,max};
+}
+function financeMethodField(){return {key:'method',label:'Способ оплаты',options:financeMethods,value:'unspecified'}}
 function coachPackEditor(c){
  coachClientTab='billing';
- showEditor('Добавить абонемент',[{key:'units',label:'Количество занятий',type:'number',min:1,max:100},{key:'price',label:'Стоимость, ₽',type:'number'},{key:'paid',label:'Получено, ₽',type:'number',value:0}],'pack',{code:c.code},'Только ручной учёт. Деньги через приложение не переводятся.');
+ showEditor('Добавить абонемент',[{key:'units',label:'Количество занятий',type:'number',min:1,max:100,value:c.tariff?.units},{key:'price',label:'Стоимость, ₽',type:'number',value:c.tariff?.price},{key:'paid',label:'Получено, ₽',type:'number',value:0},financeDateField('Дата абонемента и оплаты (Сахалин)'),financeMethodField()],'pack',{code:c.code},'Сумму и количество можно менять. Укажи только фактически полученные деньги. Если заплатили в другой день, запиши оплату отдельно.');
 }
 function coachPaymentEditor(c){
  if(c.debt<=0)return;
  coachClientTab='billing';
- showEditor('Полученная оплата',[{key:'paid',label:'Сумма, ₽',type:'number',min:1,max:Math.min(1000000,c.debt)}],'payment',{code:c.code},'К оплате '+rub(c.debt)+'. Укажи только фактически полученную сумму.');
+ showEditor('Полученная оплата',[{key:'paid',label:'Сумма, ₽',type:'number',min:1,max:Math.min(1000000,c.debt)},financeDateField('Дата оплаты (Сахалин)'),financeMethodField()],'payment',{code:c.code},'К оплате '+rub(c.debt)+'. Укажи только фактически полученную сумму.');
+}
+function coachTariffEditor(c){
+ coachClientTab='billing';
+ showEditor('Индивидуальный тариф',[{key:'units',label:'Количество занятий',type:'number',min:1,max:100,value:c.tariff?.units},{key:'price',label:'Стоимость, ₽',type:'number',value:c.tariff?.price}],'tariff_set',{code:c.code},'Тариф подставляется при оформлении нового абонемента. Это не начисление и не оплата.');
 }
 function quickCoachPayment(c){
  if(c.debt>0)coachPaymentEditor(c);else coachPackEditor(c);
@@ -566,8 +585,10 @@ function renderClientBilling(c,root){
  root.append(coachStats([['Осталось занятий',c.units],['Посещено',c.visits],['Оплачено',rub(c.paid)],['К оплате',rub(c.debt)]]));
  const panel=card();panel.append(el('h3','Абонемент и оплата'),btn('＋ Добавить абонемент',()=>coachPackEditor(c),'primary'));
  const pay=btn('Записать оплату',()=>coachPaymentEditor(c));pay.disabled=coachBusy||c.debt<=0;panel.append(pay);root.append(panel);
+ const tariff=card();tariff.append(el('h3','Индивидуальный тариф'),el('p',c.tariff?c.tariff.units+' зан. · '+rub(c.tariff.price):'Не задан.'),btn(c.tariff?'Изменить тариф':'Задать тариф',()=>coachTariffEditor(c),'secondary'));
+ if(c.tariff)tariff.append(action('Удалить тариф','Удалить только тариф? Абонементы и оплаты сохранятся.','tariff_clear',{code:c.code}));root.append(tariff);
  const history=card();history.append(el('h3','История операций'));
- for(const e of c.history){history.append(el('p',e.date+' · '+({pack:'Абонемент '+e.units+' занятий',payment:'Оплата',visit:e.units?'Посещение · списано 1':'Посещение · без списания',void:'Отмена записи'}[e.kind]||'Операция')+(e.kind==='pack'?' · начислено '+rub(e.price)+' · получено '+rub(e.paid):e.paid?' · '+rub(e.paid):'')))}
+ for(const e of c.history){history.append(el('p',e.date+' · '+({pack:'Абонемент '+e.units+' занятий',payment:'Оплата',visit:e.units?'Посещение · списано 1':'Посещение · без списания',void:'Отмена записи'}[e.kind]||'Операция')+(e.kind==='pack'?' · начислено '+rub(e.price)+' · получено '+rub(e.paid):e.paid?' · '+rub(e.paid):'')+(e.paid>0&&['pack','payment'].includes(e.kind)?' · '+financeMethodLabel(e.method):'')))}
  if(!c.history.length)history.append(el('p','Операций пока нет.'));
  if(c.voidable)history.append(action('Отменить последнюю оплату или абонемент','Отменить последнюю финансовую запись? Это корректировка учёта, не возврат денег.','void',{code:c.code,target:c.voidable,nonce:nonce()}));root.append(history);
 }
@@ -961,7 +982,7 @@ function renderFinance(root){
  const history=el('section',undefined,'coach-finance-section'),histHead=el('div',undefined,'coach-finance-heading');histHead.append(el('h2','Операции'),el('small',financeMonthLabel(selected.month)));history.append(histHead);
  const operations=selected.operations||[];if(!operations.length)history.append(empty('Финансовых операций за этот месяц нет.'));
  else for(const e of operations){
-  const row=el('article',undefined,'coach-finance-operation'),copy=el('div');copy.append(el('strong',e.client?.name||'Без активной карточки'),el('small',financeOperationLabel(e)+' · '+e.date.split('-').reverse().join('.')));
+  const row=el('article',undefined,'coach-finance-operation'),copy=el('div');copy.append(el('strong',e.client?.name||'Без активной карточки'),el('small',financeOperationLabel(e)+' · '+e.date.split('-').reverse().join('.')+(e.paid>0&&['pack','payment'].includes(e.kind)?' · '+financeMethodLabel(e.method):'')));
   if(e.kind==='pack')copy.append(el('small','Начислено '+rub(e.price)));row.append(copy,el('strong',rub(e.paid),e.paid<0?'coach-finance-negative':e.paid>0?'coach-finance-positive':''));history.append(row);
  }
  if(selected.operationCount>operations.length)history.append(el('small','Последние '+operations.length+' из '+selected.operationCount+' операций.','muted'));dashboard.append(history);

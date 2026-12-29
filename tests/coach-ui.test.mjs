@@ -392,3 +392,16 @@ test('finance month and current debt are separate, filters and direct edit prese
  const search=all(root,n=>n.attributes['aria-label']==='Поиск клиента в финансах')[0];search.value='Борис';search.listeners.input();assert.equal(all(root,n=>n.className==='coach-finance-client').length,0);
  search.value='Анна';search.listeners.input();find(root,'＋ Абонемент').click();assert.equal(run('coachEditor.op'),'pack');assert.equal(run('coachEditor.base.code'),'a000000000000001');assert.equal(actions.length,1);
 });
+
+test('individual tariff prefills editable package, custom amount/date/method and balance preview, confirmed only',()=>{
+ const {root,run,ctx,actions}=fixture();run("model.clients[0].tariff={units:10,price:15000};openCoachClient(model.clients[0].code,'billing')");
+ assert.ok(has(root,'10 зан. · 15000 ₽'));find(root,'Изменить тариф').click();assert.equal(run('coachEditor.op'),'tariff_set');assert.equal(actions.length,0);
+ find(root,'Отмена').click();find(root,'＋ Добавить абонемент').click();
+ const form=all(root,n=>n.tag==='form')[0],inputs=all(form,n=>n.tag==='input'),select=all(form,n=>n.tag==='select')[0];
+ assert.equal(inputs[0].value,10);assert.equal(inputs[1].value,15000);assert.equal(inputs[2].value,0);assert.equal(inputs[3].type,'date');assert.equal(inputs[3].value,'2026-12-28');
+ inputs[0].value='8';inputs[1].value='12000';inputs[2].value='8000';inputs[2].listeners.input();assert.ok(has(root,'4000 ₽'));
+ inputs[3].value='2026-12-20';select.value='cash';let confirmText='';ctx.window.confirm=m=>{confirmText=m;return false};form.listeners.submit({preventDefault(){}});assert.equal(actions.length,0);assert.match(confirmText,/Наличные/);assert.match(confirmText,/2026-12-20/);
+ ctx.window.confirm=()=>true;form.listeners.submit({preventDefault(){}});assert.equal(actions[0].op,'pack');assert.equal(actions[0].b.code,'a000000000000001');assert.equal(actions[0].b.paid,'8000');assert.equal(actions[0].b.date,'2026-12-20');assert.equal(actions[0].b.method,'cash');
+ inputs[2].value='13000';form.listeners.submit({preventDefault(){}});assert.equal(actions.length,1);
+ find(root,'Отмена').click();find(root,'Удалить тариф').click();assert.equal(actions[1].op,'tariff_clear');
+});

@@ -274,3 +274,28 @@ test('finance monthly read model reconciles cash, charges and reversals, anonymi
  const bounded=(await coachDashboard(token,99,db,Date.parse('2026-12-29T05:00:00Z'))).months.at(-1);
  assert.equal(bounded.operationCount,28);assert.equal(bounded.operations.length,20);assert.equal(bounded.receipts,1224);
 }));
+
+test('owner enters historical payments and methods, independently saves individual tariff, legacy ledger unchanged and duplicate metadata protected',()=>withOwner(async()=>{
+ const {db,run,sent}=fake();await run('new_client',{name:'Ручная оплата',nonce:randomUUID()});const code=(await coachDashboard(token,99,db)).clients[0].code;
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Sakhalin',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const prev=new Date(today.slice(0,7)+'-01T00:00:00Z');prev.setUTCDate(0);const date=prev.toISOString().slice(0,10);
+ await run('pack',{code,nonce:randomUUID(),units:'2',price:'500',paid:'500'});
+ const baseline=structuredClone(await db.read(financePath(token)));
+ await assert.rejects(coachAction(token,1,{op:'tariff_set',code,units:'10',price:'15000',confirm:true},{db}),{status:403});
+ await assert.rejects(run('tariff_set',{code,units:'0',price:'15000'}),{status:400});
+ await run('tariff_set',{code,units:'10',price:'15000'});
+ let dashboard=await coachDashboard(token,99,db);
+ assert.deepEqual(dashboard.clients[0].tariff,{units:10,price:15000});
+ assert.equal(dashboard.clients[0].units,2);assert.deepEqual(await db.read(financePath(token)),baseline);
+ const pack={code,nonce:randomUUID(),units:'10',price:'15000',paid:'10000',date,method:'cash'};
+ await run('pack',pack);await run('pack',pack);await assert.rejects(run('pack',{...pack,method:'sbp'}),{status:409});await assert.rejects(run('pack',{...pack,date:today}),{status:409});
+ for(const invalid of [{date:'2099-01-01'},{date:'2026-02-30'},{method:'bad'}])await assert.rejects(run('payment',{code,nonce:randomUUID(),paid:'1000',date,method:'sbp',...invalid}),{status:400});
+ const pay={code,nonce:randomUUID(),paid:'2000',date,method:'sbp'};await run('payment',pay);await run('payment',pay);await assert.rejects(run('payment',{...pay,method:'transfer'}),{status:409});
+ dashboard=await coachDashboard(token,99,db);const client=dashboard.clients[0],past=dashboard.months.find(m=>m.month===date.slice(0,7));
+ assert.equal(client.units,12);assert.equal(client.debt,3000);assert.equal(client.paid,12500);
+ assert.equal(past.receipts,12000);assert.equal(past.charged,15000);assert.deepEqual(past.operations.map(e=>e.method),['sbp','cash']);
+ assert.deepEqual((await db.read(financePath(token))).profile.events[0],baseline.profile.events[0]);
+ assert.equal(client.history.find(e=>e.kind==='payment').date,date);assert.equal(client.history.find(e=>e.kind==='payment').method,'sbp');
+ const ledger=structuredClone(await db.read(financePath(token)));
+ await run('tariff_clear',{code});assert.equal((await coachDashboard(token,99,db)).clients[0].tariff,null);assert.deepEqual(await db.read(financePath(token)),ledger);assert.equal(sent.length,0);
+}));
