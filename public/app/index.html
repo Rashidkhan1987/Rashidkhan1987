@@ -12,7 +12,7 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script defer src="/app/network.js?v=coachDay1"></script>
 <script defer src="/app/app.js?v=trainerprofile2"></script>
-<script defer src="/app/coach.js?v=coachDay1"></script>
+<script defer src="/app/coach.js?v=deck1"></script>
 <script defer src="/app/coach-report-pdf.js?v=1"></script>
 <script defer src="/app/hyrox.js?v=club7"></script>
 <script defer src="/app/garmin.js"></script>
@@ -20,7 +20,7 @@
 <script defer src="/app/journal.js?v=coachDay1"></script>
 <script defer src="/app/hyrox-plan.js?v=club7"></script>
 <script defer src="/app/hyrox-live.js?v=club7"></script>
-<script defer src="/app/personal.js?v=recovery1"></script>
+<script defer src="/app/personal.js?v=deck1"></script>
 <script defer src="/app/social.js?v=clients6"></script>
 <script defer src="/app/sport-memory.js?v=trainerprofile1"></script>
 <script defer src="/app/runner.js?v=club7"></script>
@@ -43,7 +43,7 @@
 <link rel="stylesheet" href="/app/refined.css?v=1">
 <link rel="stylesheet" href="/app/coach-builder.css?v=1">
 <link rel="stylesheet" href="/app/coach-ai.css?v=1">
-<link rel="stylesheet" href="/app/coach-quick.css?v=2">
+<link rel="stylesheet" href="/app/coach-quick.css?v=3">
 </head>
 <body>
 <main class="shell">
@@ -185,8 +185,8 @@
   <div id="garmin-detail" hidden><button id="garmin-back" aria-label="К списку тренировок" class="secondary">← Список тренировок</button><div id="garmin-details"></div><button id="garmin-delete" class="secondary">Удалить тренировку</button></div>
  </section>
  <section id="coach" class="screen" hidden>
-  <div class="garmin-heading"><button data-tab="home" class="icon" aria-label="На главную">‹</button><h1 id="coach-title">Кабинет тренера</h1></div><p class="muted">Закрытый раздел владельца · время по Сахалину</p>
-  <div id="coach-tabs" class="coach-tabs coach-tabs-four" aria-label="Разделы тренера"><button data-coach-tab="today" class="active" aria-pressed="true">Сегодня</button><button data-coach-tab="clients" aria-pressed="false">Клиенты</button><button data-coach-tab="schedule" aria-pressed="false">Запись</button><button data-coach-tab="finance" aria-pressed="false">Финансы</button></div>
+  <div class="garmin-heading"><button data-tab="home" class="icon" aria-label="На главную">‹</button><h1 id="coach-title">Кабинет тренера</h1><button id="coach-settings-button" class="coach-settings-control" aria-label="Настройки тренера">⚙</button></div>
+  <div id="coach-tabs" class="coach-tabs coach-tabs-four" aria-label="Разделы тренера"><button data-coach-tab="today" class="active" aria-pressed="true">Сегодня</button><button data-coach-tab="clients" aria-pressed="false">Клиенты</button><button data-coach-tab="programs" aria-pressed="false">Программы</button><button data-coach-tab="finance" aria-pressed="false">Финансы</button></div>
   <p id="coach-status" class="status" role="status"></p><div id="coach-content"></div>
  </section>
  <section id="personal" class="screen" hidden>

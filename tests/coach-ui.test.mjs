@@ -16,7 +16,7 @@ const all=(n,p)=>[...(p(n)?[n]:[]),...n.children.flatMap(x=>all(x,p))];
 const find=(n,t)=>all(n,v=>v.tag==='button'&&(v.textContent===t||v.attributes['aria-label']===t))[0];
 const has=(n,t)=>all(n,v=>v.textContent===t).length>0;
 function fixture(){
- const root=new Node('div'),tabs=['today','clients','schedule','finance'].map(coachTab=>Object.assign(new Node('button'),{dataset:{coachTab}}));
+ const root=new Node('div'),tabs=['today','clients','programs','finance'].map(coachTab=>Object.assign(new Node('button'),{dataset:{coachTab}}));
  const dayKey=at=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Sakhalin',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(at));
  const date=(at,opts)=>new Intl.DateTimeFormat('ru-RU',{timeZone:'Asia/Sakhalin',...opts}).format(new Date(at));
  const client=(code,name,units,debt)=>({code,name,units,debt,paid:1500,visits:3,monthVisits:2,manual:false,history:[],program:'Заметка',trainingPlan:{title:'Силовая A',days:[{title:'Ноги',exercises:[{name:'Присед'}]}]},hyroxPlan:{title:'HYROX B',days:[{title:'Бег',blocks:[{name:'Бег'}]}]}});
@@ -29,10 +29,10 @@ function fixture(){
 test('owner opens Today and can mark attendance using exactly the booked client and slot',()=>{
  const {root,actions,run}=fixture();assert.equal(run('coachTab'),'today');assert.ok(has(root,'Ожидают отметки'));
  find(root,'Отметить посещение').click();assert.equal(actions.length,1);assert.equal(actions[0].op,'attend');assert.equal(actions[0].b.slot,'past');assert.equal(actions[0].b.code,'a000000000000001');
- find(root,'＋ Клиент').click();assert.equal(run('coachTab'),'clients');assert.equal(run('coachEditor.op'),'new_client');
+ assert.equal(find(root,'＋ Клиент'),undefined);run("coachOpenTab('clients')");find(root,'＋ Клиент').click();assert.equal(run('coachTab'),'clients');assert.equal(run('coachEditor.op'),'new_client');
 });
 test('client filters and separate training directions preserve all actions without mixing plans',()=>{
- const {root,tabs,run}=fixture();tabs[1].click();
+ const {root,tabs,run}=fixture();tabs[1].click();find(root,'Показать списком').click();
  assert.equal(all(root,n=>n.className==='coach-client-row').length,2);
  find(root,'Заканчивается').click();assert.equal(all(root,n=>n.className==='coach-client-row').length,1);
  find(root,'К оплате').click();assert.equal(all(root,n=>n.className==='coach-client-row').length,1);
@@ -48,10 +48,10 @@ test('owner check never opens coach content for a non-owner',()=>{
 });
 
 
-test('owner can reopen the publication picker from Today without automatic posting',()=>{
+test('owner can reopen the publication picker from settings without automatic posting',()=>{
  const {ctx,root,run}=fixture();const links=[];
  ctx.tg={openTelegramLink:url=>links.push(url)};
- run("coachData.publication='none';renderCoach()");
+ run("coachData.publication='none';coachOpenTab('settings')");
  assert.equal(links.length,0);
  find(root,'Подключить публикации').click();
  assert.deepEqual(links,['https://t.me/rashid1987_coach40_helper_bot?start=gsport_channel']);
@@ -154,16 +154,16 @@ test('schedule week navigation covers retained history and 90-day limit; add for
 
 test('coach attention links to the existing attendance filters and never labels an unmarked booking a missed workout',()=>{
  const {root,run}=fixture();
- run("model.clients[0].lastVisit='2026-12-27';model.clients[1].lastVisit='2026-12-10';renderCoach()");
+ run("model.clients[0].lastVisit='2026-12-27';model.clients[1].lastVisit='2026-12-10';coachOpenTab('settings')");
  assert.ok(find(root,'Посещали: 1'));assert.ok(find(root,'Пауза 7+ дней: 1'));
  assert.ok(has(root,'Это неподтверждённые записи, а не установленные пропуски.'));
- find(root,'Пауза 7+ дней: 1').click();assert.equal(run('coachFilter'),'inactive');assert.equal(all(root,n=>n.className==='coach-client-row').length,1);
+ find(root,'Пауза 7+ дней: 1').click();assert.equal(run('coachFilter'),'inactive');find(root,'Показать списком').click();assert.equal(all(root,n=>n.className==='coach-client-row').length,1);
 });
 test('quick record overview reads only separately consented clients and discards late replies',async()=>{
  const {ctx,root,run}=fixture(),calls=[];let resolve;ctx.tg={initData:'signed'};
  ctx.strengthProgressModel=()=>({newRecords:2,count:3});ctx.strengthProgressExercise=()=>{};
  ctx.appFetch=async(url,opts)=>{calls.push(JSON.parse(opts.body));return new Promise(r=>resolve=r)};
- run("model.clients[0].strengthShared=true;model.clients[1].strengthShared=false;renderCoach()");
+ run("model.clients[0].strengthShared=true;model.clients[1].strengthShared=false;coachOpenTab('settings')");
  find(root,'Проверить рекорды').click();assert.equal(calls.length,1);assert.equal(calls[0].code,'a000000000000001');assert.equal(calls[0].action,'coach_strength_progress');
  resolve({ok:true,json:async()=>({sessions:[{date:'2026-12-27',exercises:[]}]})});await new Promise(r=>setImmediate(r));
  assert.ok(has(root,'2 ★'));assert.ok(find(root,'Прогресс клиента Анна'));assert.equal(find(root,'Прогресс клиента Борис'),undefined);
@@ -175,7 +175,7 @@ test('confirmed no-shows appear separately, and both marking and undo use the ex
  run("model.slots.find(s=>s.id==='past').missed=true;renderCoach()");
  assert.equal(slotRow(root,'past').dataset.state,'missed');assert.ok(has(slotRow(root,'past'),'Пропуск отмечен'));
  assert.equal(find(slotRow(root,'past'),'Отметить посещение'),undefined);find(slotRow(root,'past'),'Снять пропуск').click();assert.equal(actions[1].op,'missed_clear');
- run("coachOpenTab('today')");assert.ok(has(root,'Подтверждённые пропуски · 1'));
+ run("coachOpenTab('settings')");assert.ok(has(root,'Подтверждённые пропуски · 1'));
 });
 
 test('membership labels do not confuse low balance with debt, and keep true balance',()=>{
@@ -244,7 +244,7 @@ test('daily workspace includes completed, pending, future and missed bookings an
 });
 test('template library uses existing templates, prompts for exact recipient and clears strength weights only on confirmed assignment',()=>{
  const {ctx,root,run,actions}=fixture();
- find(root,'Шаблоны').click();assert.ok(has(root,'Мои шаблоны'));assert.ok(has(root,'База'));assert.ok(has(root,'Беговая'));
+ run("coachOpenTab('programs')");find(root,'Мои шаблоны').click();assert.ok(has(root,'Мои шаблоны'));assert.ok(has(root,'База'));assert.ok(has(root,'Беговая'));
  const item=all(root,n=>n.classes.has('coach-template-card'))[0];find(item,'Выбрать клиента').click();
  const form=all(root,n=>n.tag==='form')[0],select=all(form,n=>n.tag==='select')[0];select.value='b000000000000002';
  ctx.window.confirm=()=>false;form.listeners.submit({preventDefault(){}});assert.equal(actions.length,0);
@@ -252,10 +252,44 @@ test('template library uses existing templates, prompts for exact recipient and 
 });
 test('review reminder distinguishes legacy date from elapsed time and no plan; confirmation does not change attendance',()=>{
  const {root,run,actions}=fixture();
- run("model.clients[0].planReviewed={strength:'2026-12-01',hyrox:'2026-11-30'};model.clients[0].trainingPlanVersion='v1';model.clients[1].trainingPlan=null;model.clients[1].hyroxPlan=null;renderCoach()");
+ run("model.clients[0].planReviewed={strength:'2026-12-01',hyrox:'2026-11-30'};model.clients[0].trainingPlanVersion='v1';model.clients[1].trainingPlan=null;model.clients[1].hyroxPlan=null;coachOpenTab('programs')");
  assert.equal(run("coachPlanReview(model.clients[0]).length"),1);assert.equal(run("coachPlanReview(model.clients[0])[0].kind"),'hyrox');
  assert.equal(run("coachPlanReview(model.clients[1])[0].reason"),'Нет назначенного плана');
  find(root,'Все на проверку · 2').click();assert.equal(run('coachFilter'),'review');
  run("openCoachClient(model.clients[0].code,'strength')");find(root,'Отметить программу проверенной').click();
  assert.equal(actions[0].op,'plan_review');assert.equal(actions[0].b.expectedPlanVersion,'v1');assert.equal(actions[0].b.kind,'strength');
+});
+
+test('trainer daily home is uncluttered, preserves weekly schedule, and programs and settings are reachable separately',()=>{
+ const {root,run,tabs}=fixture();
+ assert.ok(find(root,'Неделя'));assert.ok(find(root,'＋ Добавить время'));assert.equal(find(root,'Мои шаблоны'),undefined);assert.equal(has(root,'GS AI COACH'),false);
+ find(root,'Неделя').click();assert.equal(run('coachTab'),'schedule');find(root,'‹ Сегодня').click();assert.equal(run('coachTab'),'today');
+ tabs[2].click();assert.equal(run('coachTab'),'programs');assert.ok(find(root,'Мои шаблоны'));assert.ok(has(root,'Программы клиентов'));
+ run("coachOpenTab('settings')");assert.ok(has(root,'GS AI COACH'));assert.ok(has(root,'Активность клиентов'));
+});
+test('client cards swipe, arrows, vertical gestures, search and open exact client; list mode works',()=>{
+ const {root,run,actions}=fixture();run("coachOpenTab('clients')");
+ const current=()=>all(root,n=>n.className==='coach-player-card')[0]?.dataset.code;
+ assert.equal(current(),'a000000000000001');assert.ok(has(root,'1 / 2'));
+ const view=all(root,n=>n.className==='coach-player-viewport')[0];
+ const down=(x,y)=>view.listeners.pointerdown({pointerId:1,clientX:x,clientY:y,button:0,isPrimary:true});
+ const up=(x,y)=>view.listeners.pointerup({pointerId:1,clientX:x,clientY:y});
+ down(150,100);up(145,190);assert.equal(current(),'a000000000000001');
+ down(200,100);up(100,104);assert.equal(current(),'b000000000000002');assert.equal(find(root,'Следующий клиент').disabled,true);
+ find(root,'Предыдущий клиент').click();assert.equal(current(),'a000000000000001');
+ find(root,'Следующий клиент').click();find(root,'Открыть клиента').click();assert.equal(run('coachClient'),'b000000000000002');assert.equal(actions.length,0);
+ find(root,'К списку клиентов').click();assert.equal(current(),'b000000000000002');
+ const search=all(root,n=>n.attributes['aria-label']==='Поиск клиента')[0];search.value='Анна';search.listeners.input();assert.equal(current(),'a000000000000001');assert.ok(has(root,'1 / 1'));
+ find(root,'Показать списком').click();assert.equal(all(root,n=>n.className==='coach-client-row').length,1);
+});
+test('photos are requested only for selected consented cards, late data cannot appear in another card or after leaving',async()=>{
+ const {root,ctx,run}=fixture(),calls=[],resolvers=[];ctx.tg={initData:'signed'};
+ ctx.appFetch=async(url,opt)=>{calls.push(JSON.parse(opt.body));return new Promise(r=>resolvers.push(r))};
+ run("model.clients[0].photoShared=true;model.clients[1].photoShared=false;coachOpenTab('clients')");
+ assert.equal(calls.length,1);assert.deepEqual(calls[0],{initData:'signed',action:'coach_client_photo',code:'a000000000000001'});
+ find(root,'Следующий клиент').click();assert.equal(calls.length,1);
+ resolvers[0]({ok:true,json:async()=>({photo:'/9j/2Q=='})});await new Promise(r=>setImmediate(r));assert.equal(all(root,n=>n.tag==='img').length,0);
+ find(root,'Предыдущий клиент').click();assert.equal(calls.length,2);resolvers[1]({ok:true,json:async()=>({photo:'/9j/2Q=='})});await new Promise(r=>setImmediate(r));
+ assert.equal(all(root,n=>n.tag==='img')[0].src,'data:image/jpeg;base64,/9j/2Q==');
+ run("coachOpenTab('today')");assert.equal(all(root,n=>n.tag==='img').length,0);assert.equal(calls.length,2);
 });

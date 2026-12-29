@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac,randomUUID} from 'node:crypto';
-import {coachDashboard,coachAction,coachStrengthProgress,coachRefineDay,coachInsights} from '../lib/coachapp.mjs';
+import {coachDashboard,coachAction,coachClientPhoto,coachStrengthProgress,coachRefineDay,coachInsights} from '../lib/coachapp.mjs';
 import {miniDashboard} from '../lib/miniapp.mjs';
 import {clubPath,clubUpdate} from '../lib/club.mjs';
 import {loadFinance,account,financePath} from '../lib/finance.mjs';
@@ -229,4 +229,21 @@ test('dashboard indexed balances retain the ledger order, voidable entries, and 
  await db.write(financePath(token),{version:1,events});
  const result=await coachDashboard(token,99,db);
  assert.equal(result.clients[0].units,4);assert.equal(result.clients[0].debt,1500);assert.equal(result.clients[0].voidable,'p1');assert.deepEqual(result.clients[0].history.map(e=>e.id),['v','p2','p1']);assert.equal(result.summary.debt,2100);
+}));
+
+test('coach card photo is opt-in, owner-only, bound to selected client and rechecked after fetch without saving image or Telegram identifiers',()=>withOwner(async()=>{
+ const {db}=fake(),now=Date.now(),uid=1,code=createHmac('sha256',token).update('club-member/v1:'+uid).digest('hex').slice(0,16);
+ await clubUpdate({callback_query:{id:'x',data:'club:join',from:{id:uid},message:{chat:{type:'private',id:uid},message_id:1}}},token,{db,send:async()=>({}),adminId:99});
+ const opt=enabled=>communityAction(token,uid,'community_coach_photo',{confirm:true,enabled},{db,now});
+ const calls=[],jpeg=Buffer.from([255,216,255,224,1,255,217]);
+ let revoke=false,badPath=false;
+ const send=async(t,method,body)=>{calls.push([method,body]);return method==='getUserProfilePhotos'?{photos:[[{file_id:'thumb',width:160,height:160,file_size:50}]]}:{file_path:badPath?'../secret.jpg':'photos/file_1.jpg',file_size:7}};
+ const fetcher=async(url)=>{assert.equal(url,'https://api.telegram.org/file/bot'+token+'/photos/file_1.jpg');if(revoke)await opt(false);return new Response(jpeg,{headers:{'content-type':'image/jpeg'}})};
+ const read=(id=99,c=code)=>coachClientPhoto(token,id,c,{db,now,send,fetcher});
+ await assert.rejects(read(),{status:403});assert.equal(calls.length,0);
+ const allowed=await opt(true);assert.equal(allowed.community.photoOptIn,true);
+ assert.equal((await coachDashboard(token,99,db,now)).clients[0].photoShared,true);
+ await assert.rejects(read(2),{status:403});await assert.rejects(read(99,'bcdef01234567890'),{status:403});assert.equal(calls.length,0);
+ assert.deepEqual(await read(),{photo:jpeg.toString('base64')});assert.deepEqual(calls[0],['getUserProfilePhotos',{user_id:uid,limit:1}]);assert.ok(!JSON.stringify((await db.read(clubPath(token))).profile).includes(jpeg.toString('base64')));
+ badPath=true;assert.deepEqual(await read(),{photo:null});badPath=false;revoke=true;await assert.rejects(read(),{status:403});assert.equal((await coachDashboard(token,99,db,now)).clients[0].photoShared,false);
 }));

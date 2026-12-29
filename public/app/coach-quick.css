@@ -79,3 +79,47 @@
 @media(max-width:365px){#coach .coach-day-list .coach-slot-actions{flex-basis:100%;justify-content:flex-end}}
 
 @media(prefers-reduced-motion:no-preference){@keyframes coach-day-enter{from{opacity:.78;transform:translateY(2px)}to{opacity:1;transform:translateY(0)}}#coach #coach-content>.coach-client-header,#coach #coach-content>.coach-today-heading,#coach #coach-content>.coach-calendar{animation:coach-day-enter .16s ease-out}}
+
+/* Card deck — one athlete at a time, no copied game interface or photos stored locally. */
+#coach .coach-player-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#coach .coach-player-toolbar button{min-height:43px;padding:8px 13px;font-size:13px}
+#coach .coach-player-filter-panel{border:1px solid #343434;border-radius:12px;padding:0 8px;background:#1b1b1b}
+#coach .coach-player-filter-panel summary{cursor:pointer;min-height:42px;padding:12px 3px;font-size:13px;color:#c9c9c9}
+#coach .coach-player-deck{display:grid;gap:10px;min-width:0;max-width:450px;width:100%;margin:7px auto 0}
+#coach .coach-player-viewport{position:relative;padding:0 12px 9px;touch-action:pan-y;user-select:none;outline-offset:4px;isolation:isolate}
+#coach .coach-player-viewport::before,#coach .coach-player-viewport::after{content:"";position:absolute;inset:15px 0 13px;border:1px solid #544920;background:#211e17;border-radius:20px;z-index:-1;transform:rotate(-2deg)}
+#coach .coach-player-viewport::after{transform:rotate(2deg);inset:13px 0 10px;border-color:#665321;background:#292419}
+#coach .coach-player-card{position:relative;border-radius:19px;overflow:hidden;background:#1b1b1b;border:1px solid #8b742d;box-shadow:0 12px 24px #0007;min-width:0}
+#coach .coach-player-photo{position:relative;display:grid;place-items:center;isolation:isolate;aspect-ratio:1.34;min-height:186px;max-height:280px;overflow:hidden;background:radial-gradient(ellipse at 50% 36%,#5a4c1d 0,#2b2515 45%,#161616 80%)}
+#coach .coach-player-photo::after{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(180deg,transparent 40%,#070707c9 86%,#161616 100%);pointer-events:none}
+#coach .coach-player-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 38%;z-index:0;pointer-events:none}
+#coach .coach-player-initials{font-size:clamp(66px,21vw,112px);font-weight:900;letter-spacing:-.065em;color:#e6be35;text-shadow:0 3px 18px #0009;transform:translateY(-10px)}
+#coach .coach-player-name{position:absolute;z-index:2;bottom:10px;left:15px;right:15px;display:grid;gap:4px;min-width:0}
+#coach .coach-player-name h2{font-size:clamp(22px,7vw,31px);line-height:1.06;font-weight:850;letter-spacing:-.03em;margin:0;overflow-wrap:anywhere;color:#fff;text-shadow:0 1px 9px #000}
+#coach .coach-player-name small{color:#dfdfdf;font-size:11px;line-height:1.15}
+#coach .coach-player-metrics{display:grid;grid-template-columns:1fr 1fr;gap:0;margin:0 12px;border-top:1px solid #3d392b;border-bottom:1px solid #3d392b;padding:9px 0}
+#coach .coach-player-metrics>div{display:grid;gap:3px;align-content:center;text-align:center;min-width:0}
+#coach .coach-player-metrics>div+div{border-left:1px solid #3d392b}
+#coach .coach-player-metrics strong{font-size:28px;line-height:1;color:#ffd500;font-variant-numeric:tabular-nums}
+#coach .coach-player-metrics span{font-size:11px;color:#bdbdbd}
+#coach .coach-player-info{display:grid;gap:3px;padding:11px 14px 13px;min-width:0}
+#coach .coach-player-info>span{font-size:13px;font-weight:700;color:#eee}
+#coach .coach-player-info small{font-size:11px;color:#bdbdbd;overflow-wrap:anywhere}
+#coach .coach-player-info .coach-player-debt{color:#ffd500}
+#coach .coach-player-navigation{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;justify-items:center;gap:10px;padding:0 13px}
+#coach .coach-player-arrow{width:44px;height:44px;min-width:44px;border:1px solid #665321;border-radius:50%;background:#24211a;color:#ffd500;font-size:30px;line-height:1;padding:0}
+#coach .coach-player-index{font-size:14px;color:#d2d2d2;font-variant-numeric:tabular-nums;font-weight:650}
+#coach .coach-player-actions{display:grid;grid-template-columns:1.3fr 1fr;gap:7px;padding:0 12px}
+#coach .coach-player-actions button{min-height:48px;padding:8px 7px;font-size:13px}
+#coach .coach-day-section{margin-bottom:0}
+#coach>.garmin-heading{gap:4px}
+#coach>.garmin-heading h1{flex:1;min-width:0;font-size:clamp(17px,5.2vw,23px);line-height:1.15;overflow-wrap:anywhere}
+#coach>.garmin-heading .coach-settings-control{flex:0 0 44px;min-width:44px;width:44px;min-height:44px;padding:0;font-size:25px;line-height:1;background:#1112;color:#111;border:0;border-radius:50%}
+#coach .coach-tabs button{font-size:clamp(10px,3.2vw,13px);padding-inline:3px}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes coach-card-next{from{opacity:.4;transform:translateX(18px) rotate(1deg)}to{opacity:1;transform:translateX(0) rotate(0)}}
+ @keyframes coach-card-prev{from{opacity:.4;transform:translateX(-18px) rotate(-1deg)}to{opacity:1;transform:translateX(0) rotate(0)}}
+ #coach .coach-player-card[data-direction="1"]{animation:coach-card-next .18s ease-out}
+ #coach .coach-player-card[data-direction="-1"]{animation:coach-card-prev .18s ease-out}
+}
+@media(max-width:360px){#coach .coach-player-photo{aspect-ratio:1.23;min-height:174px}#coach .coach-player-viewport{padding-inline:9px}}

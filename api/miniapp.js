@@ -10,7 +10,7 @@ import {communityAction,CommunityError} from '../lib/community.mjs';
 import {aiProgramAction} from '../lib/ai-program.mjs';
 import {planSolo,journalDashboard,journalAction,JournalError} from '../lib/journal.mjs';
 import {validateInitData,miniDashboard,miniAction,limitedDashboard} from '../lib/miniapp.mjs';
-import {coachDashboard,coachAction,coachStrengthProgress,coachRefineDay,coachWeeklyReport,coachInsights,CoachError} from '../lib/coachapp.mjs';
+import {coachDashboard,coachAction,coachClientPhoto,coachStrengthProgress,coachRefineDay,coachWeeklyReport,coachInsights,CoachError} from '../lib/coachapp.mjs';
 import {hyroxDashboard,hyroxAction,HyroxError} from '../lib/hyrox.mjs';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
 export default {async fetch(request){
@@ -37,12 +37,13 @@ export default {async fetch(request){
   if(body.action==='sport_memory')return json({memory:await memoryAction(token,user.id,body)});
   if(body.action==='coach_memory')return json(await coachMemory(token,user.id,body.code));
   if(body.action==='coach_refine_day')return json(await coachRefineDay(token,user.id,body));
+  if(body.action==='coach_client_photo')return json(await coachClientPhoto(token,user.id,body.code));
   if(body.action==='coach_strength_progress')return json(await coachStrengthProgress(token,user.id,body.code));
   if(body.action==='coach_weekly_report')return json(await coachWeeklyReport(token,user.id,body.code,body.period));
   if(body.action==='coach_insights')return json(await coachInsights(token,user.id,body));
   if(body.action==='coach_dashboard')return json({coach:await coachDashboard(token,user.id)});
   if(body.action==='coach_action')return json(await coachAction(token,user.id,body));
-  if(['community_dashboard','community_rank','community_coach','community_coach_strength','community_coach_recovery','community_coach_ai','community_recovery_save','community_recovery_clear','community_publish'].includes(body.action))return json(await communityAction(token,user.id,body.action,body));
+  if(['community_dashboard','community_rank','community_coach','community_coach_strength','community_coach_photo','community_coach_recovery','community_coach_ai','community_recovery_save','community_recovery_clear','community_publish'].includes(body.action))return json(await communityAction(token,user.id,body.action,body));
   if(body.action==='dashboard'){
    try{return json({dashboard:await miniDashboard(token,user.id)})}
    catch{console.error('Dashboard unavailable, using local mode');return json({dashboard:limitedDashboard(token,user.id)})}
