@@ -122,7 +122,7 @@ function editor(){
    if(values.kind==='strength'&&Object.hasOwn(target,'trainingPlanVersion'))values.expectedPlanVersion=target.trainingPlanVersion;
    if(values.kind==='hyrox')values.expectedPlanId=target.hyroxPlan?.id??null;
   }
-  const message=op==='run_workout_save'?'Сохранить беговую тренировку клиента «'+clientName(values.code)+'» на '+values.date+'?':op==='run_workout_result'?'Записать результат пробежки клиента «'+clientName(values.code)+'»? Абонемент не изменится.':op==='contact'?'Отправить сообщение клиенту «'+title+'» через бота?':op==='pack'?'Добавить абонемент клиенту «'+clientName(values.code)+'»: '+values.units+' занятий, '+values.price+' ₽, получено '+values.paid+' ₽'+financeConfirmDetails(values)+'?':op==='payment'?'Записать фактически полученные '+values.paid+' ₽ от клиента «'+clientName(values.code)+'»'+financeConfirmDetails(values)+'?':op==='tariff_set'?'Сохранить тариф клиента «'+clientName(values.code)+'»: '+values.units+' занятий за '+values.price+' ₽? Оплата не записывается.':op==='book'?'Подтвердить согласованную запись?':op==='move'?'Подтвердить согласованный перенос?':op==='template_apply'?'Назначить шаблон клиенту «'+clientName(values.code)+'»? Текущая программа этого направления будет заменена. '+(values.clearWeights?'Силовые веса будут пустыми.':'Проверь параметры перед назначением.'):op==='template_save'?'Сохранить программу клиента «'+clientName(values.code)+'» как шаблон?':'Сохранить изменения?';
+  const message=op==='receipt_edit'?'Исправить поступление клиента «'+clientName(values.code)+'» на '+values.paid+' ₽'+financeConfirmDetails(values)+'? Абонемент и посещения сохранятся.':op==='run_workout_save'?'Сохранить беговую тренировку клиента «'+clientName(values.code)+'» на '+values.date+'?':op==='run_workout_result'?'Записать результат пробежки клиента «'+clientName(values.code)+'»? Абонемент не изменится.':op==='contact'?'Отправить сообщение клиенту «'+title+'» через бота?':op==='pack'?'Добавить абонемент клиенту «'+clientName(values.code)+'»: '+values.units+' занятий, '+values.price+' ₽, получено '+values.paid+' ₽'+financeConfirmDetails(values)+'?':op==='payment'?'Записать фактически полученные '+values.paid+' ₽ от клиента «'+clientName(values.code)+'»'+financeConfirmDetails(values)+'?':op==='tariff_set'?'Сохранить тариф клиента «'+clientName(values.code)+'»: '+values.units+' занятий за '+values.price+' ₽? Оплата не записывается.':op==='book'?'Подтвердить согласованную запись?':op==='move'?'Подтвердить согласованный перенос?':op==='template_apply'?'Назначить шаблон клиенту «'+clientName(values.code)+'»? Текущая программа этого направления будет заменена. '+(values.clearWeights?'Силовые веса будут пустыми.':'Проверь параметры перед назначением.'):op==='template_save'?'Сохранить программу клиента «'+clientName(values.code)+'» как шаблон?':'Сохранить изменения?';
   confirmCoach(message,()=>mutate(op,values))
  });wrap.append(form);return wrap;
 }
@@ -434,6 +434,20 @@ function financeDateField(label){
  return {key:'date',label,type:'date',value:max,min,max};
 }
 function financeMethodField(){return {key:'method',label:'Способ оплаты',options:financeMethods,value:'unspecified'}}
+function receiptActions(c,r){
+ const actions=el('div',undefined,'coach-finance-actions coach-receipt-actions');
+ const base={code:c.code,target:r.id,expectedVersion:r.version};
+ actions.append(btn('Редактировать',()=>{
+  if(coachBusy)return;
+  showEditor('Редактировать поступление',[{key:'paid',label:'Полученная сумма, ₽',type:'number',min:1,max:r.maxPaid,value:r.paid},{...financeDateField('Дата оплаты (Сахалин)'),value:r.date},{...financeMethodField(),value:r.method}],'receipt_edit',base,c.name+' · Сейчас '+rub(r.paid)+'. Количество занятий и стоимость абонемента не изменятся.');
+  window.scrollTo?.(0,0);
+ }),btn('Удалить',()=>{
+  if(coachBusy)return;
+  const values={...base,nonce:nonce()};
+  confirmCoach('Удалить поступление '+rub(r.paid)+' от клиента «'+c.name+'» за '+r.date+'? Долг пересчитается. Абонемент и посещения сохранятся. Это не возврат денег.',()=>mutate('receipt_delete',values));
+ },'coach-receipt-delete'));
+ return actions;
+}
 function coachPackEditor(c){
  coachClientTab='billing';
  showEditor('Добавить абонемент',[{key:'units',label:'Количество занятий',type:'number',min:1,max:100,value:c.tariff?.units},{key:'price',label:'Стоимость, ₽',type:'number',value:c.tariff?.price},{key:'paid',label:'Получено, ₽',type:'number',value:0},financeDateField('Дата абонемента и оплаты (Сахалин)'),financeMethodField()],'pack',{code:c.code},'Сумму и количество можно менять. Укажи только фактически полученные деньги. Если заплатили в другой день, запиши оплату отдельно.');
@@ -685,9 +699,16 @@ function renderClientBilling(c,root){
  const tariff=card();tariff.append(el('h3','Индивидуальный тариф'),el('p',c.tariff?c.tariff.units+' зан. · '+rub(c.tariff.price):'Не задан.'),btn(c.tariff?'Изменить тариф':'Задать тариф',()=>coachTariffEditor(c),'secondary'));
  if(c.tariff)tariff.append(action('Удалить тариф','Удалить только тариф? Абонементы и оплаты сохранятся.','tariff_clear',{code:c.code}));root.append(tariff);
  const history=card();history.append(el('h3','История операций'));
- for(const e of c.history){history.append(el('p',e.date+' · '+({pack:'Абонемент '+e.units+' занятий',payment:'Оплата',visit:e.units?'Посещение · списано 1':'Посещение · без списания',void:'Отмена записи'}[e.kind]||'Операция')+(e.kind==='pack'?' · начислено '+rub(e.price)+' · получено '+rub(e.paid):e.paid?' · '+rub(e.paid):'')+(e.paid>0&&['pack','payment'].includes(e.kind)?' · '+financeMethodLabel(e.method):'')))}
+ for(const e of c.history){
+  if(e.kind==='receipt_change'){
+   history.append(el('p',e.date+' · '+(e.newPaid===0?'Поступление удалено':'Поступление исправлено')+' · '+rub(e.previousPaid)+' → '+rub(e.newPaid)+(e.newPaid>0?' · '+e.receiptDate+' · '+financeMethodLabel(e.receiptMethod):''),'muted'));continue;
+  }
+  const paid=e.receiptAdjusted?.paid??e.paid,method=e.receiptAdjusted?.method??e.method;
+  history.append(el('p',e.date+' · '+({pack:'Абонемент '+e.units+' занятий',payment:'Оплата',visit:e.units?'Посещение · списано 1':'Посещение · без списания',void:'Отмена записи'}[e.kind]||'Операция')+(e.kind==='pack'?' · начислено '+rub(e.price)+' · получено '+rub(paid):paid?' · '+rub(paid):'')+(paid>0&&['pack','payment'].includes(e.kind)?' · '+financeMethodLabel(method):'')+(e.receiptAdjusted?(paid?' · исправлено, оплата '+e.receiptAdjusted.date:' · поступление удалено'):'')));
+  if(e.receipt)history.append(receiptActions(c,e.receipt));
+ }
  if(!c.history.length)history.append(el('p','Операций пока нет.'));
- if(c.voidable)history.append(action('Отменить последнюю оплату или абонемент','Отменить последнюю финансовую запись? Это корректировка учёта, не возврат денег.','void',{code:c.code,target:c.voidable,nonce:nonce()}));root.append(history);
+ if(c.voidable)history.append(action('Отменить последнюю оплату или абонемент','Отменить последнюю финансовую запись? Это корректировка учёта, не возврат денег.','void',{code:c.code,target:c.voidable,...(c.voidVersion?{expectedVersion:c.voidVersion}:{}),nonce:nonce()}));root.append(history);
 }
 function renderClient(c,root){
  const titles={overview:'Клиент',plans:'Программа тренировок',strength:'Силовые',hyrox:'HYROX',running:'Бег',billing:'Абонемент',schedule:'Расписание',progress:'Прогресс',report:'Отчёт за неделю',insights:'GS AI COACH'};
@@ -1035,7 +1056,7 @@ function renderSchedule(root){
 }
 function financeMonthLabel(key){return /^\d{4}-\d{2}$/.test(key||'')?new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(key+'-01T12:00:00Z')):key||'—'}
 function financeOperationLabel(e){
- if(e.kind==='pack')return 'Абонемент · '+e.units+' зан.';
+ if(e.kind==='pack')return e.price===0&&e.paid>0?'Оплата абонемента':'Абонемент · '+e.units+' зан.';
  if(e.kind==='payment')return 'Оплата';
  return 'Корректировка';
 }
@@ -1045,6 +1066,7 @@ function financeOpen(c,mode){
  if(mode==='pay')coachPaymentEditor(c);else if(mode==='pack')coachPackEditor(c);window.scrollTo?.(0,0);
 }
 function renderFinance(root){
+ if(coachEditor){root.append(editor());return}
  const s=coachData.summary,clients=coachData.clients||[],months=coachData.months?.length?coachData.months:[{month:s.month,receipts:s.receipts,visits:s.visits}];
  const selected=months.find(m=>m.month===coachFinanceMonth)||months.at(-1);coachFinanceMonth=selected.month;
  const dashboard=el('div',undefined,'coach-finance');
@@ -1085,12 +1107,34 @@ function renderFinance(root){
  search.addEventListener('input',()=>{coachFinanceQuery=search.value;updateAccounts()});
  accounts.append(list);updateAccounts();dashboard.append(accounts);
  const history=el('section',undefined,'coach-finance-section'),histHead=el('div',undefined,'coach-finance-heading');histHead.append(el('h2','Операции'),el('small',financeMonthLabel(selected.month)));history.append(histHead);
- const operations=selected.operations||[];if(!operations.length)history.append(empty('Финансовых операций за этот месяц нет.'));
- else for(const e of operations){
+ const operations=selected.operations||[],operationList=el('div',undefined,'coach-finance-operation-list');
+ if(!operations.length)operationList.append(empty('Финансовых операций за этот месяц нет.'));
+ function appendOperation(e){
   const row=el('article',undefined,'coach-finance-operation'),copy=el('div');copy.append(el('strong',e.client?.name||'Без активной карточки'),el('small',financeOperationLabel(e)+' · '+e.date.split('-').reverse().join('.')+(e.paid>0&&['pack','payment'].includes(e.kind)?' · '+financeMethodLabel(e.method):'')));
-  if(e.kind==='pack')copy.append(el('small','Начислено '+rub(e.price)));row.append(copy,el('strong',rub(e.paid),e.paid<0?'coach-finance-negative':e.paid>0?'coach-finance-positive':''));history.append(row);
+  if(e.kind==='pack'&&e.price>0)copy.append(el('small','Начислено '+rub(e.price)));row.append(copy,el('strong',rub(e.paid),e.paid<0?'coach-finance-negative':e.paid>0?'coach-finance-positive':''));
+  if(e.client&&e.receipt)row.append(receiptActions(e.client,e.receipt));
+  operationList.append(row);
  }
- if(selected.operationCount>operations.length)history.append(el('small','Последние '+operations.length+' из '+selected.operationCount+' операций.','muted'));dashboard.append(history);
+ operations.forEach(appendOperation);history.append(operationList);
+ if(selected.operationCount>operations.length&&selected.revision){
+  let offset=operations.length,loading=false;
+  const generation=coachProgressGeneration,snapshot=coachData,session=typeof tg!=='undefined'?tg?.initData:null;
+  const more=btn('Показать ещё операции',async()=>{
+   if(loading||coachBusy||!session)return;
+   loading=true;more.disabled=true;
+   const current=()=>data?.isOwner&&tg.initData===session&&coachData===snapshot&&coachTab==='finance'&&coachProgressGeneration===generation&&coachFinanceMonth===selected.month;
+   try{
+    const res=await coachDashboardFetch(session,'coach_finance_history',{month:selected.month,revision:selected.revision,offset}),out=await res.json();
+    if(!current())return;
+    if(!res.ok){if([401,403].includes(res.status)){coachAccessLost(out.error);return}throw Error(out.error||'Не удалось загрузить операции.')}
+    if(out.month!==selected.month||out.revision!==selected.revision||!Array.isArray(out.operations)||!out.operations.length)throw Error('История изменилась. Обнови финансы.');
+    out.operations.forEach(appendOperation);offset+=out.operations.length;
+    more.hidden=offset>=out.operationCount;cs('');
+   }catch(e){if(current())cs(e.message||'Не удалось загрузить операции.')}
+   finally{loading=false;if(current())more.disabled=false}
+  });history.append(more);
+ }else if(selected.operationCount>operations.length)history.append(el('small','Последние '+operations.length+' из '+selected.operationCount+' операций.','muted'));
+ dashboard.append(history);
  const trend=el('section',undefined,'coach-finance-section');trend.append(el('h2','Поступления за 6 месяцев'));
  const scale=Math.max(1,...months.map(m=>Math.abs(m.receipts)));
  for(const m of months){const row=btn(undefined,()=>{coachFinanceMonth=m.month;renderCoach();window.scrollTo?.(0,0)},'coach-finance-trend-row'+(m.month===selected.month?' selected':''));row.setAttribute('aria-pressed',String(m.month===selected.month));const label=el('div');label.append(el('span',financeMonthLabel(m.month)),el('strong',rub(m.receipts)));const bar=el('progress');bar.max=scale;bar.value=Math.abs(m.receipts);bar.className=m.receipts<0?'negative':'';bar.setAttribute('aria-label',financeMonthLabel(m.month)+': '+rub(m.receipts));row.append(label,bar);trend.append(row)}dashboard.append(trend);

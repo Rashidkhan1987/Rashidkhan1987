@@ -501,3 +501,16 @@ test('swipe drag batches pointer updates per animation frame, and cancels a pend
  move(100);assert.equal(frames.size,1);view.listeners.pointerup({pointerId:1,clientX:90,clientY:100});
  assert.equal(frames.size,0);assert.equal(card().dataset.code,'b000000000000002');
 });
+
+test('receipt editor and delete are available directly in finance, use the exact receipt version and require confirmation',()=>{
+ const {ctx,run,root,actions}=fixture();
+ run("model.months=[{month:'2026-12',receipts:1500,charged:2000,visits:3,operationCount:1,operations:[{date:'2026-12-20',kind:'pack',units:5,price:2000,paid:1500,client:{name:'Борис',code:'b000000000000002'},receipt:{id:'p1',version:'v2',paid:1500,date:'2026-12-20',method:'cash',maxPaid:2000}}]}];coachOpenTab('finance')");
+ find(root,'Редактировать').click();
+ assert.equal(run('coachTab'),'finance');assert.equal(run('coachEditor.op'),'receipt_edit');assert.equal(run('coachEditor.base.target'),'p1');assert.equal(run('coachEditor.base.expectedVersion'),'v2');
+ const form=all(root,n=>n.tag==='form')[0],inputs=all(form,n=>n.tag==='input'),method=all(form,n=>n.tag==='select')[0];
+ assert.equal(inputs[0].value,1500);assert.equal(inputs[1].value,'2026-12-20');assert.equal(method.value,'cash');
+ inputs[0].value='1200';method.value='sbp';ctx.window.confirm=()=>false;form.listeners.submit({preventDefault(){}});assert.equal(actions.length,0);
+ ctx.window.confirm=()=>true;form.listeners.submit({preventDefault(){}});assert.equal(actions[0].op,'receipt_edit');assert.equal(actions[0].b.paid,'1200');assert.equal(actions[0].b.code,'b000000000000002');assert.equal(actions[0].b.method,'sbp');
+ find(root,'Отмена').click();ctx.window.confirm=()=>false;find(root,'Удалить').click();assert.equal(actions.length,1);
+ ctx.window.confirm=()=>true;find(root,'Удалить').click();assert.equal(actions[1].op,'receipt_delete');assert.equal(actions[1].b.target,'p1');assert.equal(actions[1].b.expectedVersion,'v2');
+});

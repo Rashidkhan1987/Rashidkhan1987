@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac,randomUUID} from 'node:crypto';
-import {coachDashboard,coachAction,coachClientPhoto,coachStrengthProgress,coachRefineDay,coachInsights} from '../lib/coachapp.mjs';
+import {coachDashboard,coachFinanceHistory,coachAction,coachClientPhoto,coachStrengthProgress,coachRefineDay,coachInsights} from '../lib/coachapp.mjs';
 import {miniDashboard} from '../lib/miniapp.mjs';
 import {clubPath,clubUpdate} from '../lib/club.mjs';
-import {loadFinance,account,financePath} from '../lib/finance.mjs';
+import {loadFinance,account,financePath,financeMonth,monthlyReport} from '../lib/finance.mjs';
 import {communityAction} from '../lib/community.mjs';
 import {journalPath} from '../lib/journal.mjs';
 import handler from '../api/miniapp.js';
@@ -17,7 +17,7 @@ test('owner only, signed Telegram non-owner cannot access or mutate coach API',(
  try{
   const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id:1})});
   p.set('hash',createHmac('sha256',createHmac('sha256','WebAppData').update(token).digest()).update([...p].map(([k,v])=>k+'='+v).join('\n')).digest('hex'));
-  for(const action of ['coach_dashboard','coach_action','coach_strength_progress','coach_refine_day','coach_weekly_report','coach_insights']){const r=await handler.fetch(new Request('https://test.example/api/miniapp',{method:'POST',body:JSON.stringify({initData:p.toString(),action,op:'new_client',id:99,confirm:true})}));assert.equal(r.status,403);assert.equal(r.headers.get('cache-control'),'no-store');assert.deepEqual(Object.keys(await r.json()),['error'])}
+  for(const action of ['coach_dashboard','coach_finance_history','coach_action','coach_strength_progress','coach_refine_day','coach_weekly_report','coach_insights']){const r=await handler.fetch(new Request('https://test.example/api/miniapp',{method:'POST',body:JSON.stringify({initData:p.toString(),action,op:'new_client',id:99,confirm:true})}));assert.equal(r.status,403);assert.equal(r.headers.get('cache-control'),'no-store');assert.deepEqual(Object.keys(await r.json()),['error'])}
  }finally{if(oldToken===undefined)delete process.env.TELEGRAM_BOT_TOKEN;else process.env.TELEGRAM_BOT_TOKEN=oldToken;if(oldEnv===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=oldEnv}
 }));
 test('manual card created once, no duplicate by name, finance idempotency and attendance shared with bot',()=>withOwner(async()=>{
@@ -330,4 +330,63 @@ test('trainer creates dated running plans and results privately, without changin
  await run('run_workout_delete',{code,originalDate:date,expectedVersion:saved.runVersion});
  assert.equal((await get()).runWorkouts[0].date,tomorrow);
  assert.deepEqual(await db.read(financePath(token)),ledger);assert.equal(sent.length,notifications);
+}));
+
+test('owner edits and deletes any active receipt, moving cash month without changing charges or attended workouts, with durable audit and stale checks',()=>withOwner(async()=>{
+ const {db,run,sent}=fake(),now=Date.now(),current=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Sakhalin',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+ const previous=new Date(current.slice(0,7)+'-01T00:00:00Z');previous.setUTCDate(0);const prior=previous.toISOString().slice(0,10);
+ await run('new_client',{name:'Первый',nonce:randomUUID()});await run('new_client',{name:'Второй',nonce:randomUUID()});
+ const clients=(await coachDashboard(token,99,db)).clients,code=clients.find(x=>x.name==='Первый').code,other=clients.find(x=>x.name==='Второй').code;
+ await run('pack',{code,nonce:randomUUID(),units:'5',price:'10000',paid:'4000',date:prior,method:'cash'});
+ await run('payment',{code,nonce:randomUUID(),paid:'2000',date:current,method:'transfer'});
+ await run('manual_visit',{code,nonce:randomUUID()});await run('pack',{code:other,nonce:randomUUID(),units:'2',price:'2000',paid:'1000',date:current});
+ const before=structuredClone(await loadFinance(token,db)),clubBefore=structuredClone(await db.read(clubPath(token)));
+ const pack=before.events.find(e=>e.code===code&&e.kind==='pack'),pay=before.events.find(e=>e.code===code&&e.kind==='payment');
+ const edit={code,target:pack.id,expectedVersion:pack.id,nonce:randomUUID(),paid:'3000',date:current,method:'sbp'};
+ await assert.rejects(coachAction(token,1,{...edit,op:'receipt_edit',confirm:true},{db}),{status:403});
+ await assert.rejects(run('receipt_edit',{...edit,confirm:false}),{status:400});
+ await assert.rejects(run('receipt_edit',{...edit,code:other,nonce:randomUUID()}),{status:409});
+ await assert.rejects(run('receipt_edit',{...edit,paid:'9000',nonce:randomUUID()}),{status:409});
+ await assert.rejects(run('receipt_edit',{...edit,date:'2099-01-01'}),{status:400});
+ await run('receipt_edit',edit);await run('receipt_edit',edit);
+ await assert.rejects(run('receipt_edit',{...edit,paid:'3100'}),{status:409});
+ await assert.rejects(run('receipt_edit',{...edit,nonce:randomUUID()}),{status:409});
+ let ledger=await loadFinance(token,db);assert.deepEqual(ledger.events.slice(0,before.events.length),before.events);
+ let a=account(ledger,code);assert.deepEqual([a.units,a.visits,a.price,a.paid],[4,1,10000,5000]);
+ assert.equal(financeMonth(ledger,prior.slice(0,7)).receipts,0);assert.equal(financeMonth(ledger,prior.slice(0,7)).charged,10000);
+ assert.equal(financeMonth(ledger,current.slice(0,7)).receipts,6000);assert.match(monthlyReport(ledger,current.slice(0,7)),/6[\s\u00a0]?000/);
+ let dashboard=await coachDashboard(token,99,db),receipt=dashboard.months.at(-1).operations.find(x=>x.receipt?.id===pack.id).receipt;
+ assert.equal(receipt.paid,3000);assert.equal(receipt.date,current);assert.equal(receipt.method,'sbp');assert.notEqual(receipt.version,pack.id);
+ const del={code,target:pack.id,expectedVersion:receipt.version,nonce:randomUUID()};
+ await run('receipt_delete',del);await run('receipt_delete',del);
+ await assert.rejects(run('receipt_delete',{...del,nonce:randomUUID()}),{status:409});
+ await run('receipt_delete',{code,target:pay.id,expectedVersion:pay.id,nonce:randomUUID()});
+ ledger=await loadFinance(token,db);a=account(ledger,code);assert.deepEqual([a.units,a.visits,a.price,a.paid],[4,1,10000,0]);
+ dashboard=await coachDashboard(token,99,db);assert.equal(dashboard.clients.find(x=>x.code===code).debt,10000);assert.equal(dashboard.summary.receipts,1000);
+ assert.ok(dashboard.months.at(-1).operations.every(x=>x.client?.code!==code||!x.receipt));
+ assert.equal(account(ledger,other).paid,1000);assert.deepEqual(await db.read(clubPath(token)),clubBefore);assert.equal(sent.length,0);
+ assert.equal(ledger.events.filter(x=>x.kind==='receipt_change').length,3);
+}));
+test('finance pages expose older active receipts, never archived identifiers, and conflict if snapshot changes',()=>withOwner(async()=>{
+ const {db,run}=fake();await run('new_client',{name:'История',nonce:randomUUID()});const code=(await coachDashboard(token,99,db)).clients[0].code;
+ const now=Date.parse('2026-12-29T01:00:00Z'),date='2026-12-01';
+ const events=[{id:'pack',kind:'pack',code,date,units:5,price:10000,paid:100},...Array.from({length:25},(_,i)=>({id:'pay'+i,kind:'payment',code,date,units:0,price:0,paid:100})),{id:'archived-secret',kind:'payment',code:'ffffffffffffffff',date:'2026-12-02',units:0,price:0,paid:100}];
+ await db.write(financePath(token),{version:1,events});const month=(await coachDashboard(token,99,db,now)).months.at(-1);
+ assert.equal(month.operations.length,20);assert.equal(month.operationCount,27);assert.equal(month.operations[0].client,null);assert.equal(month.operations[0].receipt,undefined);
+ const request={month:month.month,offset:20,revision:month.revision};
+ await assert.rejects(coachFinanceHistory(token,1,request,db,now),{status:403});
+ const page=await coachFinanceHistory(token,99,request,db,now);assert.equal(page.operations.length,7);assert.ok(page.operations.every(e=>e.receipt?.id));
+ await run('receipt_delete',{code,target:'pay0',expectedVersion:'pay0',nonce:randomUUID()});
+ await assert.rejects(coachFinanceHistory(token,99,request,db,now),{status:409});
+}));
+test('legacy full reversal uses corrected receipt amount instead of original and does not reverse it twice',()=>withOwner(async()=>{
+ const {db,run}=fake();await run('new_client',{name:'Проверка отмены',nonce:randomUUID()});const code=(await coachDashboard(token,99,db)).clients[0].code;
+ const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Sakhalin',year:'numeric',month:'2-digit',day:'2-digit'}).format(Date.now());
+ await run('pack',{code,nonce:randomUUID(),units:'4',price:'4000',paid:'1000'});
+ let c=(await coachDashboard(token,99,db)).clients[0];const target=c.voidable,version=c.voidVersion;
+ await run('receipt_edit',{code,target,expectedVersion:version,nonce:randomUUID(),paid:'1500',date,method:'cash'});
+ c=(await coachDashboard(token,99,db)).clients[0];
+ await assert.rejects(run('void',{code,target,expectedVersion:version,nonce:randomUUID()}),{status:409});
+ await run('void',{code,target,expectedVersion:c.voidVersion,nonce:randomUUID()});
+ const ledger=await loadFinance(token,db),a=account(ledger,code);assert.deepEqual([a.units,a.price,a.paid],[0,0,0]);assert.equal(financeMonth(ledger,date.slice(0,7)).receipts,0);
 }));

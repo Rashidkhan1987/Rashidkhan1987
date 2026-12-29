@@ -19,3 +19,10 @@ test('daily private backup saved once, round-trip verified, 30-day retention',as
  assert.equal(openSnapshot(rows.get(backupPath(token,'2026-12-19')).profile,key).version,1);
 });
 test('backup route rejects anonymous requests',async()=>assert.equal((await handler.fetch(new Request('https://example.test/api/backup'))).status,401));
+
+test('backup retains receipt correction fields and payment method without unrelated metadata',()=>{
+ const original={id:'p',code:'a',date:'2026-12-19',kind:'payment',units:0,price:0,paid:100,method:'cash'};
+ const change={id:'e',code:'a',date:'2026-12-20',kind:'receipt_change',units:0,price:0,paid:-20,target:'p',expectedVersion:'p',previousPaid:100,previousDate:'2026-12-19',previousMethod:'cash',newPaid:80,receiptDate:'2026-12-20',receiptMethod:'sbp'};
+ const s=businessSnapshot({}, {version:1,events:[original,{...change,secret:'PRIVATE'}]},now);
+ assert.deepEqual(s.finance.events,[original,change]);assert.doesNotMatch(JSON.stringify(s),/PRIVATE/);
+});

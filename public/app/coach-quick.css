@@ -217,6 +217,10 @@
 #coach .coach-finance-operation strong{font-size:14px}
 #coach .coach-finance-operation>strong{text-align:right;overflow-wrap:anywhere}
 #coach .coach-finance-operation small{font-size:12px;color:#bdbdbd}
+#coach .coach-finance-operation>.coach-receipt-actions{display:flex;gap:6px;grid-column:1/-1}
+#coach .coach-receipt-actions button{min-height:44px;flex:1;min-width:0;font-size:12px}
+#coach .coach-receipt-delete{background:#331f20;color:#ffb4b4;border:1px solid #6c3838}
+#coach .coach-finance-operation-list{display:grid;gap:6px}
 #coach .coach-finance-positive{color:#9cdaa9}#coach .coach-finance-negative{color:#ffaaaa}
 #coach .coach-finance-trend-row{display:grid;gap:5px;background:transparent;border:1px solid transparent;border-radius:9px;color:#eee;padding:7px;min-width:0;text-align:left}
 #coach .coach-finance-trend-row.selected{background:#ffd5000a;border-color:#ffd50075}
