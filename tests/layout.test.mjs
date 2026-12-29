@@ -41,7 +41,7 @@ test('header profile and owner-only coach replace bottom navigation',()=>{
 
 test('Garmin is only accessible through profile, not home',()=>{assert.ok(!/Garmin|data-tab="garmin"/.test(section("home")));assert.match(section("profile"),/data-tab="garmin"/);assert.ok(section("garmin"));});
 test('home keeps photo cards; monthly progress and exercise library appear in profile',()=>{
- const home=section('home');assert.match(home,/strength\.webp/);assert.match(home,/hybrid\.webp/);
+ const home=section('home');assert.match(home,/portrait-strength\.webp/);assert.match(home,/portrait-running\.webp/);assert.match(home,/portrait-hyrox\.webp/);
  assert.match(home,/class="sport-card sport-strength" data-tab="journal"/);assert.match(home,/class="sport-card sport-hybrid" data-tab="hyrox"/);
  const sport=section('profile');assert.doesNotMatch(home,/Мой прогресс|home-sessions|home-sets|exercise-home|Техника и видео/);assert.match(sport,/Мой прогресс/);assert.match(sport,/id="home-sessions"/);assert.match(sport,/id="home-sets"/);assert.match(sport,/id="exercise-training"/);
  const {ids,ctx,run}=setup();
@@ -55,7 +55,7 @@ test('approved home concept preserves the clean brand-first layout and concise t
  assert.ok(!home.includes('class="home-title"'));assert.ok(!home.includes('sport-arrow'));
  assert.doesNotMatch(home,/Программа · Дневник|Подготовка · Результаты/);
  assert.ok(html.includes('<img class="mark" src="/app/images/rr-monogram.svg" alt="" width="48" height="48">'));
- assert.match(home,/width="1000" height="563"/);
+ assert.equal([...home.matchAll(/width="250" height="740"/g)].length,3);
 });
 test('HYROX no longer offers a live simulation but race date is retained in My plan',()=>{
  const live=readFileSync(new URL('../public/app/hyrox-live.js',import.meta.url),'utf8');
@@ -221,4 +221,15 @@ test('home resumes strength via the existing card and never displays generic wor
  ctx.fixture.activity.planned=[{date:run('dayKey(Date.now())'),kind:'HYROX'}];
  run('render()');assert.equal(ids.get('strength-summary').hidden,true);assert.equal(ids.get('hyrox-summary').hidden,false);
  ctx.fixture.activity.planned=[];run('render()');assert.equal(ids.get('hyrox-summary').hidden,true);
+});
+
+test('approved portrait cards are all in one row, with compressed local images and visible one-line labels',()=>{
+ const css=readFileSync(new URL('../public/app/refined.css',import.meta.url),'utf8');
+ assert.match(css,/#home \.sport-directions\{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+ assert.match(css,/#home \.sport-card\{[^}]*aspect-ratio:1\/3\.15/);
+ assert.match(css,/#home \.sport-card-title\{[^}]*white-space:nowrap/);
+ for(const name of ['strength','running','hyrox']){
+  const bytes=readFileSync(new URL('../public/app/images/portrait-'+name+'.webp',import.meta.url));
+  assert.equal(bytes.toString('ascii',8,12),'WEBP');assert.ok(bytes.length<100000);
+ }
 });

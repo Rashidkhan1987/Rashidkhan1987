@@ -110,10 +110,15 @@
 }
 
 
-/* Three full-width training directions, with no duplicate home actions. */
-#home .sport-directions{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+
+/* Approved vertical poster layout: three actions, always visible together. */
+#home .sport-directions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(5px,1.8vw,9px);align-items:stretch}
+#home .sport-card{height:auto;min-height:0;aspect-ratio:1/3.15;max-height:min(60svh,440px);border-radius:clamp(11px,3.4vw,17px);border:1px solid #343434}
 #home .sport-card::after{display:none}
-#home .sport-card .sport-card-copy{flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:5px;padding:var(--edge)}
-#home .sport-card-caption{color:#f1f1f1;font-size:clamp(13px,3.6vw,15px);line-height:1.3;text-shadow:0 1px 4px #000;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#home .sport-card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 40%}
+#home .sport-card .sport-card-copy{flex-direction:column;align-items:center;justify-content:flex-end;gap:0;padding:12px 2px clamp(12px,4vw,21px);background:linear-gradient(0deg,#080808 0%,#090909e8 11%,#09090936 27%,transparent 46%);box-shadow:none}
+#home .sport-card-title{max-width:100%;font-size:clamp(11px,3.65vw,19px);line-height:1.15;letter-spacing:-.035em;text-align:center;white-space:nowrap;overflow-wrap:normal}
+ /* Preserve current-draft and running details for accessibility without visual clutter. */
+#home .sport-card-caption,#home #run-summary{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
 #home .sport-card-caption[hidden],#home #gf-local[hidden]{display:none!important}
 #profile .profile-settings #gf-profile{margin:0 0 12px}
