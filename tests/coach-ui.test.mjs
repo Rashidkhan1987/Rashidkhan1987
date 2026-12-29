@@ -373,3 +373,22 @@ test('changed cached photo is returned in one authorized request and replaces th
  await new Promise(r=>setImmediate(r));assert.equal(calls.length,2);assert.equal(calls[1].knownRevision,old);
  assert.equal(all(root,n=>n.tag==='img')[0].src,'data:image/jpeg;base64,/9j/8Q==');
 });
+
+test('finance month and current debt are separate, filters and direct edit preserve client and back navigation',()=>{
+ const {root,run,ctx,actions}=fixture();
+ run("model.summary.activeDebt=500;model.summary.archivedDebt=300;model.summary.debt=800;model.months=[{month:'2026-11',receipts:3000,charged:4000,visits:4,operations:[],operationCount:0},{month:'2026-12',receipts:1500,charged:2000,received:1600,correction:-100,visits:3,operationCount:1,operations:[{date:'2026-12-03',kind:'pack',units:4,price:2000,paid:1500,client:{name:'Борис',code:'b000000000000002'}}]}];coachOpenTab('finance')");
+ assert.ok(has(root,'1500 ₽'));assert.ok(has(root,'800 ₽'));assert.ok(has(root,'Начислено 2000 ₽'));
+ const month=all(root,n=>n.attributes['aria-label']==='Месяц финансов')[0];month.value='2026-11';month.listeners.change();
+ assert.ok(has(root,'3000 ₽'));assert.ok(has(root,'800 ₽'));assert.equal(run('coachFinanceMonth'),'2026-11');
+ assert.ok(has(root,'Финансовых операций за этот месяц нет.'));
+ const filter=all(root,n=>n.attributes['aria-label']==='Фильтр абонементов')[0];
+ assert.equal(all(root,n=>n.className==='coach-finance-client').length,1);
+ const pay=find(root,'Записать оплату');pay.click();
+ assert.equal(run('coachEditor.op'),'payment');assert.equal(run('coachEditor.base.code'),'b000000000000002');assert.equal(run('coachEditor.fields[0].max'),500);
+ const form=all(root,n=>n.tag==='form')[0],paid=all(form,n=>n.tag==='input')[0];paid.value='250';ctx.window.confirm=()=>false;form.listeners.submit({preventDefault(){}});assert.equal(actions.length,0);
+ ctx.window.confirm=()=>true;form.listeners.submit({preventDefault(){}});assert.equal(actions[0].op,'payment');assert.equal(actions[0].b.code,'b000000000000002');assert.equal(actions[0].b.paid,'250');
+ find(root,'Отмена').click();find(root,'К финансам').click();assert.equal(run('coachTab'),'finance');assert.equal(run('coachFinanceMonth'),'2026-11');
+ const f=all(root,n=>n.attributes['aria-label']==='Фильтр абонементов')[0];f.value='renew';f.listeners.change();assert.equal(all(root,n=>n.className==='coach-finance-client').length,1);
+ const search=all(root,n=>n.attributes['aria-label']==='Поиск клиента в финансах')[0];search.value='Борис';search.listeners.input();assert.equal(all(root,n=>n.className==='coach-finance-client').length,0);
+ search.value='Анна';search.listeners.input();find(root,'＋ Абонемент').click();assert.equal(run('coachEditor.op'),'pack');assert.equal(run('coachEditor.base.code'),'a000000000000001');assert.equal(actions.length,1);
+});

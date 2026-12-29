@@ -248,3 +248,29 @@ test('coach card photo is opt-in, owner-only, bound to selected client and reche
  assert.deepEqual(await read(),{photo:jpeg.toString('base64')});assert.deepEqual(calls[0],['getUserProfilePhotos',{user_id:uid,limit:1}]);assert.ok(!JSON.stringify((await db.read(clubPath(token))).profile).includes(jpeg.toString('base64')));
  badPath=true;assert.deepEqual(await read(),{photo:null});badPath=false;revoke=true;await assert.rejects(read(),{status:403});assert.equal((await coachDashboard(token,99,db,now)).clients[0].photoShared,false);await assert.rejects(coachClientPhoto(token,99,code,{db,now,send,fetcher,checkOnly:true}),{status:403});
 }));
+
+test('finance monthly read model reconciles cash, charges and reversals, anonymizes missing cards and leaves ledger unchanged',()=>withOwner(async()=>{
+ const {db,run,sent}=fake();await run('new_client',{name:'Финансовый тест',nonce:randomUUID()});const c=(await coachDashboard(token,99,db)).clients[0].code;
+ const other='eeeeeeeeeeeeeeee',events=[
+  {id:'previous',code:c,date:'2026-11-28',kind:'pack',price:5000,paid:2000,units:4},
+  {id:'payment',code:c,date:'2026-12-01',kind:'payment',price:0,paid:1000,units:0},
+  {id:'undo',code:c,date:'2026-12-02',kind:'void',target:'payment',price:0,paid:-1000,units:0},
+  {id:'pack',code:c,date:'2026-12-03',kind:'pack',price:3000,paid:1000,units:3},
+  {id:'visit',code:c,date:'2026-12-04',kind:'visit',price:0,paid:0,units:-1},
+  {id:'archived',code:other,date:'2026-12-05',kind:'pack',price:700,paid:200,units:1}
+ ];
+ await db.write(financePath(token),{version:1,events},undefined);
+ const snapshot=structuredClone(await db.read(financePath(token))),result=await coachDashboard(token,99,db,Date.parse('2026-12-29T05:00:00Z'));
+ const prior=result.months.find(m=>m.month==='2026-11'),current=result.months.at(-1);
+ assert.equal(current.month,'2026-12');assert.equal(prior.receipts,2000);assert.equal(prior.charged,5000);
+ assert.equal(current.receipts,1200);assert.equal(current.received,2200);assert.equal(current.correction,-1000);assert.equal(current.charged,3700);assert.equal(current.visits,1);
+ assert.equal(current.operationCount,4);assert.equal(current.operations.length,4);assert.equal(current.operations[0].client,null);
+ assert.deepEqual(current.operations.map(e=>e.kind),['pack','pack','void','payment']);assert.equal(current.operations[1].client.code,c);
+ assert.equal(result.summary.debt,5500);assert.equal(result.summary.activeDebt,5000);assert.equal(result.summary.archivedDebt,500);
+ assert.equal(JSON.stringify(current.operations).includes(other),false);
+ assert.deepEqual(await db.read(financePath(token)),snapshot);assert.equal(sent.length,0);
+ const expanded=[...events,...Array.from({length:24},(_,i)=>({id:'l'+i,code:c,date:'2026-12-06',kind:'payment',price:0,paid:1,units:0}))];
+ await db.write(financePath(token),{version:1,events:expanded},snapshot.etag);
+ const bounded=(await coachDashboard(token,99,db,Date.parse('2026-12-29T05:00:00Z'))).months.at(-1);
+ assert.equal(bounded.operationCount,28);assert.equal(bounded.operations.length,20);assert.equal(bounded.receipts,1224);
+}));
