@@ -1,6 +1,6 @@
 'use strict';
 let coachData=null,coachBusy=false,coachTab='today',coachClient=null,coachClientTab='overview',coachScheduleDay=null,coachClientReturn=null,coachPendingOpen=false,coachQuery='',coachFilter='all',coachClientSort='default',coachEditor=null,coachProgressGeneration=0,coachTemplatesOpen=false,coachDeckMode='cards',coachDeckCode=null,coachPhotoGeneration=0;
-const coachPhotoCache=new Map(),coachPhotoPending=new Map();let coachPhotoEpoch=0,coachPhoneBook=[];
+const coachPhotoCache=new Map(),coachPhotoPending=new Map();let coachPhotoEpoch=0;
 function clearCoachPhotos(){coachPhotoEpoch++;coachPhotoCache.clear();coachPhotoPending.clear()}
 const rootCoach=()=>$('coach-content');
 const cs=t=>{$('coach-status').textContent=t||''};
@@ -11,7 +11,7 @@ const empty=text=>el('div',text,'empty');
 const nonce=()=>{if(crypto.randomUUID)return crypto.randomUUID();return Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5')};
 const cdate=at=>date(at,{day:'numeric',month:'short',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const clientName=code=>coachData?.clients.find(c=>c.code===code)?.name||'Клиент';
-function clearCoach(){coachPhoneBook=[];clearCoachPhotos();coachProgressGeneration++;coachPhotoGeneration++;coachDeckCode=null;coachDeckMode='cards';coachData=null;coachClient=null;coachClientTab='overview';coachEditor=null;coachTab='today';coachScheduleDay=null;coachClientReturn=null;coachPendingOpen=false;coachClientSort='default';coachTemplatesOpen=false;rootCoach().replaceChildren()}
+function clearCoach(){clearCoachPhotos();coachProgressGeneration++;coachPhotoGeneration++;coachDeckCode=null;coachDeckMode='cards';coachData=null;coachClient=null;coachClientTab='overview';coachEditor=null;coachTab='today';coachScheduleDay=null;coachClientReturn=null;coachPendingOpen=false;coachClientSort='default';coachTemplatesOpen=false;rootCoach().replaceChildren()}
 async function coachRequest(action,extra={}){
  if(coachBusy||!data?.isOwner)return false;
  coachBusy=true;cs('Загрузка…');const controls=[...$('coach').querySelectorAll('button,input,select,textarea')].map(b=>[b,b.disabled]);for(const [b] of controls)b.disabled=true;
@@ -44,13 +44,16 @@ function showEditor(title,fields,op,base={},description=''){
 }
 function editor(){
  const {title,fields,op,base,description}=coachEditor,wrap=card();wrap.append(el('h2',title));if(description)wrap.append(el('p',description));
+ if(op==='new_client'){
+  wrap.append(coachContactControls(null,wrap,coachEditor),btn('Отмена',()=>{coachEditor=null;renderCoach()},'text-button'));return wrap;
+ }
  const form=el('form',undefined,'coach-form'),inputs={};
  for(const field of fields){
   const lab=el('label',field.label),input=el(field.options?'select':field.multiline?'textarea':'input');
   if(field.options){for(const [value,name] of field.options){const option=el('option',name);option.value=value;input.append(option)}}else if(!field.multiline){input.type=field.type||'text';if(field.type==='number'){input.min=field.min??0;input.max=field.max??1000000;input.step=1}}
   input.required=true;if(field.maxLength)input.maxLength=field.maxLength;if(field.placeholder)input.placeholder=field.placeholder;if(field.value!==undefined)input.value=field.value;inputs[field.key]=input;lab.append(input);form.append(lab);
  }
- if(['new_client','rename'].includes(op))wrap.append(coachContactControls(inputs.name,form,coachEditor));
+ if(op==='rename')wrap.append(coachContactControls(inputs.name,form,coachEditor));
  const submit=el('button',op==='contact'?'Отправить':'Сохранить','primary');submit.type='submit';form.append(submit,btn('Отмена',()=>{coachEditor=null;renderCoach()}));
  form.addEventListener('submit',e=>{e.preventDefault();if(coachBusy)return;const values={...base};for(const [k,input] of Object.entries(inputs))values[k]=input.value;
   if(op==='template_apply'||op==='copy_plan'){
@@ -68,79 +71,49 @@ function openCoachClient(code,section='overview'){
  coachClientReturn=['schedule','today','programs','settings'].includes(coachTab)?coachTab:null;coachDeckCode=code;coachTemplatesOpen=false;coachTab='clients';coachClient=code;coachClientTab=section;coachEditor=null;renderCoach();
 }
 function coachOpenTab(name){
- if(name!=='clients'){clearCoachPhotos();coachPhoneBook=[]}coachTemplatesOpen=false;coachTab=name;coachClient=null;coachClientReturn=null;coachClientTab='overview';coachEditor=null;renderCoach();
+ if(name!=='clients')clearCoachPhotos();coachTemplatesOpen=false;coachTab=name;coachClient=null;coachClientReturn=null;coachClientTab='overview';coachEditor=null;renderCoach();
 }
-// The embedded Telegram browser may not expose the system Contact Picker.
-// A vCard import is local: parse name fields only; discard the original file.
+// Only two entry points. Native phone picker when exposed, otherwise the
+// owner's private bot chat can receive one contact chosen using Telegram's attachment menu.
 function coachContactName(value){
- return Array.from(String(value||'').replace(/[\p{Cc}\p{Cf}]/gu,' ').replace(/\s+/g,' ').trim()).slice(0,40).join('');
+ return String(value||'').replace(/[\p{Cc}\p{Cf}]/gu,' ').replace(/\s+/g,' ').trim().slice(0,40);
 }
-function coachVCardNames(text){
- const names=new Set();let fn='',n='',inside=false;
- const lines=String(text||'').replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').replace(/=\n[ \t]*(?==[0-9A-F]{2})/gi,'').replace(/\n[ \t]/g,'').split('\n');
- const decode=(raw,header)=>{
-  let v=raw;
-  if(/ENCODING=QUOTED-PRINTABLE/i.test(header))v=v.replace(/(?:=[0-9A-F]{2})+/gi,encoded=>{try{return decodeURIComponent(encoded.replace(/=/g,'%'))}catch{return ''}});
-  return v.replace(/\\[nN]/g,' ').replace(/\\([,;\\])/g,'$1');
- };
- for(const line of lines){
-  if(/^BEGIN:VCARD\s*$/i.test(line)){inside=true;fn=n='';continue}
-  if(/^END:VCARD\s*$/i.test(line)){
-   if(inside){const name=coachContactName(fn||n);if(name&&!/@|\d{5,}/u.test(name)&&/\p{L}/u.test(name))names.add(name)}
-   inside=false;if(names.size>=5000)break;continue
-  }
-  if(!inside)continue;
-  const colon=line.indexOf(':');if(colon<0)continue;const header=line.slice(0,colon),raw=line.slice(colon+1);
-  const field=header.split(';')[0].split('.').at(-1).toUpperCase();
-  if(field==='FN'&&!fn)fn=decode(raw,header);
-  if(field==='N'&&!n){const parts=raw.split(/(?<!\\);/).map(p=>decode(p,header).trim());n=[parts[3],parts[1],parts[2],parts[0],parts[4]].filter(Boolean).join(' ')}
- }
- return [...names].sort((a,b)=>a.localeCompare(b,'ru'));
-}
-function coachContactControls(input,form,editorRef){
- const box=el('div',undefined,'coach-contact-tools'),fallback=el('div',undefined,'coach-contact-import'),file=el('input'),results=el('div',undefined,'coach-contact-results');
- const active=()=>coachEditor===editorRef&&['new_client','rename'].includes(coachEditor?.op)&&form.isConnected!==false&&data?.isOwner&&coachTab==='clients'&&(typeof tab==='undefined'||tab==='coach');
- let names=coachPhoneBook,limit=30;
- const search=el('input');search.type='search';search.placeholder='Найти имя в телефонной книге';search.setAttribute('aria-label','Поиск контакта телефона');
- const note=el('p','На Android: Контакты → Управление контактами → Экспорт в файл .vcf. Список имён останется в этом окне до выхода из раздела.','muted');
- file.type='file';file.accept='.vcf,text/vcard,text/x-vcard';file.hidden=true;file.setAttribute('aria-label','Файл телефонной книги VCF');
- fallback.hidden=true;results.hidden=true;search.hidden=true;
- const choose=name=>{if(!active())return;input.value=coachContactName(name);input.focus?.();results.replaceChildren();results.hidden=search.hidden=true;fallback.hidden=true;cs('Проверь имя и сохрани карточку.')};
- const draw=()=>{
-  if(!active())return;results.replaceChildren();const q=search.value?.trim().toLocaleLowerCase('ru')||'',matching=names.filter(name=>name.toLocaleLowerCase('ru').includes(q));
-  if(!matching.length)results.append(el('p','Контакты не найдены.','muted'));
-  for(const name of matching.slice(0,limit))results.append(btn(name,()=>choose(name),'coach-contact-name'));
-  if(matching.length>limit)results.append(btn('Показать ещё',()=>{limit+=30;draw()},'secondary'));
- };
- search.addEventListener('input',()=>{limit=30;draw()});
- file.addEventListener('change',async()=>{
-  const f=file.files?.[0];file.value='';if(!f||!active())return;
-  if(f.size>15*1024*1024){cs('Файл слишком большой. Экспортируй небольшой список контактов.');return}
-  try{const imported=coachVCardNames(await f.text());if(!active())return;
-   names=coachPhoneBook=imported;limit=30;search.value='';search.hidden=results.hidden=false;draw();cs(names.length?'Выбери клиента из '+names.length+' имён.':'В файле не найдено имён.');
-  }catch{if(active())cs('Не удалось прочитать файл .vcf.')}
- });
- const openFallback=()=>{if(!active())return;fallback.hidden=false;if(names.length){search.hidden=results.hidden=false;draw();cs('Выбери контакт из списка.')}else cs('Выбери экспортированный файл телефонной книги.')};
- box.append(btn('Контакты телефона',async()=>{
-  if(coachBusy||!active())return;
-  if(names.length){openFallback();return}
-  if(typeof navigator==='undefined'||typeof navigator.contacts?.select!=='function'){openFallback();return}
-  try{const picked=await navigator.contacts.select(['name'],{multiple:false});if(!active())return;const name=Array.isArray(picked?.[0]?.name)?picked[0].name[0]:null;if(name)choose(name)}
-  catch(e){if(active()&&e.name!=='AbortError')openFallback()}
- },'primary'));
- if(editorRef.op==='new_client')box.append(btn('Из контактов Telegram',coachPickTelegram,'secondary'));
- const importButton=btn('Импорт из файла .vcf',()=>{openFallback();if(active())file.click()},'secondary');
- fallback.append(note,btn('Выбрать файл .vcf',()=>file.click(),'secondary'),file,search,results,btn('Очистить загруженные контакты',()=>{names=coachPhoneBook=[];search.hidden=results.hidden=true;results.replaceChildren();cs('Список контактов очищен.')},'secondary'));
- box.append(importButton,fallback);return box;
-}
-function coachPickTelegram(){
- const url='https://t.me/rashid1987_coach40_helper_bot?start=gsport_client';
+function coachPickContactLink(kind,target){
+ const safe=/^[a-f0-9]{16}$/.test(target||'')?'_'+target:'';
+ const url='https://t.me/rashid1987_coach40_helper_bot?start=gsport_'+kind+safe;
  try{if(tg?.openTelegramLink){tg.openTelegramLink(url);return}}catch{}
  window.location.href=url;
 }
+function coachContactControls(input,host,editorRef){
+ const box=el('div',undefined,'coach-contact-tools'),target=editorRef.op==='rename'?editorRef.base.code:null;
+ const active=()=>coachEditor===editorRef&&host.isConnected!==false&&data?.isOwner&&coachTab==='clients'&&(typeof tab==='undefined'||tab==='coach');
+ let picking=false;
+ const choose=value=>{
+  const name=coachContactName(value);
+  if(!active()||coachBusy)return;
+  if(!name||/@|\d{5,}/u.test(name)){cs('Выбери контакт с именем, а не только с номером.');return}
+  if(input){input.value=name;input.focus?.();cs('Проверь имя и сохрани карточку.');return}
+  confirmCoach('Добавить клиента «'+name+'»? Сохраняется только имя.',()=>{
+   if(!active()||coachBusy)return;
+   mutate('new_client',{name,nonce:editorRef.base.nonce},()=>{
+    coachDeckMode='cards';coachQuery='';coachFilter='all';coachDeckCode=coachData.clients.find(c=>c.name===name)?.code||null;
+   });
+  });
+ };
+ const telegramButton=btn('Контакты Telegram',()=>{if(active()&&!coachBusy&&!picking)coachPickContactLink('client',target)},'secondary');
+ const phone=btn('Контакты телефона',async()=>{
+  if(coachBusy||!active()||picking)return;
+  if(typeof navigator==='undefined'||typeof navigator.contacts?.select!=='function'){coachPickContactLink('phone',target);return}
+  picking=true;phone.disabled=true;telegramButton.disabled=true;
+  try{const picked=await navigator.contacts.select(['name'],{multiple:false});if(!active())return;const name=Array.isArray(picked?.[0]?.name)?picked[0].name[0]:null;if(name)choose(name)}
+  catch(e){if(active()&&e.name!=='AbortError')coachPickContactLink('phone',target)}
+  finally{picking=false;if(active()){phone.disabled=coachBusy;telegramButton.disabled=coachBusy}}
+ },'secondary');
+ box.append(telegramButton,phone);return box;
+}
 function addCoachClient(){
  coachTab='clients';coachClient=null;coachClientTab='overview';
- showEditor('Новый клиент',[{key:'name',label:'Имя клиента',maxLength:40}],'new_client',{},'Выбери контакт или введи согласованное имя вручную. Номер телефона не сохраняется.');
+ showEditor('Новый клиент',[],'new_client');
 }
 function addCoachSlots(selected){
  const today=dayKey(Date.now()),day=typeof selected==='string'&&selected>=today?selected:today;
@@ -517,7 +490,7 @@ function renderClientReport(c,root){
  root.append(filters,result);load(period);
 }
 function leaveCoachProgress(){
- coachPhoneBook=[];clearCoachPhotos();coachProgressGeneration++;coachPhotoGeneration++;for(const img of rootCoach().querySelectorAll?.('.coach-player-photo img')||[])img.remove();coachEditor?.clearHistory?.();
+ clearCoachPhotos();coachProgressGeneration++;coachPhotoGeneration++;for(const img of rootCoach().querySelectorAll?.('.coach-player-photo img')||[])img.remove();coachEditor?.clearHistory?.();
  if(['progress','report','insights'].includes(coachClientTab)||coachTab==='today'){coachClientTab='overview';rootCoach().replaceChildren()}
 }
 function removeCoachClient(c){
@@ -913,7 +886,7 @@ function renderFinance(root){
 }
 function renderCoach(){
  if(!coachData||!data?.isOwner)return;
- if(coachTab!=='clients'&&(coachPhotoCache.size||coachPhotoPending.size||coachPhoneBook.length)){clearCoachPhotos();coachPhoneBook=[]}
+ if(coachTab!=='clients'&&(coachPhotoCache.size||coachPhotoPending.size))clearCoachPhotos();
  for(const b of document.querySelectorAll('[data-coach-tab]')){const active=b.dataset.coachTab===coachTab||(b.dataset.coachTab==='today'&&coachTab==='schedule');b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))}
  const title=document.getElementById?.('coach-title');if(title)title.textContent=({today:'Кабинет тренера',clients:'Клиенты',programs:'Программы',schedule:'Расписание',finance:'Финансы',settings:'Кабинет тренера'})[coachTab]||'Кабинет тренера';
  coachProgressGeneration++;coachPhotoGeneration++;const root=rootCoach();root.replaceChildren();

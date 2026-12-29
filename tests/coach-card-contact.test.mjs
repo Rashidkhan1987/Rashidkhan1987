@@ -57,3 +57,32 @@ test('uploaded card photo is validated, separate, owner-only, replaceable, remov
  await run('card_photo_set',{code,photo:jpeg,photoConsent:true});const ref=(await db.read(clubPath(token))).profile.members[code].cardPhoto.ref;
  await run('remove_client',{code,expectedName:'Ручной'});assert.equal(rows.has(cardPhotoPath(token,code,ref)),false);await assert.rejects(coachClientPhoto(token,99,code,{db,send}),{status:403});
 }));
+
+test('phone-book attachment is accepted only in active owner picker, stores no number/vCard, opens existing linked client',()=>withOwner(async()=>{
+ const {db,rows,send,sent}=fake(),now=Date.now(),opts={db,send,now};
+ const phone=message(99,{contact:{first_name:'Телефонный',last_name:'Клиент',phone_number:'+79001234567',vcard:'PRIVATE-VCARD'}});
+ assert.equal(await coachContactUpdate(phone,token,opts),false);
+ assert.equal(await coachContactUpdate(message(3,{contact:phone.contact}),token,opts),false);
+ await coachContactUpdate(message(99,{text:'/start gsport_phone'}),token,opts);
+ assert.match(sent.at(-1).text,/Контакт/);assert.equal(sent.at(-1).reply_markup.remove_keyboard,true);
+ assert.equal(await coachContactUpdate(phone,token,opts),true);
+ const result=await coachDashboard(token,99,db),c=result.clients[0];assert.equal(c.name,'Телефонный Клиент');assert.equal(c.manual,true);
+ assert.equal(JSON.stringify([...rows.values()]).includes('+79001234567'),false);assert.equal(JSON.stringify([...rows.values()]).includes('PRIVATE-VCARD'),false);
+ assert.match(sent.at(-1).reply_markup.inline_keyboard[0][0].web_app.url,new RegExp('client='+c.code+'$'));
+ assert.equal(await coachContactUpdate(phone,token,opts),false);assert.equal((await coachDashboard(token,99,db)).clients.length,1);
+ await clubUpdate({callback_query:{id:'p',data:'club:join',from:{id:42},message:{chat:{type:'private',id:42},message_id:1}}},token,{db,send,adminId:99});
+ const code=createHmac('sha256',token).update('club-member/v1:42').digest('hex').slice(0,16);
+ await coachContactUpdate(message(99,{text:'/start gsport_phone'}),token,opts);
+ await coachContactUpdate(message(99,{contact:{first_name:'Клиент',phone_number:'+79001111111',user_id:42}}),token,opts);
+ assert.equal((await coachDashboard(token,99,db)).clients.length,2);assert.match(sent.at(-1).reply_markup.inline_keyboard[0][0].web_app.url,new RegExp('client='+code+'$'));
+}));
+test('phone and Telegram contact choices can update the name of an exact existing card without creating a duplicate',()=>withOwner(async()=>{
+ const {db,send,sent,run}=fake(),now=Date.now(),opts={db,send,now};
+ await run('new_client',{name:'Без имени',nonce:randomUUID()});const c=(await coachDashboard(token,99,db)).clients[0].code;await run('program',{code:c,program:'Тренировка A'});
+ await coachContactUpdate(message(99,{text:'/start gsport_phone_'+c}),token,opts);
+ await coachContactUpdate(message(99,{contact:{first_name:'Имя телефона',phone_number:'+79001234567'}}),token,opts);
+ let result=await coachDashboard(token,99,db);assert.equal(result.clients.length,1);assert.equal(result.clients[0].code,c);assert.equal(result.clients[0].name,'Имя телефона');assert.equal(result.clients[0].program,'Тренировка A');
+ await coachContactUpdate(message(99,{text:'/start gsport_client_'+c}),token,opts);const request=sent.at(-1).reply_markup.keyboard[0][0].request_users.request_id;
+ await coachContactUpdate(message(99,{users_shared:{request_id:request,users:[{user_id:232,first_name:'Имя Telegram'}]}}),token,opts);
+ result=await coachDashboard(token,99,db);assert.equal(result.clients.length,1);assert.equal(result.clients[0].name,'Имя Telegram');assert.equal(result.clients[0].program,'Тренировка A');
+}));

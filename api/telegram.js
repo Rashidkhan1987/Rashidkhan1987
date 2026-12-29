@@ -23,7 +23,7 @@ export default { async fetch(request) {
   const update=await request.json();
   if(await starsUpdate(token,storage,telegram,update))return new Response('OK');
   const message=update.message;
-  if(coachContactRoute(message)){await coachContactUpdate(message,token);return new Response('OK')}
+  if(coachContactRoute(message)&&await coachContactUpdate(message,token))return new Response('OK');
   if(channelRequest(message)){
    if(message.from?.id!==administratorId()||!personalChat(message))return new Response('OK');
    let result;

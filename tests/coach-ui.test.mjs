@@ -304,12 +304,15 @@ test('nearby consented photos prefetch once; cached photo is checked before show
 test('photo-less cards make no unauthorized request and only show the initials',()=>{
  const {root,ctx,run}=fixture();ctx.tg={initData:'signed'};let calls=0;ctx.appFetch=async()=>{calls++;return null};run("coachOpenTab('clients')");assert.equal(calls,0);assert.ok(has(root,'Нет фото'));
 });
-test('new client offers Telegram contacts and device name picker, and never imports phone numbers',async()=>{
- const {root,ctx,run}=fixture(),links=[],calls=[];
- ctx.tg={openTelegramLink:url=>links.push(url)};ctx.navigator={contacts:{select:async(...args)=>{calls.push(args);return [{name:['Иван Контакт'],tel:['1234567890']}]}}};
- run("coachOpenTab('clients')");find(root,'＋ Клиент').click();find(root,'Из контактов Telegram').click();assert.match(links[0],/start=gsport_client$/);
+test('add-client screen has only the two contact sources; native phone picker saves just chosen name after confirmation',async()=>{
+ const {root,ctx,run,actions}=fixture(),links=[],calls=[];
+ ctx.tg={openTelegramLink:url=>links.push(url),showConfirm:(msg,fn)=>fn(true)};ctx.navigator={contacts:{select:async(...args)=>{calls.push(args);return [{name:['Иван Контакт'],tel:['1234567890']}]}}};
+ run("coachOpenTab('clients')");find(root,'＋ Клиент').click();
+ assert.deepEqual(all(root,n=>n.tag==='button').map(n=>n.textContent),['Контакты Telegram','Контакты телефона','Отмена']);
+ assert.equal(all(root,n=>n.tag==='input').length,0);assert.equal(all(root,n=>n.tag==='form').length,0);
+ find(root,'Контакты Telegram').click();assert.match(links[0],/start=gsport_client$/);
  find(root,'Контакты телефона').click();await new Promise(r=>setImmediate(r));
- assert.equal(JSON.stringify(calls),JSON.stringify([[['name'],{multiple:false}]]));assert.ok(all(root,n=>n.tag==='input').some(n=>n.value==='Иван Контакт'));assert.equal(all(root,n=>n.tag==='input').some(n=>n.value==='1234567890'),false);
+ assert.equal(JSON.stringify(calls),JSON.stringify([[['name'],{multiple:false}]]));assert.equal(actions.length,1);assert.equal(actions[0].op,'new_client');assert.equal(actions[0].b.name,'Иван Контакт');assert.equal(JSON.stringify(actions).includes('1234567890'),false);
 });
 test('card camera opens picker, confirmed save is bound to current card, cancel/switch prevents late upload',async()=>{
  const {root,ctx,run,actions}=fixture();let resolve;ctx.tg={showConfirm:(msg,fn)=>fn(true)};
@@ -328,22 +331,22 @@ test('client filters are collapsed by default, use bounded selects, preserve car
  find(root,'Сбросить').click();assert.equal(panel.open,false);assert.equal(run('coachFilter'),'all');assert.equal(run('coachClientSort'),'default');assert.ok(has(root,'2 / 2'));assert.equal(run('coachDeckCode'),'b000000000000002');
  const css=readFileSync(new URL('../public/app/coach-quick.css',import.meta.url),'utf8');assert.match(css,/#coach #coach-content:has\(\.coach-player-toolbar\)\{grid-template-columns:minmax\(0,1fr\)/);assert.match(css,/coach-player-actions\{grid-template-columns:minmax\(0,1.3fr\) minmax\(0,1fr\)/);
 });
-test('phone contacts fallback reads a local VCF, searchable names only, imports once per coach section',async()=>{
- const {root,run,ctx}=fixture();ctx.tg={};run("coachOpenTab('clients')");find(root,'＋ Клиент').click();find(root,'Контакты телефона').click();
- const raw=['BEGIN:VCARD','VERSION:3.0','FN:Ирина Тест','TEL:+79991234567','EMAIL:private@example.test','END:VCARD','BEGIN:VCARD','VERSION:2.1','N:Иванов;Иван;;;','TEL:88005553535','END:VCARD','BEGIN:VCARD','FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=D0=90=',' =D0=BD=D0=BD=D0=B0','END:VCARD','BEGIN:VCARD','FN:+79999999999','END:VCARD'].join('\r\n');
- // Standard quoted-printable soft line breaks are supported.
- const parsed=run('coachVCardNames('+JSON.stringify(raw)+')');assert.ok(parsed.includes('Анна'));assert.ok(parsed.includes('Ирина Тест'));assert.ok(parsed.includes('Иван Иванов'));assert.equal(parsed.length,3);
- const f=all(root,n=>n.attributes['aria-label']==='Файл телефонной книги VCF')[0];f.files=[{size:raw.length,text:async()=>raw}];f.listeners.change();await new Promise(r=>setImmediate(r));
- assert.ok(find(root,'Анна'));assert.ok(find(root,'Ирина Тест'));assert.ok(find(root,'Иван Иванов'));assert.equal(has(root,'+79991234567'),false);assert.equal(has(root,'private@example.test'),false);
- const search=all(root,n=>n.attributes['aria-label']==='Поиск контакта телефона')[0];search.value='Ирина';search.listeners.input();assert.ok(find(root,'Ирина Тест'));assert.equal(find(root,'Иван Иванов'),undefined);find(root,'Ирина Тест').click();
- assert.ok(all(root,n=>n.tag==='input').some(n=>n.value==='Ирина Тест'));assert.ok(run('coachPhoneBook.length')>=2);
- find(root,'Отмена').click();find(root,'＋ Клиент').click();find(root,'Контакты телефона').click();assert.ok(find(root,'Иван Иванов'));
- run("coachOpenTab('today')");assert.equal(run('coachPhoneBook.length'),0);
+test('embedded browser without system picker uses phone-contact attachment route, no VCF and no manual name form',async()=>{
+ const {root,run,ctx}=fixture(),links=[];ctx.tg={openTelegramLink:url=>links.push(url)};
+ run("coachOpenTab('clients')");find(root,'＋ Клиент').click();find(root,'Контакты телефона').click();await new Promise(r=>setImmediate(r));
+ assert.match(links[0],/start=gsport_phone$/);assert.equal(all(root,n=>n.tag==='input').length,0);assert.equal(find(root,'Импорт из файла .vcf'),undefined);
+ ctx.navigator={contacts:{select:async()=>{throw Object.assign(Error('not supported'),{name:'NotSupportedError'})}}};find(root,'Контакты телефона').click();await new Promise(r=>setImmediate(r));assert.equal(links.length,2);
+ ctx.navigator.contacts.select=async()=>{throw Object.assign(Error('cancel'),{name:'AbortError'})};find(root,'Контакты телефона').click();await new Promise(r=>setImmediate(r));assert.equal(links.length,2);
 });
-
 test('existing client can adopt phone-book name without creating a new client',async()=>{
  const {root,ctx,run,actions}=fixture();ctx.navigator={contacts:{select:async()=>[{name:['Имя из книги']}]}};ctx.tg={showConfirm:(message,fn)=>fn(true)};
  run("coachOpenTab('clients');openCoachClient('a000000000000001')");find(root,'Изменить имя').click();find(root,'Контакты телефона').click();await new Promise(r=>setImmediate(r));
- assert.equal(find(root,'Из контактов Telegram'),undefined);assert.ok(all(root,n=>n.tag==='input').some(n=>n.value==='Имя из книги'));
+ assert.ok(find(root,'Контакты Telegram'));assert.ok(all(root,n=>n.tag==='input').some(n=>n.value==='Имя из книги'));
  all(root,n=>n.tag==='form')[0].listeners.submit({preventDefault(){}});assert.equal(actions[0].op,'rename');assert.equal(actions[0].b.code,'a000000000000001');assert.equal(actions[0].b.name,'Имя из книги');
+});
+
+test('rename uses exact client code for both Telegram fallback routes',async()=>{
+ const {root,ctx,run}=fixture(),links=[];ctx.tg={openTelegramLink:url=>links.push(url)};
+ run("coachOpenTab('clients');openCoachClient('a000000000000001')");find(root,'Изменить имя').click();find(root,'Контакты телефона').click();find(root,'Контакты Telegram').click();
+ assert.match(links[0],/start=gsport_phone_a000000000000001$/);assert.match(links[1],/start=gsport_client_a000000000000001$/);
 });
