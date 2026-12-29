@@ -1,16 +1,18 @@
 'use strict';
 const tg=window.Telegram?.WebApp;
 const $=id=>document.getElementById(id);
+let lastDashboardAt=0;
 let data=null,busy=false,week=0,tab=(new URLSearchParams(location.search).get('tab')==='hyrox'||location.hash==='#hyrox')?'hyrox':'home';
 let coachContactEntry=null;
 const initialCoachParams=new URLSearchParams(location.search);
 if(initialCoachParams.get('tab')==='coach'){const code=initialCoachParams.get('client');coachContactEntry=/^[a-f0-9]{16}$/.test(code||'')?code:'clients';tab='coach'}
 const zone='Asia/Sakhalin',dayms=86400000;
-const date=(at,opts)=>new Intl.DateTimeFormat('ru-RU',{timeZone:zone,...opts}).format(new Date(at));
-const dayKey=at=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(at));
-const rub=value=>value==null?'—':new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:0}).format(value);
+const dateFormats=new Map(),dayFormatter=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}),rubFormatter=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:0});
+const date=(at,opts)=>{const key=JSON.stringify(opts);let fmt=dateFormats.get(key);if(!fmt){fmt=new Intl.DateTimeFormat('ru-RU',{timeZone:zone,...opts});if(dateFormats.size>=32)dateFormats.delete(dateFormats.keys().next().value);dateFormats.set(key,fmt)}return fmt.format(new Date(at))};
+const dayKey=at=>dayFormatter.format(new Date(at));
+const rub=value=>value==null?'—':rubFormatter.format(value);
 const status=t=>{$('status').textContent=t||''};
-function selectTab(name){if(tab==='coach'&&name!==tab&&typeof leaveCoachProgress==='function')leaveCoachProgress();if(tab==='strength-progress'&&name!==tab&&typeof leaveStrengthProgress==='function')leaveStrengthProgress();if(name==='feed')name='home';if(name==='coach'&&!data?.isOwner)name='home';if(name==='pass'&&data?.isOwner)name='profile';tab=name;for(const t of ['home','run','schedule','pass','hyrox','profile','garmin','journal','exercises','coach','personal','community','social','strength-progress'])$(t).hidden=t!==name;window.scrollTo(0,0);if(name==='social'&&typeof enterSocial==='function')enterSocial(name);else if(typeof exitSocial==='function')exitSocial();if(name==='personal'&&typeof loadPersonal==='function')loadPersonal();if(name==='community'&&typeof loadCommunity==='function')loadCommunity();if(name==='coach'&&typeof loadCoach==='function')loadCoach();if(name==='hyrox'&&typeof loadHyrox==='function'){
+function selectTab(name){if(tab==='coach'&&name!==tab&&typeof leaveCoachProgress==='function')leaveCoachProgress();if(tab==='strength-progress'&&name!==tab&&typeof leaveStrengthProgress==='function')leaveStrengthProgress();if(name==='feed')name='home';if(name==='coach'&&!data?.isOwner)name='home';if(name==='pass'&&data?.isOwner)name='profile';tab=name;if(name==='schedule'&&data&&!data.limited)buildSlots();for(const t of ['home','run','schedule','pass','hyrox','profile','garmin','journal','exercises','coach','personal','community','social','strength-progress'])$(t).hidden=t!==name;window.scrollTo(0,0);if(name==='social'&&typeof enterSocial==='function')enterSocial(name);else if(typeof exitSocial==='function')exitSocial();if(name==='personal'&&typeof loadPersonal==='function')loadPersonal();if(name==='community'&&typeof loadCommunity==='function')loadCommunity();if(name==='coach'&&typeof loadCoach==='function')loadCoach();if(name==='hyrox'&&typeof loadHyrox==='function'){
  if(data?.limited){hyData={member:false,workout:data.workout};hySelectTab('today');hyRender();$('wod-content').querySelector('button')?.remove();$('hy-join').hidden=true;hyStatus('Доступна общая тренировка дня. Личные результаты временно недоступны.')}
  else loadHyrox();
 }if(name==='garmin'&&typeof loadGarmin==='function')loadGarmin();if(name==='journal'&&typeof loadJournal==='function')loadJournal();if(name==='exercises'&&typeof renderExerciseCatalog==='function')renderExerciseCatalog();if(name==='strength-progress'&&typeof loadStrengthProgress==='function')loadStrengthProgress()}
@@ -146,7 +148,7 @@ function render(){
  $('quick-time').textContent=next?date(next.at,{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}):'Выбрать время';
  $('quick-action').textContent=next?(next.mine?'К записи':'Записаться'):'Календарь';
  $('quick-action').disabled=busy;
- const calendar=()=>{week=next?Math.max(0,Math.min(12,Math.floor((Date.parse(dayKey(next.at))-Date.parse(dayKey(Date.now())))/(7*dayms)))):0;buildSlots();selectTab('schedule')};
+ const calendar=()=>{week=next?Math.max(0,Math.min(12,Math.floor((Date.parse(dayKey(next.at))-Date.parse(dayKey(Date.now())))/(7*dayms)))):0;selectTab('schedule')};
  $('quick-action').onclick=()=>next&&!next.mine?confirmAction('book',next):calendar();
  $('quick-date').onclick=calendar;
  $('next-caption').textContent=first?'Ближайшая тренировка':'Запись на тренировки';
@@ -155,18 +157,21 @@ function render(){
  $('pass-units').textContent=a?.units??'—';$('pass-paid').textContent=rub(a?.paid);$('pass-debt').textContent=rub(a?.debt);
  $('profile-code').textContent=data.code||'Не подключён';$('program').textContent=data.program||'Тренер пока не назначил программу.';
  $('join-box').hidden=data.member;$('reminder').setAttribute('aria-checked',String(!!data.remind));$('reminder').disabled=busy||!data.member;
- $('join').disabled=busy||!$('consent').checked;$('refresh').disabled=busy;buildSlots();
+ $('join').disabled=busy||!$('consent').checked;$('refresh').disabled=busy;$('slots').hidden=data.isOwner===true;$('cal-alert').hidden=data.isOwner===true||!data.member;if(tab==='schedule')buildSlots();
 }
 async function request(action,extra={}){
- if(busy)return;busy=true;status('Загружаем…');render();
+ if(busy)return;const previous=data;let navigate=false;busy=true;status('Загружаем…');$('refresh').disabled=true;if(action!=='dashboard')render();
  try{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});const out=await r.json();if(!r.ok)throw Error(action==='dashboard'&&r.status===503?'Кабинет временно недоступен. Попробуй открыть «Силовые» напрямую или нажми ↻.':out.error||'Ошибка соединения');if(out.dashboard?.limited&&data&&!data.limited)throw Error('Обновление недоступно. Показаны предыдущие данные.');
- data=out.dashboard;if(!data.isOwner)coachContactEntry=null;if(typeof syncRunner==='function')syncRunner();if(typeof updateClubRun==='function')updateClubRun();$('refresh').hidden=!data.financeUnavailable;status(data.financeUnavailable?'Абонемент временно недоступен. Остальные разделы открыты.':action==='dashboard'?'':out.message||'Сохранено');render();selectTab(tab)}
+ data=out.dashboard;lastDashboardAt=Date.now();navigate=!previous||!!previous.limited!==!!data.limited||previous.isOwner!==data.isOwner;if(!data.isOwner)coachContactEntry=null;if(typeof syncRunner==='function')syncRunner();if(typeof updateClubRun==='function')updateClubRun();$('refresh').hidden=!data.financeUnavailable;status(data.financeUnavailable?'Абонемент временно недоступен. Остальные разделы открыты.':action==='dashboard'?'':out.message||'Сохранено')}
  catch(e){
   if(action==='dashboard'&&!data&&tg?.initData&&tab==='home')$('home').hidden=false;
   status(e.message||'Не удалось подключиться.');$('refresh').hidden=false
- }finally{busy=false;$('refresh').disabled=false;render()}
+ }finally{busy=false;$('refresh').disabled=false;render();if(navigate)selectTab(tab)}
 }
-for(const b of document.querySelectorAll('[data-tab]'))b.addEventListener('click',()=>{if(b.dataset.tab==='run'&&tg?.initData&&runIndex<0&&!busy)request('dashboard');if(b.dataset.tab==='schedule'){moving=null;pickedDay=null;week=0;if(data)buildSlots();if(tg?.initData)request('dashboard')}selectTab(b.dataset.tab)});
+// Only automatic navigation/focus refreshes are throttled; explicit refresh
+// and every mutation always go to the server.
+function refreshDashboardIfStale(){if(tg?.initData&&!busy&&(!data||Date.now()-lastDashboardAt>=5000))return request('dashboard')}
+for(const b of document.querySelectorAll('[data-tab]'))b.addEventListener('click',()=>{if(b.dataset.tab==='run'&&runIndex<0)refreshDashboardIfStale();if(b.dataset.tab==='schedule'){moving=null;pickedDay=null;week=0;refreshDashboardIfStale()}selectTab(b.dataset.tab)});
 $('prev').addEventListener('click',()=>{changeWeek(Math.max(-12,week-1))});$('next').addEventListener('click',()=>{changeWeek(Math.min(12,week+1))});
 $('refresh').addEventListener('click',()=>request('dashboard'));$('consent').addEventListener('change',()=>{$('join').disabled=busy||!$('consent').checked});
 $('join').addEventListener('click',()=>request('join',{consent:$('consent').checked}));
@@ -179,7 +184,7 @@ else{tg.ready();try{tg.expand();tg.setHeaderColor('#0d0d0d');tg.setBackgroundCol
 
 $('quick-ai').addEventListener('click',()=>openJournalAI());
 document.addEventListener?.('visibilitychange',()=>{
- if(!document.hidden&&tg?.initData&&!busy&&(['home','schedule'].includes(tab)||tab==='run'&&runIndex<0))request('dashboard');
+ if(!document.hidden&&(['home','schedule'].includes(tab)||tab==='run'&&runIndex<0))refreshDashboardIfStale();
 });
 function dailyRun(at){
  const day=Date.parse(dayKey(at))/dayms;

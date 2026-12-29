@@ -68,3 +68,12 @@ test('finance outage leaves club and workout navigation available with no invent
  const d=await miniDashboard(token,id,db,now);
  assert.equal(d.member,true);assert.equal(d.account,null);assert.equal(d.financeUnavailable,true);
 });
+
+test('dashboard starts independent storage reads before registry resolves and never reads a nonmember AI plan',async()=>{
+ let release;const calls=[];
+ const db={read:async path=>{calls.push(path);if(path===clubPath(token))return await new Promise(resolve=>{release=resolve});return null}};
+ const pending=miniDashboard(token,123,db);
+ assert.equal(calls.length,4,'club, finance, journal and food reads must start concurrently');
+ release(null);const result=await pending;
+ assert.equal(calls.length,4);assert.equal(result.member,false);assert.equal(result.account,null);assert.deepEqual(result.activity.aiDates,[]);
+});

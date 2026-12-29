@@ -237,7 +237,7 @@ test('coach card photo is opt-in, owner-only, bound to selected client and reche
  const opt=enabled=>communityAction(token,uid,'community_coach_photo',{confirm:true,enabled},{db,now});
  const calls=[],jpeg=Buffer.from([255,216,255,224,1,255,217]);
  let revoke=false,badPath=false;
- const send=async(t,method,body)=>{calls.push([method,body]);return method==='getUserProfilePhotos'?{photos:[[{file_id:'thumb',width:160,height:160,file_size:50}]]}:{file_path:badPath?'../secret.jpg':'photos/file_1.jpg',file_size:7}};
+ const send=async(t,method,body)=>{calls.push([method,body]);return method==='getUserProfilePhotos'?{photos:[[{file_id:'thumb',width:320,height:320,file_size:50},{file_id:'large',width:640,height:640,file_size:50000}]]}:{file_path:badPath?'../secret.jpg':'photos/file_1.jpg',file_size:7}};
  const fetcher=async(url)=>{assert.equal(url,'https://api.telegram.org/file/bot'+token+'/photos/file_1.jpg');if(revoke)await opt(false);return new Response(jpeg,{headers:{'content-type':'image/jpeg'}})};
  const read=(id=99,c=code)=>coachClientPhoto(token,id,c,{db,now,send,fetcher});
  await assert.rejects(read(),{status:403});assert.equal(calls.length,0);
@@ -245,7 +245,7 @@ test('coach card photo is opt-in, owner-only, bound to selected client and reche
  assert.equal((await coachDashboard(token,99,db,now)).clients[0].photoShared,true);
  assert.deepEqual(await coachClientPhoto(token,99,code,{db,now,send,fetcher,checkOnly:true}),{revision:'telegram'});assert.equal(calls.length,0);
  await assert.rejects(read(2),{status:403});await assert.rejects(read(99,'bcdef01234567890'),{status:403});assert.equal(calls.length,0);
- assert.deepEqual(await read(),{photo:jpeg.toString('base64')});assert.deepEqual(calls[0],['getUserProfilePhotos',{user_id:uid,limit:1}]);assert.ok(!JSON.stringify((await db.read(clubPath(token))).profile).includes(jpeg.toString('base64')));
+ assert.deepEqual(await read(),{photo:jpeg.toString('base64')});assert.deepEqual(calls[0],['getUserProfilePhotos',{user_id:uid,limit:1}]);assert.deepEqual(calls[1],['getFile',{file_id:'thumb'}]);assert.ok(!JSON.stringify((await db.read(clubPath(token))).profile).includes(jpeg.toString('base64')));
  badPath=true;assert.deepEqual(await read(),{photo:null});badPath=false;revoke=true;await assert.rejects(read(),{status:403});assert.equal((await coachDashboard(token,99,db,now)).clients[0].photoShared,false);await assert.rejects(coachClientPhoto(token,99,code,{db,now,send,fetcher,checkOnly:true}),{status:403});
 }));
 

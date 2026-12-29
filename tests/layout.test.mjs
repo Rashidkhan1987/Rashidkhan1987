@@ -178,3 +178,17 @@ test('trainer profile separates the owner from client controls without modifying
  for(const id of ['client-profile-booking','client-profile-membership','client-profile-note','client-profile-code','client-profile-reminders','coach-main'])assert.equal(ids.get(id).hidden,false,id);
  assert.equal(ids.get('calendar-title').textContent,'Запись к тренеру');assert.equal(ids.get('slots').hidden,false);assert.equal(ids.get('cal-alert').hidden,false);assert.equal(ids.get('profile-units').textContent,8);
 });
+
+test('background dashboard refresh does not reopen the current screen or rebuild the hidden calendar',async()=>{
+ const webApp={initData:''}, {ids,ctx,run}=setup({WebApp:webApp});
+ ctx.fixture={member:true,isOwner:false,slots:[],account:{units:8,visits:2,paid:42,debt:0},code:'ABC',remind:true};
+ webApp.initData='signed';let loads=0,scrolls=0;
+ ctx.loadJournal=()=>{loads++};ctx.window.scrollTo=()=>{scrolls++};
+ let requests=0;ctx.appFetch=async()=>{requests++;return {ok:true,json:async()=>({dashboard:{...ctx.fixture,progress:null}})}};
+ run('data=fixture;selectTab("journal")');assert.equal(loads,1);assert.equal(scrolls,1);
+ await run('request("dashboard")');
+ assert.equal(loads,1);assert.equal(scrolls,1);assert.equal(run('tab'),'journal');assert.equal(ids.get('cal-days').children.length,0);
+ run('selectTab("schedule")');assert.equal(ids.get('cal-days').children.length,7);
+ await run('refreshDashboardIfStale()');assert.equal(requests,1);await run('request("dashboard")');assert.equal(requests,2);
+ await run('lastDashboardAt=Date.now()-6000;refreshDashboardIfStale()');assert.equal(requests,3);
+});
