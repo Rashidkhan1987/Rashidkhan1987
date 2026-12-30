@@ -15,7 +15,7 @@
 <script defer src="/app/app.js?v=coachRun1"></script>
 <script defer src="/app/coach.js?v=coachRun1"></script>
 <script defer src="/app/coach-report-pdf.js?v=1"></script>
-<script defer src="/app/hyrox.js?v=raceStations1"></script>
+<script defer src="/app/hyrox.js?v=stationGlyphs1"></script>
 <script defer src="/app/garmin.js"></script>
 <script defer src="/app/exercises.js?v=equipment3"></script>
 <script defer src="/app/journal.js?v=coachDay1"></script>
@@ -29,7 +29,7 @@
 <link rel="stylesheet" href="/app/club.css?v=rrAligned1">
 <link rel="stylesheet" href="/app/inside.css?v=1">
 <link rel="stylesheet" href="/app/gforce.css?v=8">
-<link rel="stylesheet" href="/app/navigation.css?v=raceStations1">
+<link rel="stylesheet" href="/app/navigation.css?v=stationGlyphs1">
 <script defer src="/app/gforce.js?v=13"></script>
 <link rel="stylesheet" href="/app/program.css?v=compactSession1">
 <link rel="stylesheet" href="/app/exercise-library.css?v=1">
@@ -92,12 +92,19 @@
   <div class="stats"><article><span>Оплачено</span><strong id="pass-paid">—</strong></article><article><span>К оплате</span><strong id="pass-debt">—</strong></article></div><p class="muted">Оплаты вносит тренер вручную. Деньги через приложение не переводятся.</p><button id="coach-pass" class="secondary">Связаться с тренером</button>
  </section>
  <section id="hyrox" class="screen" hidden>
-  <div class="hy-hero"><button type="button" data-tab="home" class="hy-back" aria-label="На главную">‹</button><button type="button" id="hy-hub-back" class="hy-back" aria-label="Назад в HYROX" hidden>‹</button><div class="hy-hero-inner"><h1>HYROX<span>.</span></h1></div></div>
+  <div class="hy-hero"><button type="button" data-tab="home" class="hy-back" aria-label="На главную">‹</button><button type="button" id="hy-hub-back" class="hy-back" aria-label="Назад в HYROX" hidden>‹</button><div class="hy-hero-inner"><h1>HYROX<span>.</span></h1></div>
+   <div id="hy-race-stations" class="hy-station-icons" role="group" aria-label="Восемь станций гонки HYROX по порядку">
+    <svg data-station="ski" viewBox="0 0 48 48" role="img" aria-label="SkiErg — лыжный тренажёр"><title>SkiErg — лыжный тренажёр</title><path d="M5 43h13M11 43V5h15M18 6l8 9m-5-9 11 15M30 24l-6 9-1 10m6-10 9 10h4M30 24l-3-8-5-3m5 11 5-3"/><circle cx="31" cy="14" r="3" class="hy-glyph-head"/></svg>
+    <svg data-station="push" viewBox="0 0 48 48" role="img" aria-label="Толкание саней"><title>Толкание саней</title><path d="M5 43h39M29 42h15M33 42V23m8 19V23M30 34h14M7 41l8-15 11-7 9 7m-20 0 7 6 8 10M26 19l8 1 6 5"/><circle cx="28" cy="12" r="3.5" class="hy-glyph-head"/></svg>
+    <svg data-station="pull" viewBox="0 0 48 48" role="img" aria-label="Тяга саней"><title>Тяга саней</title><path d="M4 42h40M33 42h12M34 35h10v7M36 35v-5m-8-4 8 4M13 15l4 13-6 13m6-13 9 13M16 18l8 5 4 3M12 19l7 4"/><circle cx="12" cy="8" r="3.5" class="hy-glyph-head"/></svg>
+    <svg data-station="burpee" viewBox="0 0 48 48" role="img" aria-label="Бёрпи с прыжком в длину"><title>Бёрпи с прыжком в длину</title><path d="M3 42h42M5 37l10-10 15 1 8 10m-23-11-7 11m22-10 1 11m4-22c1-8 5-12 11-12m-5-3 5 3-3 6"/><circle cx="35" cy="23" r="3.4" class="hy-glyph-head"/></svg>
+    <svg data-station="row" viewBox="0 0 48 48" role="img" aria-label="Гребля на RowErg"><title>Гребля на RowErg</title><path d="M4 41h40M5 38h29m-9 0 3 3m9 0h6M36 38l5-16m0 0 3-7M17 23l8 8 11 1 5-10M17 23l10 1 7-4m-7 4-7 8h-5M34 20l7 2"/><circle cx="15" cy="16" r="3.5" class="hy-glyph-head"/></svg>
+    <svg data-station="carry" viewBox="0 0 48 48" role="img" aria-label="Фермерская прогулка с гирями"><title>Фермерская прогулка с гирями</title><path d="M24 14v16l-7 13m7-13 10 13M24 15l-10 6v11m10-17 10 6v11M9 33v-3a5 5 0 0 1 10 0v3m10 0v-3a5 5 0 0 1 10 0v3"/><rect x="8" y="33" width="12" height="8" rx="3"/><rect x="28" y="33" width="12" height="8" rx="3"/><circle cx="24" cy="7" r="3.5" class="hy-glyph-head"/></svg>
+    <svg data-station="lunges" viewBox="0 0 48 48" role="img" aria-label="Выпады с мешком"><title>Выпады с мешком</title><path d="M7 42h36M27 15l-3 14-10 11H6m18-11 11 2 1 11h6M17 16h16m-12 1-3 8m13-8 3 8"/><rect x="14" y="12" width="21" height="6" rx="3"/><circle cx="25" cy="6" r="3.5" class="hy-glyph-head"/></svg>
+    <svg data-station="wall" viewBox="0 0 48 48" role="img" aria-label="Wall Balls — броски мяча в мишень"><title>Wall Balls — броски мяча в мишень</title><path d="M5 43h38M42 5v29M36 6h6M20 23l-5 11 2 9m3-20 8 11-3 9M20 22l4-10 7-6m-9 15 10-7M32 9l3-6"/><circle cx="19" cy="15" r="3.5" class="hy-glyph-head"/><circle cx="32" cy="5" r="3.5"/></svg>
+   </div>
+  </div>
   <p id="hy-status" class="status" role="status"></p>
-  <details id="hy-race-format" class="hy-race-format" open>
-   <summary><span>Формат гонки</span><strong>8 × 1 км бега · 8 станций</strong><span class="hy-format-chevron" aria-hidden="true">⌄</span></summary>
-   <ol id="hy-race-stations" class="hy-race-stations" aria-label="Восемь станций гонки HYROX по порядку"></ol>
-  </details>
   <div id="hy-hub">
    <div class="hy-race-photo"><img src="/app/images/hyrox-race.webp" width="1000" height="750" alt="" loading="lazy" decoding="async"><strong>RACE<br>READY</strong></div>
    <div class="hy-race-title"><strong id="hy-race-title">Тренировка дня</strong><small id="hy-race-caption"></small></div>

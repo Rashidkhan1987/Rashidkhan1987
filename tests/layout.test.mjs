@@ -236,3 +236,12 @@ test('approved portrait cards are all in one row, with compressed local images a
   assert.equal(bytes.toString('ascii',8,12),'WEBP');assert.ok(bytes.length<100000);
  }
 });
+
+test('HYROX heading includes eight ordered accessible station drawings without a separate card',()=>{
+ const hy=section('hyrox');
+ assert.match(hy,/<div class="hy-hero">[\s\S]*?<div id="hy-race-stations" class="hy-station-icons"/);
+ assert.deepEqual([...hy.matchAll(/<svg data-station="([^"]+)" viewBox="0 0 48 48" role="img" aria-label="[^"]+">/g)].map(m=>m[1]),['ski','push','pull','burpee','row','carry','lunges','wall']);
+ assert.doesNotMatch(hy,/id="hy-race-format"/);
+ const css=readFileSync(new URL('../public/app/navigation.css',import.meta.url),'utf8');
+ assert.match(css,/\.hy-station-icons\{display:grid;grid-template-columns:repeat\(8,minmax\(0,1fr\)\)/);
+});

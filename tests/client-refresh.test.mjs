@@ -100,13 +100,10 @@ test('HYROX Race Mode navigation opens existing sections without saving and retu
  assert.equal(calls.length,0);
 });
 
-test('HYROX compact reference shows all eight race stations in order and not on unrelated subpages',()=>{
- const {$,run}=setup('hyrox'),stations=$('hy-race-stations').children;
- assert.equal(stations.length,8);
- assert.deepEqual(stations.map(station=>station.children[1].textContent),['SkiErg','Толкать сани','Тянуть сани','Бёрпи + прыжок','Гребля','Перенос гирь','Выпады с мешком','Броски мяча']);
- assert.deepEqual(stations.map(station=>station.children[2].textContent),['1000 м','50 м','50 м','80 м','1000 м','200 м','100 м','100 повт.']);
+test('HYROX station illustrations remain visible only on the workout entry and daily workout',()=>{
+ const {$,run}=setup('hyrox');
  for(const name of ['hub','today','training','journal','stations']){
   run('hySelectTab('+JSON.stringify(name)+')');
-  assert.equal($('hy-race-format').hidden,!['hub','today'].includes(name));
+  assert.equal($('hy-race-stations').hidden,!['hub','today'].includes(name));
  }
 });
