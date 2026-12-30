@@ -159,3 +159,27 @@
 #coach .cp-record-row>strong{color:#ffd500}
 #coach .cp-record-row>small{color:#aaa;grid-column:1/-1}
 #coach .cp-attendance{color:#e7e7e7;font-size:14px;font-weight:650}
+
+/* Weekly assigned plan vs recorded result; no new home navigation. */
+#coach .wf-panel,#coach .wf-body,#coach .wf-list{display:grid;gap:9px;min-width:0}
+#coach .wf-panel .cw-nav{margin:0 0 3px}
+#coach .wf-score{display:grid;gap:10px;padding:14px;background:#222;border:1px solid #383838;border-radius:16px}
+#coach .wf-score-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#coach .wf-score-head strong{font-size:14px;min-width:0}
+#coach .wf-score-head b{font-size:clamp(25px,7vw,34px);color:#ffd500;white-space:nowrap;font-variant-numeric:tabular-nums}
+#coach .wf-bar{height:8px;background:#383838;border-radius:20px;overflow:hidden}
+#coach .wf-bar span{display:block;height:100%;background:#ffd500;border-radius:20px}
+#coach .wf-day{display:flex;align-items:center;gap:10px;padding:10px 12px;min-height:67px;border:1px solid #383838;background:#222;border-radius:13px;min-width:0}
+#coach .wf-day-items{flex:1;min-width:0;display:grid;gap:7px}
+#coach .wf-item{display:grid;gap:4px;min-width:0}
+#coach .wf-item+.wf-item{border-top:1px solid #393939;padding-top:9px}
+#coach .wf-item>strong{font-size:14px;overflow-wrap:anywhere}
+#coach .wf-item>small{font-size:12px;line-height:1.3;overflow-wrap:anywhere}
+#coach .wf-state{color:#bbb;font-weight:650}
+#coach .wf-state.done{color:#65dc92}
+#coach .wf-state.planned{color:#ffd500}
+#coach .wf-state.partial,#coach .wf-state.changed{color:#f0bd83}
+#coach .wf-panel>button{min-height:48px}
+#coach .wf-exercises{border-top:1px solid #383838;margin-top:3px;padding-top:4px}
+#coach .wf-exercises summary{cursor:pointer;color:#ffd500;font-size:12px;min-height:36px;box-sizing:border-box;padding:10px 0}
+#coach .wf-exercises small{display:block;line-height:1.4;font-size:12px;padding:4px 0;overflow-wrap:anywhere}

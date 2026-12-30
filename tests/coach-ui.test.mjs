@@ -690,3 +690,53 @@ test('no weight consent never displays a comparison or invented zero records',as
  run("openCoachClient(model.clients[0].code,'progress')");await new Promise(r=>setImmediate(r));
  assert.equal(calls.length,1);assert.equal(find(root,'Сравнение тренировок'),undefined);assert.equal(all(root,n=>n.className==='cp-metric')[1].children[1].textContent,'—');
 });
+
+test('weekly plan/fact counts each assigned direction separately, excludes rest and never merges unrelated strength workouts',()=>{
+ const {run}=fixture();
+ const m=JSON.parse(run(`JSON.stringify((()=>{
+ const c=model.clients[0];c.trainingPlan.days[0].exercises=[{name:'Присед',sets:2},{name:'Жим',sets:1}];c.hyroxPlan.id='h';
+ c.coachWeeks=[{start:'2026-12-28',entries:[{kind:'strength',day:0,title:'Ноги'},{kind:'strength',day:0,title:'Ноги'},{kind:'hyrox',day:0,title:'Бег'},{kind:'rest'},null,null,null]}];
+ c.runWorkouts=[{date:'2026-12-29',type:'easy',km:8,result:{km:6,minutes:40}},{date:'2027-01-01',type:'tempo',km:5},{date:'2027-01-02',type:'rest'}];
+ const ex=(name,count)=>({name,sets:Array.from({length:count},()=>({weight:40,reps:8}))});
+ return cwWeekFactModel(c,'2026-12-28','2026-12-30',{strength:{state:'ready',sessions:[
+ {date:'2026-12-28',exercises:[ex('Присед',2),ex('Жим',1)]},
+ {date:'2026-12-29',exercises:[ex('Присед',2)]},{date:'2026-12-29',exercises:[ex('Жим',1)]}]},
+ hyrox:{state:'ready',planId:'h',planResults:[],completedDates:['2026-12-30']}})
+ })())`));
+ assert.equal(m.total,5);assert.equal(m.done,1);assert.equal(m.percent,20);
+ assert.equal(m.rows[0].items[0].state,'done');assert.equal(m.rows[0].items[0].exercises.length,2);
+ assert.deepEqual(m.rows[1].items.map(x=>x.state),['partial','partial']);
+ assert.equal(m.rows[2].items[0].state,'other');assert.equal(m.rows[3].rest,true);assert.equal(m.rows[4].items[0].state,'planned');assert.equal(m.rows[5].rest,true);
+});
+test('weekly plan/fact distinguishes unavailable permission, changed HYROX revision, partial and completed result',()=>{
+ const {run}=fixture();
+ const m=JSON.parse(run(`JSON.stringify((()=>{
+ const c=model.clients[0];c.hyroxPlan.id='h';c.coachWeeks=[{start:'2026-12-28',entries:[{kind:'strength',day:0,title:'Ноги'},{kind:'hyrox',day:0,title:'Бег'}, {kind:'hyrox',day:0,title:'Бег'},null,null,null,null]}];
+ const h={state:'ready',planId:'h',planResults:[{date:'2026-12-29',day:0,completion:'partial',seconds:60},{date:'2026-12-30',day:0,completion:'complete',seconds:90}]};
+ const valid=cwWeekFactModel(c,'2026-12-28','2026-12-30',{strength:{state:'locked'},hyrox:h});
+ const changed=cwWeekFactModel(c,'2026-12-28','2026-12-30',{strength:{state:'error'},hyrox:{...h,planId:'old'}});
+ return {valid,changed}
+ })())`));
+ assert.equal(m.valid.done,1);assert.equal(m.valid.unknown,1);assert.equal(m.valid.percent,33);
+ assert.deepEqual(m.valid.rows.slice(0,3).map(x=>x.items[0].state),['locked','partial','done']);
+ assert.equal(m.changed.done,0);assert.equal(m.changed.unknown,3);
+});
+test('plan/fact loads only selected authorized client and ignores late replies after switching clients',async()=>{
+ const {ctx,root,run,actions}=fixture(),calls=[],pending=[];
+ ctx.tg={initData:'signed'};ctx.appFetch=async(_,opts)=>{const b=JSON.parse(opts.body);calls.push(b);return new Promise(resolve=>pending.push(resolve))};
+ run("model.clients[0].strengthShared=true;model.clients[0].coachWeeks=[{start:'2026-12-28',entries:[{kind:'strength',day:0,title:'Ноги'}]}];openCoachClient(model.clients[0].code)");
+ find(root,'План / факт недели').click();assert.equal(calls.length,1);assert.equal(calls[0].code,'a000000000000001');
+ run("openCoachClient(model.clients[1].code,'weekfact')");
+ pending[0]({ok:true,json:async()=>({sessions:[{date:'2026-12-28',exercises:[{name:'Присед',sets:[{weight:99,reps:10}]}]}]})});
+ await new Promise(r=>setImmediate(r));assert.ok(has(root,'Нет назначенных тренировок'));assert.equal(has(root,'99 кг × 10'),false);
+ assert.equal(actions.length,0);
+ find(root,'Редактировать программу').click();assert.equal(run('coachEditor.op'),'weekplan');assert.equal(run('coachEditor.start'),'2026-12-28');
+});
+test('plan/fact checks only needed permitted directions and avoids a write when changing week',async()=>{
+ const {ctx,root,run,actions}=fixture(),calls=[];
+ ctx.tg={initData:'signed'};ctx.appFetch=async(_,opts)=>{calls.push(JSON.parse(opts.body));return {ok:true,json:async()=>({sessions:[]})}};
+ run("model.clients[0].trainingPlan.days[0].exercises=[{name:'Присед',sets:2}];model.clients[0].coachWeeks=[{start:'2026-12-28',entries:[{kind:'strength',day:0,title:'Ноги'}]}];openCoachClient(model.clients[0].code,'weekfact')");
+ assert.ok(has(root,'Нет доступа'));assert.equal(calls.length,0);
+ find(root,'Проверить данные').click();await new Promise(r=>setImmediate(r));assert.equal(calls.length,1);assert.equal(calls[0].action,'coach_strength_progress');
+ assert.ok(has(root,'Нет записи'));find(root,'Следующая неделя').click();assert.ok(has(root,'Нет назначенных тренировок'));assert.equal(calls.length,1);assert.equal(actions.length,0);
+});

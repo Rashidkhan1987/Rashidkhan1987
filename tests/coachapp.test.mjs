@@ -495,11 +495,15 @@ test('athlete HYROX details require separate revocable permission and never cont
  const {db}=fake();await clubUpdate({callback_query:{id:'x',data:'club:join',from:{id:1},message:{chat:{type:'private',id:1},message_id:1}}},token,{db,send:async()=>({}),adminId:99});
  const code=(await coachDashboard(token,99,db)).clients[0].code;
  const row=await db.read(clubPath(token)),date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Sakhalin',year:'numeric',month:'2-digit',day:'2-digit'}).format(Date.now());
- row.profile.members[code].hyrox=[{date,benchmark:'push',seconds:100,load:50,text:'private'},{date,benchmark:'push',seconds:90,load:60,text:'private'}];await db.write(clubPath(token),row.profile,row.etag);
+ row.profile.members[code].hyroxPlan={id:'current-plan',title:'План',days:[{title:'День',blocks:[{name:'Бег',unit:'meters',amount:1000,rounds:1,load:null}]}]};
+ row.profile.members[code].hyrox=[{date,benchmark:'push',seconds:100,load:50,text:'private'},{date,benchmark:'push',seconds:90,load:60,text:'private'},
+ {date,benchmark:'plan',planId:'old-plan',dayIndex:0,title:'День',completion:'complete',seconds:80,text:'private'},
+ {date,benchmark:'plan',planId:'current-plan',dayIndex:0,title:'День',completion:'partial',seconds:60,text:'private'},
+ {date,benchmark:'plan',planId:'current-plan',dayIndex:0,title:'День',completion:'complete',seconds:90,text:'private'}];await db.write(clubPath(token),row.profile,row.etag);
  await assert.rejects(coachAthleteProgress(token,99,{code,mode:'hyrox'},db),{status:403});
  await communityAction(token,1,'community_coach_hyrox',{enabled:true,confirm:true},{db});
  const result=await coachAthleteProgress(token,99,{code,mode:'hyrox'},db);
- assert.equal(result.results.length,2);assert.notEqual(result.results[0].key,result.results[1].key);assert.ok(!JSON.stringify(result).includes('private'));
+ assert.equal(result.results.length,2);assert.notEqual(result.results[0].key,result.results[1].key);assert.ok(!JSON.stringify(result).includes('private'));assert.equal(result.planId,'current-plan');assert.deepEqual(result.planResults,[{date,day:0,completion:'partial',seconds:60},{date,day:0,completion:'complete',seconds:90}]);
  await assert.rejects(coachAthleteProgress(token,99,{code,mode:'body'},db),{status:403});
  await communityAction(token,1,'community_coach_hyrox',{enabled:false,confirm:true},{db});
  await assert.rejects(coachAthleteProgress(token,99,{code,mode:'hyrox'},db),{status:403});
