@@ -88,10 +88,10 @@ test('shared weights are read only through the client-specific endpoint and a la
  pending.shift()({ok:true,json:async()=>({sessions:[]})});pending.shift()({ok:true,json:async()=>({sessions:[]})});await new Promise(r=>setImmediate(r));assert.equal(drawn.length,1);
  run('leaveCoachProgress()');assert.equal(root.children.length,0);assert.equal(run('coachClientTab'),'overview');
 });
-test('four-week progress uses recorded weights and marked bookings, excludes pending and future dates',()=>{
+test('monthly progress uses recorded weights and marked bookings, excludes pending and future dates',()=>{
  const {run}=fixture();
  const m=JSON.parse(run(`JSON.stringify(coachProgressOverviewModel({visits:[{date:'2026-12-02'}],slots:[{date:'2026-12-03',state:'attended'},{date:'2026-12-04',state:'missed'},{date:'2026-12-05',state:'pending'}]},[{date:'2026-12-03',exercises:[{name:'Жим',sets:[{weight:30,reps:5}]}]},{date:'2026-12-20',exercises:[{name:'Жим',sets:[{weight:35,reps:5}]}]},{date:'2026-12-29',exercises:[]}],'2026-12-28'))`));
- assert.equal(m.days.length,28);assert.equal(m.first,'2026-12-01');assert.equal(m.attendance,50);assert.equal(m.count,2);assert.equal(m.pending,1);assert.equal(m.days.filter(x=>x.active).length,3);assert.equal(m.series[0].points.at(-1).value,35);
+ assert.equal(m.days.length,30);assert.equal(m.first,'2026-11-29');assert.equal(m.attendance,50);assert.equal(m.count,2);assert.equal(m.pending,1);assert.equal(m.days.filter(x=>x.active).length,3);assert.equal(m.series[0].points.at(-1).value,35);
  const hidden=JSON.parse(run("JSON.stringify(coachProgressOverviewModel(null,null,'2026-12-28'))"));assert.equal(hidden.count,null);assert.equal(hidden.attendance,null);assert.equal(hidden.visits,null);assert.equal(hidden.series.length,0);
 });
 test('progress overview opens read-only analysis and programme links, without sending an AI request',async()=>{
@@ -641,4 +641,52 @@ test('queued live session cannot sync after grant change or signed-account chang
  find(root,'Сохранить и к клиентам').click();ctx.navigator.onLine=true;ctx.tg.initData='different';
  await run('coachLiveSyncPending()');assert.equal(calls,0);assert.equal(disk.size,1);
  ctx.tg.initData='signed';run("model.clients[0].journalGrant=null");await run('coachLiveSyncPending()');assert.equal(calls,0);assert.equal(disk.size,0);
+});
+
+test('monthly records use older history as baseline and do not count first result or future training',()=>{
+ const {run}=fixture();
+ const m=JSON.parse(run(`JSON.stringify(coachProgressOverviewModel(null,[
+ {date:'2026-11-02',exercises:[{name:'Жим',sets:[{weight:40,reps:10}]},{name:'Тяга',sets:[{weight:70,reps:5}]}]},
+ {date:'2026-12-01',exercises:[{name:'жим',sets:[{weight:45,reps:8}]},{name:'Тяга',sets:[{weight:65,reps:5}]},{name:'Присед',sets:[{weight:50,reps:10}]}]},
+ {date:'2026-12-15',exercises:[{name:'Жим',sets:[{weight:42,reps:8}]}]},
+ {date:'2026-12-29',exercises:[{name:'Жим',sets:[{weight:100,reps:5}]}]}
+ ],'2026-12-28'))`));
+ assert.equal(m.count,2);assert.equal(m.newRecords,1);
+ assert.equal(m.records.find(r=>r.name.toLowerCase()==='жим').value,45);
+ assert.equal(m.series.find(r=>r.name.toLowerCase()==='жим').points.at(-1).value,42);
+ assert.equal(m.records.find(r=>r.name==='Тяга').newInPeriod,false);
+ assert.equal(m.records.find(r=>r.name==='Присед').newInPeriod,false);
+});
+test('session comparison keeps same-date workouts separate, merges same exercise and compares only actual common sets',()=>{
+ const {run,ctx}=fixture();
+ ctx.resolveExercise=n=>/жим/i.test(n)?{id:'bench',name:'Жим штанги'}:null;
+ const result=JSON.parse(run(`JSON.stringify((()=>{
+ const rows=cpSavedSessions([
+ {date:'2026-12-20',exercises:[{name:'Жим',sets:[{weight:40,reps:10},{weight:45,reps:5}]},{name:'жим лёжа',sets:[{weight:45,reps:6}]},{name:'Присед',sets:[{weight:60,reps:5}]},{name:'Планка',sets:[{weight:0,reps:5}]}]},
+ {date:'2026-12-20',exercises:[{name:'Жим лёжа',sets:[{weight:50,reps:4}]},{name:'Тяга',sets:[{weight:70,reps:5}]},{name:'Планка',sets:[{weight:0,reps:6}]}]},
+ {date:'2026-12-29',exercises:[]}
+ ],'2026-12-28');return {labels:rows.map(x=>x.label),comparison:cpSessionComparison(rows[0],rows[1])}
+ })())`));
+ assert.deepEqual(result.labels,['20.12.2026 · №1','20.12.2026 · №2']);
+ assert.equal(result.comparison.length,2);const j=result.comparison[0];
+ assert.equal(j.name,'Жим штанги');assert.equal(j.before.weight,45);assert.equal(j.before.bestReps,6);assert.equal(j.before.sets,3);assert.equal(j.before.reps,21);assert.equal(j.after.weight,50);assert.equal(j.delta,5);assert.equal(result.comparison[1].delta,0);
+});
+test('coach weight cards change graph and comparison uses already authorized data without extra requests',async()=>{
+ const {root,run,ctx,actions}=fixture(),calls=[];
+ const diary=[{date:'2026-12-11',exercises:[{name:'Жим',sets:[{weight:40,reps:8}]},{name:'Тяга',sets:[{weight:60,reps:8}]}]},{date:'2026-12-20',exercises:[{name:'Жим',sets:[{weight:45,reps:6}]},{name:'Тяга',sets:[{weight:70,reps:8}]}]}];
+ ctx.tg={initData:'signed'};ctx.appFetch=async(_,opts)=>{const b=JSON.parse(opts.body);calls.push(b);return {ok:true,json:async()=>b.mode==='attendance'?{visits:[],slots:[]}:{sessions:diary}}};
+ run("model.clients[0].strengthShared=true;openCoachClient(model.clients[0].code,'progress')");
+ await new Promise(r=>setImmediate(r));
+ const metrics=all(root,n=>n.className==='cp-metric');assert.equal(metrics[0].children[1].textContent,'2');assert.equal(metrics[1].children[1].textContent,'2');
+ const row=all(root,n=>n.className==='cp-weight-row').find(n=>n.children[0].children[0].textContent==='Тяга');row.click();
+ assert.equal(all(root,n=>n.className==='cp-last')[0].textContent,'70 кг');assert.equal(row.children[1].textContent,'+10 кг');
+ find(root,'Сравнение тренировок').click();assert.equal(all(root,n=>n.className==='cp-compare-row').length,2);
+ const first=all(root,n=>n.attributes['aria-label']==='Первая тренировка')[0];first.value='1';first.listeners.change();assert.ok(has(root,'Выбери две разные тренировки.'));
+ assert.equal(calls.length,2);assert.equal(actions.length,0);
+});
+test('no weight consent never displays a comparison or invented zero records',async()=>{
+ const {root,run,ctx}=fixture(),calls=[];
+ ctx.tg={initData:'signed'};ctx.appFetch=async(_,opts)=>{calls.push(JSON.parse(opts.body));return {ok:true,json:async()=>({visits:[],slots:[]})}};
+ run("openCoachClient(model.clients[0].code,'progress')");await new Promise(r=>setImmediate(r));
+ assert.equal(calls.length,1);assert.equal(find(root,'Сравнение тренировок'),undefined);assert.equal(all(root,n=>n.className==='cp-metric')[1].children[1].textContent,'—');
 });

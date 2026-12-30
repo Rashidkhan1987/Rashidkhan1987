@@ -863,44 +863,126 @@ function renderRunningAthlete(root,c){
   athleteSeries(out,[...groups.values()],{format:athleteTime,lower:true});out.append(el('p','Время сравнивается только на одинаковой фактической дистанции. Данные из беговых записей тренера, не из Garmin.','muted'));
  });
 }
-// Four-week overview is read-only; use the same permission-checked endpoints
-// as the detailed views and never infer a missed workout from an empty diary.
+// Overview uses only permission-checked saved diary results, never prescribed loads.
 function coachProgressOverviewModel(attendance,sessions,today){
- const first=new Date(Date.parse(today+'T00:00:00Z')-27*dayms).toISOString().slice(0,10);
+ const first=new Date(Date.parse(today+'T00:00:00Z')-29*dayms).toISOString().slice(0,10);
  const within=d=>typeof d==='string'&&d>=first&&d<=today;
  const visitDates=new Set((attendance?.visits||[]).map(x=>x.date).filter(within));
  const slots=(attendance?.slots||[]).filter(x=>within(x.date));
  const attended=slots.filter(x=>x.state==='attended').length,missed=slots.filter(x=>x.state==='missed').length;
  const diary=sessions===null?null:sessions.filter(x=>within(x.date));
- const model=diary===null?null:strengthProgressModel(diary,today,28);
+ // Include earlier saved history to distinguish a true new maximum from
+ // the first result of the current month.
+ const model=sessions===null?null:strengthProgressModel(sessions,today,30,strengthProgressExercise);
  const active=new Set([...visitDates,...slots.filter(x=>x.state==='attended').map(x=>x.date),...(diary||[]).map(x=>x.date)]);
- const days=Array.from({length:28},(_,i)=>{const date=new Date(Date.parse(first+'T00:00:00Z')+i*dayms).toISOString().slice(0,10);return {date,active:active.has(date)}});
- return {first,today,days,count:model?.count??null,series:model?.series||[],attendance:attendance&&attended+missed?Math.round(100*attended/(attended+missed)):null,visits:attendance?attendance.visits.filter(x=>within(x.date)).length:null,pending:slots.filter(x=>x.state==='pending').length};
+ const days=Array.from({length:30},(_,i)=>{const date=new Date(Date.parse(first+'T00:00:00Z')+i*dayms).toISOString().slice(0,10);return {date,active:active.has(date)}});
+ return {first,today,days,count:model?.count??null,newRecords:model?.newRecords??null,records:model?.records||[],series:model?.series||[],attendance:attendance&&attended+missed?Math.round(100*attended/(attended+missed)):null,visits:attendance?attendance.visits.filter(x=>within(x.date)).length:null,pending:slots.filter(x=>x.state==='pending').length};
+}
+const cpFmt=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:2});
+const cpDelta=n=>(n>0?'+':'')+cpFmt(n);
+const cpWeightChange=points=>points.length>1?Math.round((points.at(-1).value-points[0].value)*100)/100:null;
+function cpSavedSessions(sessions,today){
+ // The existing API returns chronological sessions without private titles or IDs.
+ // Keep separate workouts on the same day separate and label their ordinal.
+ const items=sessions.filter(s=>typeof s?.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s.date)&&s.date<=today&&Array.isArray(s.exercises)).sort((a,b)=>a.date.localeCompare(b.date));
+ const counts=new Map(),seen=new Map();
+ for(const s of items)counts.set(s.date,(counts.get(s.date)||0)+1);
+ return items.map(s=>{const ordinal=(seen.get(s.date)||0)+1;seen.set(s.date,ordinal);return {date:s.date,label:s.date.split('-').reverse().join('.')+(counts.get(s.date)>1?' · №'+ordinal:''),exercises:s.exercises}});
+}
+function cpSessionComparison(a,b){
+ const summarize=s=>{
+  const groups=new Map();
+  for(const e of s?.exercises||[]){
+   if(typeof e?.name!=='string'||!e.name.trim()||!Array.isArray(e.sets))continue;
+   const actual=e.sets.filter(v=>Number.isFinite(v?.weight)&&v.weight>=0&&Number.isInteger(v.reps)&&v.reps>0);
+   if(!actual.length)continue;
+   const {id,name}=strengthProgressExercise(e.name),g=groups.get(id)||{id,name,weight:0,reps:0,sets:0,bestReps:0};
+   for(const v of actual){if(v.weight>g.weight){g.weight=v.weight;g.bestReps=v.reps}else if(v.weight===g.weight)g.bestReps=Math.max(g.bestReps,v.reps);g.sets++;g.reps+=v.reps}
+   groups.set(id,g);
+  }
+  return groups;
+ };
+ const left=summarize(a),right=summarize(b);
+ return [...left.values()].filter(x=>right.has(x.id)).map(x=>{const y=right.get(x.id);return {name:x.name,before:x,after:y,delta:Math.round((y.weight-x.weight)*100)/100}});
+}
+function renderCoachSessionComparison(panel,sessions,today){
+ const items=cpSavedSessions(sessions,today);
+ panel.replaceChildren(el('h3','Сравнение тренировок'));
+ if(items.length<2){panel.append(el('p','Нужны минимум две сохранённые тренировки.','muted'));return}
+ const inputs=el('div',undefined,'cp-compare-inputs'),before=el('select'),after=el('select');
+ for(const [label,select] of [['Первая тренировка',before],['Вторая тренировка',after]]){
+  select.setAttribute('aria-label',label);
+  items.forEach((s,i)=>{const o=el('option',s.label);o.value=String(i);select.append(o)});
+  const field=el('label',label);field.append(select);inputs.append(field);
+ }
+ before.value=String(items.length-2);after.value=String(items.length-1);
+ const result=el('div',undefined,'cp-comparison-results');
+ const paint=()=>{
+  if(before.value===after.value){result.replaceChildren(el('p','Выбери две разные тренировки.','muted'));return}
+  const rows=cpSessionComparison(items[Number(before.value)],items[Number(after.value)]);
+  if(!rows.length){result.replaceChildren(el('p','Нет общих упражнений. Выбери другие тренировки.','muted'));return}
+  result.replaceChildren();
+  const head=el('div',undefined,'cp-compare-head');head.append(el('small','Первая'),el('small','Вторая'),el('small','Δ вес'));result.append(head);
+  for(const r of rows){
+   const row=el('article',undefined,'cp-compare-row'),values=el('div',undefined,'cp-compare-values');
+   const value=x=>{const cell=el('div');cell.append(el('strong',cpFmt(x.weight)+' кг × '+x.bestReps),el('small',x.sets+' подх. · '+x.reps+' повт.'));return cell};
+   const delta=el('strong',cpDelta(r.delta)+' кг','cp-change '+(r.delta>0?'up':r.delta<0?'down':'flat'));
+   values.append(value(r.before),value(r.after),delta);row.append(el('strong',r.name),values);result.append(row);
+  }
+  result.append(el('small','Максимальный записанный вес и повторы в лучшем подходе. Сравниваются только одинаковые упражнения; изменение веса не равно оценке силы.','muted'));
+ };
+ before.addEventListener('change',paint);after.addEventListener('change',paint);
+ panel.append(inputs,result,el('small','По доступному дневнику (до 60 тренировок).','muted'));paint();
 }
 function renderCoachProgressOverview(root,c,attendance,sessions,{failed=false,strengthDenied=false,retry}={}){
- const today=dayKey(Date.now()),model=coachProgressOverviewModel(attendance,sessions,today),fmt=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:2});
+ const today=dayKey(Date.now()),model=coachProgressOverviewModel(attendance,sessions,today);
  const metric=(label,value)=>{const x=el('div',undefined,'cp-metric');x.append(el('span',label),el('strong',value));return x};
- const stats=el('div',undefined,'cp-metrics'),count=metric('Силовые записи',model.count===null?'—':String(model.count)),visit=metric('Посещаемость',model.attendance===null?'—':model.attendance+'%'),delta=metric('Динамика веса','—');
- stats.append(count,visit,delta);
- const chart=el('article',undefined,'cp-panel'),plot=el('div',undefined,'cp-plot');
- chart.append(el('h3','Рабочие веса'));
+ const stats=el('div',undefined,'cp-metrics');
+ stats.append(metric('Силовые тренировки',model.count===null?'—':String(model.count)),metric('Новые личные рекорды',model.newRecords===null?'—':String(model.newRecords)));
+ const chart=el('article',undefined,'cp-panel cp-weight-chart'),plot=el('div',undefined,'cp-plot');
+ chart.append(el('h3','Динамика веса'));
+ const weights=el('article',undefined,'cp-panel cp-weights'),list=el('div',undefined,'cp-weight-list');
+ const nodes=[el('p','Последние 30 дней · '+strengthProgressDate(model.first)+' — '+strengthProgressDate(today),'cp-period'),stats];
  if(model.series.length){
   const select=el('select');select.setAttribute('aria-label','Упражнение для графика');
   model.series.forEach((x,i)=>{const opt=el('option',x.name);opt.value=String(i);select.append(opt)});select.value='0';
-  const draw=()=>{const x=model.series[Number(select.value)]||model.series[0],points=x.points,change=Math.round((points.at(-1).value-points[0].value)*100)/100;
-   delta.children[1].textContent=points.length>1?(change>0?'+':'')+fmt(change)+' кг':'—';
-   plot.replaceChildren(el('strong',fmt(points.at(-1).value)+' кг','cp-last'),el('small',points.length>1?'Первый → последний максимум за период':'Только одна запись — сравнивать пока не с чем.','muted'));
+  let showAll=false;
+  const paintRows=()=>{
+   list.replaceChildren();
+   model.series.slice(0,showAll?undefined:5).forEach((x,i)=>{
+    const points=x.points,change=cpWeightChange(points),row=btn(undefined,()=>{select.value=String(i);draw();chart.scrollIntoView?.({block:'nearest',behavior:'auto'})},'cp-weight-row');
+    row.setAttribute('aria-pressed',String(Number(select.value)===i));
+    const meta=el('span',undefined,'cp-weight-meta');meta.append(el('span',x.name),el('strong',cpFmt(points.at(-1).value)+' кг'));
+    row.append(meta,el('span',change===null?'—':cpDelta(change)+' кг','cp-change '+(change>0?'up':change<0?'down':'flat')),el('span','›','cp-chevron'));list.append(row);
+   });
+   if(model.series.length>5)list.append(btn(showAll?'Свернуть':'Все упражнения · '+model.series.length,()=>{showAll=!showAll;paintRows()},'secondary'));
+  };
+  const draw=()=>{
+   const x=model.series[Number(select.value)]||model.series[0],points=x.points,last=points.at(-1),change=cpWeightChange(points);
+   const top=el('div',undefined,'cp-chart-top');top.append(el('strong',cpFmt(last.value)+' кг','cp-last'));
+   if(change!==null){const percent=Math.round(change/points[0].value*1000)/10;top.append(el('span',cpDelta(percent)+'%','cp-change '+(change>0?'up':change<0?'down':'flat')))}
+   plot.replaceChildren(top,el('small',change===null?'Одна запись — сравнивать пока не с чем.':'Первый → последний максимум за период','muted'));
    if(typeof document.createElementNS==='function')plot.append(strengthProgressSvg(points,{label:x.name}));
-   plot.append(el('small',points[0].date.slice(5).split('-').reverse().join('.')+' — '+points.at(-1).date.slice(5).split('-').reverse().join('.'),'muted'));
-  };select.addEventListener('change',draw);chart.append(select,plot);draw();
- }else chart.append(el('p',sessions===null?(strengthDenied?'Рабочие веса доступны с согласия клиента.':'Дневник пока недоступен.'):'За четыре недели нет сохранённых записей с весом.','muted'));
+   const axis=el('div',undefined,'cp-axis');axis.append(el('span',strengthProgressDate(points[0].date)),el('span',strengthProgressDate(last.date)));plot.append(axis);paintRows();
+  };
+  select.addEventListener('change',draw);chart.append(select,plot);weights.append(el('h3','Рабочие веса'),list);draw();nodes.push(chart,weights);
+ }else{chart.append(el('p',sessions===null?(strengthDenied?'Рабочие веса доступны с согласия клиента.':'Дневник пока недоступен.'):'За последние 30 дней нет сохранённых записей с отягощением.','muted'));nodes.push(chart)}
+ if(sessions!==null){
+  const comparison=el('article',undefined,'cp-panel cp-compare'),toggle=btn('Сравнение тренировок',()=>{
+   comparison.hidden=!comparison.hidden;toggle.setAttribute('aria-expanded',String(!comparison.hidden));
+   if(!comparison.hidden){renderCoachSessionComparison(comparison,sessions,today);comparison.scrollIntoView?.({block:'nearest',behavior:'auto'})}
+  },'primary');comparison.hidden=true;toggle.setAttribute('aria-expanded','false');nodes.push(toggle,comparison);
+  const recent=model.records.filter(r=>r.newInPeriod);
+  if(recent.length){const records=el('details',undefined,'cp-details cp-records');records.append(el('summary','Новые личные рекорды · '+recent.length));
+   for(const r of recent){const row=el('div',undefined,'cp-record-row');row.append(el('span',r.name),el('strong',cpFmt(r.value)+' кг'),el('small',strengthProgressDate(r.date)));records.append(row)}nodes.push(records)}
+  nodes.push(el('small','Рекорд — улучшение прежнего максимума по упражнению в доступном дневнике, до 60 тренировок. Первый результат не считается новым рекордом.','muted'));
+ }
  const calendar=el('article',undefined,'cp-panel'),grid=el('div',undefined,'cp-calendar');
- calendar.append(el('h3','Активность · 4 недели'));
+ calendar.append(el('h3','Активность · 30 дней'),el('p',model.attendance===null?'Посещаемость: —':'Посещаемость: '+model.attendance+'%','cp-attendance'));
  for(const d of model.days){const dot=el('span',String(Number(d.date.slice(-2))),d.active?'cp-day active':'cp-day');dot.setAttribute('aria-label',d.date+(d.active?' · есть отметка':' · нет данных об активности'));grid.append(dot)}
- calendar.append(grid,el('small','Зелёный — посещение или запись в силовом дневнике. Пустой день не означает пропуск.','muted'));
- const detail=el('small',model.visits===null?'Посещения недоступны.':('Посещений: '+model.visits+' · без отметки: '+model.pending+'. Процент только среди подтверждённых и пропущенных записей.'),'muted');
+ calendar.append(grid,el('small','Зелёный — посещение или запись в силовом дневнике. Пустой день не означает пропуск.','muted'),el('small',model.visits===null?'Посещения недоступны.':('Посещений: '+model.visits+' · без отметки: '+model.pending+'. Процент только среди подтверждённых и пропущенных записей.'),'muted'));
  const ai=el('article',undefined,'cp-panel cp-ai');ai.append(el('h3','✦ GS AI COACH'),el('p','Анализ динамики и рекомендации тренеру.','muted'),btn('Проанализировать клиента',()=>clientSection('insights'),'primary'));
- const nodes=[el('p','Последние 28 дней · '+model.first.slice(5).split('-').reverse().join('.')+' — '+today.slice(5).split('-').reverse().join('.'),'cp-period'),stats,detail,chart,calendar,ai,btn('Редактировать программу',()=>clientSection('plans'),'secondary')];
+ nodes.push(calendar,ai,btn('Редактировать программу',()=>clientSection('plans'),'secondary'));
  if(failed||strengthDenied)nodes.push(btn(failed?'Обновить данные':'Проверить доступ',retry,'secondary'));
  root.replaceChildren(...nodes);
 }

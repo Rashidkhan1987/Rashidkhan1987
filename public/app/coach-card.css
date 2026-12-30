@@ -121,3 +121,41 @@
 #coach .cl-set-tools button{font-size:12px;min-height:44px;padding:5px}
 #coach .cl-workout>button,#coach .cl-exercise>button.primary{min-height:50px}
 #coach .cl-status:empty{display:none}
+
+/* Monthly coach progress: a compact overview, exercise cards and session comparison. */
+#coach .cp-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#coach .cp-metric{padding:14px 12px;min-height:80px;align-content:center;border-radius:16px;background:#222}
+#coach .cp-metric span{font-size:12px}
+#coach .cp-metric strong{font-size:clamp(27px,8vw,36px);letter-spacing:-.04em}
+#coach .cp-panel{margin:0;border-radius:16px;padding:14px}
+#coach .cp-panel[hidden]{display:none}
+#coach .cp-chart-top,#coach .cp-axis{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#coach .cp-axis{font-size:11px;color:#bbb;padding:0 4px 0 12%}
+#coach .cp-last{font-size:clamp(28px,8vw,38px);color:#fff;letter-spacing:-.04em}
+#coach .cp-weight-list,#coach .cp-comparison-results{display:grid;gap:7px;min-width:0}
+#coach .cp-panel .cp-weight-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;text-align:left;gap:8px;padding:11px;background:#282828;border:1px solid #383838;border-radius:11px;color:#fff;min-height:58px;box-sizing:border-box}
+#coach .cp-weight-row[aria-pressed=true]{border-color:#a58d16;background:#2d2919}
+#coach .cp-weight-meta{min-width:0;display:grid;gap:4px}
+#coach .cp-weight-meta>span{font-size:13px;overflow-wrap:anywhere}
+#coach .cp-weight-meta>strong{font-size:19px;line-height:1.1}
+#coach .cp-change{font-size:13px;white-space:nowrap;font-weight:750;font-variant-numeric:tabular-nums}
+#coach .cp-chart-top>.cp-change{border-radius:10px;background:#272727;padding:7px 9px}
+#coach .cp-change.up{color:#60df91}
+#coach .cp-change.down{color:#edbd77}
+#coach .cp-change.flat{color:#bdbdbd}
+#coach .cp-chevron{color:#ffd500;font-size:23px;line-height:1}
+#coach .cp-compare-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#coach .cp-compare-inputs label{display:grid;gap:5px;font-size:12px;min-width:0;color:#ddd}
+#coach :is(.cp-weight-chart,.cp-compare) select{width:100%;max-width:100%;min-width:0;min-height:44px;font-size:14px}
+#coach .cp-compare-row{display:grid;gap:8px;background:#252525;border-radius:11px;border:1px solid #363636;padding:10px;min-width:0}
+#coach .cp-compare-row>strong{font-size:14px;overflow-wrap:anywhere}
+#coach .cp-compare-head,#coach .cp-compare-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;align-items:center;gap:6px}
+#coach .cp-compare-head{padding:0 10px;color:#bbb}
+#coach .cp-compare-values>div{display:grid;gap:4px;min-width:0}
+#coach .cp-compare-values>div strong{font-size:13px;overflow-wrap:anywhere}
+#coach .cp-compare-values>div small{font-size:10px;color:#bbb;overflow-wrap:anywhere}
+#coach .cp-record-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;padding:8px 0;border-top:1px solid #393939}
+#coach .cp-record-row>span{font-size:13px;overflow-wrap:anywhere}
+#coach .cp-record-row>strong{color:#ffd500}
+#coach .cp-record-row>small{color:#aaa;grid-column:1/-1}
+#coach .cp-attendance{color:#e7e7e7;font-size:14px;font-weight:650}
