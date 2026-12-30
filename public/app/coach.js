@@ -73,7 +73,7 @@ async function refreshCoachInBackground(){
 async function loadCoach(){
  if(!data?.isOwner||!tg?.initData||coachBusy)return;
  if(coachData&&coachDataSession!==tg.initData)clearCoach();
- if(coachEditor&&coachData){if(coachEditor.op==='weekplan'&&!coachEditor.aiBusy)renderCoach();return;}
+ if(coachEditor&&coachData){if(coachEditor.op==='weekplan'&&!coachEditor.aiBusy||coachEditor.op==='live_session'&&!coachEditor.saveBusy)renderCoach();return;}
  const contact=typeof coachContactEntry!=='undefined'&&coachContactEntry;
  if(coachData&&!contact){
   if(coachRefreshSafe())renderCoach();
@@ -504,8 +504,104 @@ function quickCoachPayment(c){
 }
 function quickCoachPlan(c){coachClientTab='strength';coachEditor={op:'training_plan'};renderCoach()}
 function coachCloseEditor(go){
- if(!coachEditor||coachEditor.op==='weekplan'&&!coachEditor.dirty||['training_plan','hyrox_plan','template_strength','template_hyrox'].includes(coachEditor.op)&&coachEditor.draftSafe===true){go();return}
+ if(coachEditor?.op==='live_session'&&coachEditor.saveBusy){cs('Дождись подтверждения сохранения.');return}
+ if(coachEditor?.op==='live_session'&&coachEditor.pending){confirmCoach('Подтверждение сохранения не получено. Запись могла сохраниться. Лучше повторить этот же запрос; выйти из тренировки?',go);return}
+ if(!coachEditor||coachEditor.op==='live_session'&&(coachEditor.phase==='choose'||coachEditor.saved)||coachEditor.op==='weekplan'&&!coachEditor.dirty||['training_plan','hyrox_plan','template_strength','template_hyrox'].includes(coachEditor.op)&&coachEditor.draftSafe===true){go();return}
  confirmCoach('Закрыть редактор без сохранения последних изменений?',go);
+}
+// A trainer's live strength session is a separate in-memory draft. Only
+// explicitly checked sets are appended to the client's personal diary.
+const clSetValid=x=>String(x.weight??'').trim()!==''&&String(x.reps??'').trim()!==''&&Number.isFinite(Number(x.weight))&&Number(x.weight)>=0&&Number(x.weight)<=1000&&Math.abs(Number(x.weight)*100-Math.round(Number(x.weight)*100))<1e-6&&Number.isInteger(Number(x.reps))&&Number(x.reps)>=1&&Number(x.reps)<=100;
+function clExercise(x={}){return {name:x.name||'',sets:Array.from({length:Math.min(10,Math.max(1,Number(x.sets)||3))},()=>({weight:x.weight??'',reps:x.reps??'',done:false}))}}
+function clRows(st){return st.rows.filter(x=>x.sets.some(v=>v.done)).map(x=>({name:x.name.trim(),sets:x.sets.filter(v=>v.done).map(v=>({weight:Number(v.weight),reps:Number(v.reps)}))}))}
+const clCount=st=>st.rows.reduce((n,x)=>n+x.sets.filter(v=>v.done).length,0);
+const clTotal=st=>st.rows.reduce((n,x)=>n+x.sets.length,0);
+const clNameKey=n=>{const e=typeof resolveExercise==='function'?resolveExercise(n):null;return e?.id||String(n||'').trim().toLocaleLowerCase('ru').replace(/ё/g,'е')};
+function coachLiveOpen(c){
+ if(c.manual){cs('Для записи в личный дневник клиент должен быть подключён через Telegram.');return}
+ coachEditor={op:'live_session',phase:'choose',code:c.code,grant:c.journalGrant||null,rows:[],active:0};renderCoach();
+}
+function coachLiveEditor(c){
+ const st=coachEditor,wrap=el('div',undefined,'cl-workout'),status=el('p',undefined,'muted cl-status'),generation=coachProgressGeneration;
+ const current=()=>data?.isOwner&&coachEditor===st&&coachClient===c.code&&coachVisible()&&generation===coachProgressGeneration;
+ if(!st.grant){
+  wrap.append(el('h3','Нужно разрешение клиента'),el('p','Клиенту нужно открыть Профиль → Достижения и сводка тренеру → Запись тренировок тренером, затем разрешить запись. Это отдельное разрешение, не доступ к старым тренировкам.','muted'),btn('Проверить разрешение',async()=>{if(await coachRequest('coach_dashboard')&&current()){const fresh=coachData.clients.find(x=>x.code===c.code);if(fresh)coachLiveOpen(fresh)}},'primary'));return wrap;
+ }
+ const days=c.trainingPlan?planDays(c.trainingPlan):[];
+ if(st.phase==='choose'){
+  const select=el('select'),title=el('label','Выбери день программы');select.setAttribute('aria-label','День персональной тренировки');
+  const manual=el('option','Составить вручную');manual.value='manual';select.append(manual);days.forEach((x,i)=>{const opt=el('option',x.title);opt.value=String(i);select.append(opt)});
+  const today=dayKey(Date.now()),week=(c.coachWeeks||[]).find(w=>w.start===cwMonday(today)),assigned=week?.entries?.[Math.round((Date.parse(today)-Date.parse(week.start))/dayms)];
+  select.value=assigned?.kind==='strength'&&assigned.available!==false&&days[assigned.day]?String(assigned.day):days.length?'0':'manual';title.append(select);
+  wrap.append(title,el('p','Сохраняются только подтверждённые подходы. План и абонемент не изменяются.','muted'),btn('Начать тренировку',()=>{if(!current())return;const d=select.value==='manual'?null:days[Number(select.value)];st.phase='active';st.id=nonce();st.date=today;st.started=Date.now();st.title=d?.title||'Персональная тренировка';st.rows=(d?.exercises||[]).slice(0,12).map(clExercise);st.active=0;renderCoach()},'primary'));return wrap;
+ }
+ if(st.saved){wrap.append(el('h2','✓ Тренировка сохранена'),el('p',st.title+' · '+clCount(st)+' подходов'),el('p','Результат в дневнике клиента. Списание занятия не выполнено.','muted'),btn('Перейти к отметке посещения',()=>{coachEditor=null;clientSection('schedule')},'secondary'),btn('Вернуться в карточку',()=>{coachEditor=null;clientSection('overview')},'primary'));return wrap}
+ let history=[],historyEpoch=0,historyStatus=c.strengthShared?'Загрузка прошлых весов…':'Просмотр прошлых весов закрыт клиентом.';
+ const prior=name=>{const k=clNameKey(name);for(const s of history.slice().reverse())for(const e of s.exercises||[])if(clNameKey(e.name)===k&&e.sets?.length)return {date:s.date,sets:e.sets};return null};
+ const list=el('div',undefined,'cl-list'),count=el('strong'),bar=el('div',undefined,'cl-bar-fill'),timer=el('strong',undefined,'cl-time'),metrics=el('div',undefined,'cl-metrics'),progress=el('div',undefined,'cl-bar');
+ progress.append(bar);metrics.append(el('div',undefined,'cl-time-wrap'),el('div',undefined,'cl-count-wrap'));metrics.children[0].append(el('small','Время тренировки'),timer);metrics.children[1].append(el('small','Упражнения'),count);
+ const tick=()=>{const n=Math.max(0,Math.floor((Date.now()-st.started)/1000));timer.textContent=Math.floor(n/60)+':'+String(n%60).padStart(2,'0')};tick();
+ st.stopTimer?.();if(typeof setInterval==='function'){const interval=setInterval(()=>{if(!current()){clearInterval(interval);return}tick()},1000);st.stopTimer=()=>clearInterval(interval)}
+ const title=el('input');title.value=st.title;title.maxLength=80;title.setAttribute('aria-label','Название тренировки');title.addEventListener('input',()=>{if(!st.pending)st.title=title.value});
+ function update(){const done=st.rows.filter(x=>x.sets.length&&x.sets.every(v=>v.done)).length;count.textContent=done+' / '+st.rows.length;bar.style.setProperty('width',(st.rows.length?done/st.rows.length*100:0)+'%')}
+ function chooseExercise(replace=null){
+  if(st.pending||!current())return;
+  const use=items=>{if(!current()||st.pending)return false;
+   if(replace!==null){const row=st.rows[replace];if(!row||row.sets.some(x=>x.done))return false;st.rows[replace]=clExercise({name:items[0].name,sets:row.sets.length})}
+   else{for(const x of items){if(st.rows.length>=12||clTotal(st)+1>40)break;st.rows.push(clExercise({name:x.name,sets:Math.min(3,40-clTotal(st))}))}st.active=st.rows.length-1}paint();return true};
+  if(typeof openExerciseSelection==='function')openExerciseSelection({limit:replace===null?Math.min(12-st.rows.length,Math.floor((40-clTotal(st))/3)||1):1,single:replace!==null,allowCustom:true,title:replace!==null?'Заменить упражнение':'Добавить упражнение',onApply:use});
+  else if(replace===null&&st.rows.length<12&&clTotal(st)<40){st.rows.push(clExercise({sets:Math.min(3,40-clTotal(st))}));st.active=st.rows.length-1;paint()}
+ }
+ function paint(){
+  update();list.replaceChildren();title.disabled=!!st.pending;
+  if(st.pending){list.append(el('p','Запрос уже подготовлен. При повторе отправятся точно те же данные, без второй записи.','muted'));return}
+  st.rows.forEach((row,i)=>{
+   const panel=el('article',undefined,'cl-exercise'),header=el('div',undefined,'cl-exercise-head'),pick=btn(undefined,()=>{st.active=i;paint()},'cl-exercise-select'),label=el('span',undefined,'cl-exercise-title');
+   const e=typeof resolveExercise==='function'?resolveExercise(row.name):null;if(e&&typeof programView==='function'&&programView.thumbnail)header.append(programView.thumbnail(e,true));
+   label.append(el('strong',row.name||'Новое упражнение'),el('small',row.sets.filter(x=>x.done).length+' / '+row.sets.length+' подходов'));pick.append(label,el('span',row.sets.every(x=>x.done)?'✓':'›','cl-mark'));header.append(pick);panel.append(header);
+   if(i===st.active){
+    const previous=prior(row.name),pastLine=el('p',previous?'Прошлый результат: '+previous.sets.map(x=>x.weight+' кг × '+x.reps).join(' · '):historyStatus,'muted');panel.append(pastLine);
+    const name=el('input');name.value=row.name;name.maxLength=60;name.placeholder='Название упражнения';name.setAttribute('aria-label','Название упражнения '+(i+1));name.disabled=row.sets.some(x=>x.done);name.addEventListener('input',()=>{row.name=name.value;label.children[0].textContent=row.name||'Новое упражнение';const x=prior(row.name);pastLine.textContent=x?'Прошлый результат: '+x.sets.map(z=>z.weight+' кг × '+z.reps).join(' · '):historyStatus});panel.append(name);
+    const table=el('div',undefined,'cl-sets'),head=el('div',undefined,'cl-set-row cl-set-head');for(const x of ['№','Вес, кг','Повторы',''])head.append(el('small',x));table.append(head);
+    row.sets.forEach((set,j)=>{
+     const line=el('div',undefined,'cl-set-row'),weight=el('input'),reps=el('input'),mark=btn(set.done?'✓':'○',()=>{if(!current()||st.pending)return;if(!set.done&&(!row.name.trim()||!clSetValid(set))){status.textContent='Укажи название, фактический вес и повторения.';return}set.done=!set.done;status.textContent='';paint()},set.done?'cl-set-check checked':'cl-set-check');
+     line.append(el('span',String(j+1)));for(const [field,input] of [['weight',weight],['reps',reps]]){input.type='number';input.inputMode=field==='weight'?'decimal':'numeric';input.min=field==='weight'?0:1;input.max=field==='weight'?1000:100;input.step=field==='weight'?'.01':'1';input.value=set[field];input.setAttribute('aria-label',(field==='weight'?'Вес':'Повторы')+' · подход '+(j+1));input.addEventListener('input',()=>{set[field]=input.value;if(set.done){set.done=false;mark.textContent='○';mark.classList.toggle('checked',false);label.children[1].textContent=row.sets.filter(x=>x.done).length+' / '+row.sets.length+' подходов';update()}});line.append(input)}
+     mark.setAttribute('aria-label','Подход '+(j+1)+(set.done?' отмечен, отменить':' · отметить'));line.append(mark);table.append(line);
+    });panel.append(table);
+    if(previous&&row.sets.some(x=>!x.done&&String(x.weight??'')===''))panel.append(btn('Подставить прошлые веса',()=>{row.sets.forEach((x,j)=>{if(!x.done&&String(x.weight??'')==='')x.weight=previous.sets[Math.min(j,previous.sets.length-1)].weight});paint()},'secondary'));
+    const allDone=row.sets.every(x=>x.done);
+    panel.append(btn(allDone?'↶ Снять отметки упражнения':'✓ Завершить упражнение',()=>{if(!current()||st.pending)return;if(!allDone&&(!row.name.trim()||row.sets.some(x=>!clSetValid(x)))){status.textContent='Проверь вес и повторы всех подходов или отметь выполненные отдельно.';return}for(const x of row.sets)x.done=!allDone;status.textContent='';if(!allDone&&i+1<st.rows.length)st.active=i+1;paint()},'primary'));
+    const tools=el('div',undefined,'cl-set-tools');const plus=btn('＋ Подход',()=>{const prev=row.sets.at(-1);row.sets.push({weight:prev?.weight??'',reps:prev?.reps??'',done:false});paint()});plus.disabled=row.sets.length>=10||clTotal(st)>=40;
+    const minus=btn('− Подход',()=>{if(row.sets.length>1&&!row.sets.at(-1).done){row.sets.pop();paint()}});minus.disabled=row.sets.length<=1||row.sets.at(-1).done;
+    const replace=btn('Заменить',()=>chooseExercise(i)),remove=btn('Удалить упражнение',()=>confirmCoach('Удалить упражнение из текущего черновика?',()=>{if(current()&&!st.pending&&!row.sets.some(x=>x.done)){st.rows.splice(i,1);st.active=Math.max(0,i-1);paint()}}));replace.disabled=remove.disabled=row.sets.some(x=>x.done);tools.append(plus,minus,replace,remove);panel.append(tools);
+   }
+   list.append(panel);
+  });
+  const add=btn('＋ Добавить упражнение',()=>chooseExercise(),'secondary');add.disabled=st.rows.length>=12||clTotal(st)>=40;list.append(add);
+  if(typeof openExerciseSelection==='function'){const manual=btn('＋ Вручную',()=>{if(st.rows.length<12&&clTotal(st)<40){st.rows.push(clExercise({sets:Math.min(3,40-clTotal(st))}));st.active=st.rows.length-1;paint()}},'secondary');manual.disabled=add.disabled;list.append(manual)}
+ }
+ const submit=btn(st.pending?'Проверить сохранение':'Завершить тренировку',()=>{
+  if(!current()||st.saveBusy)return;
+  const send=async payload=>{
+   if(!current()||st.saveBusy)return;st.pending=payload;st.saveBusy=true;paint();submit.disabled=true;status.textContent='Сохраняем тренировку…';
+   try{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'coach_journal_save',...payload})}),out=await r.json();
+    if(!r.ok){if(r.status===400)st.pending=null;throw Error(out.error||'Не удалось сохранить.')}
+    if(out.saved!==true||out.id!==st.id)throw Error('Не получено подтверждение сохранения.');
+    st.saved=true;st.pending=null;coachDataAt=0;if(current()){st.stopTimer?.();renderCoach()}
+   }catch(e){if(current()){status.textContent=e.message||'Нет подтверждения сохранения. Повтори этот же запрос.';submit.textContent=st.pending?'Проверить сохранение':'Завершить тренировку';paint()}}
+   finally{st.saveBusy=false;if(current())submit.disabled=false}
+  };
+  if(st.pending)return send(st.pending);
+  const completed=clRows(st);if(!st.title.trim()||completed.length===0||completed.some(x=>!x.name)||st.rows.some(x=>x.sets.some(v=>v.done&&!clSetValid(v)))){status.textContent='Укажи название тренировки и отметь хотя бы один фактический подход.';return}
+  const payload={code:c.code,grant:st.grant,id:st.id,title:st.title.trim(),date:st.date,exercises:completed,confirm:true};
+  confirmCoach('Сохранить '+clCount(st)+' отмеченных подходов в дневнике клиента? Неотмеченные подходы не записываются. Абонемент не списывается.',()=>send(payload));
+ },'primary');submit.disabled=st.saveBusy===true;
+ wrap.append(metrics,progress,title,list,status,submit);paint();
+ st.clearHistory=()=>{historyEpoch++;history=[];historyStatus='Прошлые веса можно загрузить повторно при открытии.';st.stopTimer?.();if(coachEditor===st)paint()};
+ if(c.strengthShared&&typeof tg!=='undefined'&&tg?.initData&&typeof appFetch==='function'&&!st.pending){
+  (async()=>{const epoch=historyEpoch;try{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'coach_strength_progress',code:c.code})}),out=await r.json();if(!current()||historyEpoch!==epoch)return;if(!r.ok)throw Error(out.error);history=Array.isArray(out.sessions)?out.sessions:[];historyStatus='Нет предыдущих подходов.';if(!list.contains?.(document.activeElement))paint()}catch{if(current()&&historyEpoch===epoch){historyStatus='Прошлые веса недоступны.';paint()}}})();
+ }
+ return wrap;
 }
 function renderClientOverview(c,root){
  const profile=el('div',undefined,'coach-client-summary'),avatar=el('span',(c.name||'К').trim().slice(0,1).toUpperCase(),'coach-client-avatar'),name=el('div',undefined,'coach-client-identity');
@@ -521,6 +617,7 @@ function renderClientOverview(c,root){
  const quick=el('div',undefined,'coach-client-quick-grid');
  quick.append(attendance,btn(c.trainingPlan?'Редактировать силовые':'＋ Силовая программа',()=>quickCoachPlan(c),'coach-client-quick-tile'),btn('＋ Записать',()=>quickCoachBook(c),'coach-client-quick-tile'),btn(c.debt>0?'Записать оплату':'＋ Абонемент',()=>quickCoachPayment(c),'coach-client-quick-tile'));
  root.append(quick);
+ if(!c.manual)root.append(btn('Провести тренировку',()=>coachLiveOpen(c),'primary'));
  const shortcuts=el('div',undefined,'coach-client-shortcuts'),upcoming=clientUpcoming(c),planCount=Number(!!c.trainingPlan)+Number(!!c.hyroxPlan)+Number(!!c.runWorkouts?.length);
  shortcuts.append(clientLink('Программа тренировок',planCount?['','1 направление','2 направления','3 направления'][planCount]+' · редактирование':'Назначить план','plans'),clientLink('Прогресс',c.strengthShared?'Рабочие веса и динамика':c.progress?'Сводка активности':'Доступ по согласию клиента','progress'),clientLink('Отчёт за неделю','Посещения и динамика по данным клиента','report'),clientLink('GS AI COACH','Анализ прогресса и восстановление','insights'),clientLink('Расписание',upcoming.length?cdate(upcoming[0].at):'Нет ближайших записей','schedule'),clientLink('Абонемент',c.debt>0?'К оплате '+rub(c.debt):'Оплата и история','billing'));
  root.append(shortcuts);
@@ -979,7 +1076,7 @@ function renderClient(c,root){
   coachCloseEditor(go);
  },'coach-back');
  back.setAttribute('aria-label',(coachClientTab==='overview'||coachClientTab==='billing'&&['finance','subscriptions'].includes(coachClientReturn))&&!coachEditor?(coachClientReturn==='subscriptions'?'К абонементам':coachClientReturn==='finance'?'К финансам':coachClientReturn==='schedule'?'К расписанию':coachClientReturn==='today'?'К рабочему дню':coachClientReturn==='programs'?'К программам':coachClientReturn==='settings'?'К настройкам':'К списку клиентов'):'Назад');
- const caption=el('div',undefined,'coach-client-header-copy');caption.append(el('h2',coachEditor?.op==='weekplan'?'План тренировок':coachEditor?.op==='training_plan'?'Редактор программы':coachEditor?'Редактирование':titles[coachClientTab]||'Клиент'));
+ const caption=el('div',undefined,'coach-client-header-copy');caption.append(el('h2',coachEditor?.op==='live_session'?'Тренировка клиента':coachEditor?.op==='weekplan'?'План тренировок':coachEditor?.op==='training_plan'?'Редактор программы':coachEditor?'Редактирование':titles[coachClientTab]||'Клиент'));
  if(coachClientTab!=='overview'||coachEditor)caption.append(el('small',c.name));heading.append(back,caption);
  if(!coachEditor){const refresh=btn('↻',async()=>{if(await coachRequest('coach_dashboard'))renderCoach()},'coach-client-refresh');refresh.setAttribute('aria-label','Обновить карточку');heading.append(refresh)}
  root.append(heading);
@@ -988,7 +1085,7 @@ function renderClient(c,root){
   for(const x of coachData.clients){const o=el('option',x.name);o.value=x.code;switcher.append(o)}switcher.value=c.code;
   switcher.addEventListener('change',()=>{if(coachBusy||!coachData.clients.some(x=>x.code===switcher.value))return;coachClient=switcher.value;coachDeckCode=coachClient;coachEditor=null;renderCoach();window.scrollTo?.(0,0)});root.append(switcher);
  }
- if(coachEditor){root.append(coachEditor.op==='weekplan'?coachWeekEditor(c):coachEditor.op==='training_plan'?trainingPlanEditor(c):coachEditor.op==='hyrox_plan'?hyroxPlanEditor(c):coachEditor.op==='refine_day'?coachRefineEditor(c):editor());return}
+ if(coachEditor){root.append(coachEditor.op==='live_session'?coachLiveEditor(c):coachEditor.op==='weekplan'?coachWeekEditor(c):coachEditor.op==='training_plan'?trainingPlanEditor(c):coachEditor.op==='hyrox_plan'?hyroxPlanEditor(c):coachEditor.op==='refine_day'?coachRefineEditor(c):editor());return}
  if(coachClientTab==='billing')renderClientBilling(c,root);
  else if(coachClientTab==='plans')renderClientPlans(c,root);
  else if(coachClientTab==='strength'||coachClientTab==='hyrox')renderClientPlan(c,root,coachClientTab);

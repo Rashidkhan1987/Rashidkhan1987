@@ -9,7 +9,7 @@ import {memoryAction,coachMemory,MemoryError} from '../lib/sport-memory.mjs';
 import {boundedBody,parseJsonBody,RequestBodyError} from '../lib/request-body.mjs';
 import {communityAction,CommunityError} from '../lib/community.mjs';
 import {aiProgramAction} from '../lib/ai-program.mjs';
-import {planSolo,journalDashboard,journalAction,JournalError} from '../lib/journal.mjs';
+import {planSolo,journalDashboard,journalAction,coachJournalSave,JournalError} from '../lib/journal.mjs';
 import {validateInitData,miniDashboard,miniAction,limitedDashboard} from '../lib/miniapp.mjs';
 import {coachExercises} from '../lib/coach-exercises.mjs';
 import {coachAIUsage,coachDashboard,coachFinanceHistory,coachAction,coachClientPhoto,coachStrengthProgress,coachAthleteProgress,coachTemplateAI,coachRefineDay,coachWeeklyReport,coachInsights,coachWeekAI,CoachError} from '../lib/coachapp.mjs';
@@ -23,7 +23,7 @@ export default {async fetch(request){
   if(['vpn_node','vpn_claim'].includes(body.action)&&token&&raw.length<=32768)return json(await vpnAction({token,db:storage,clubPath:clubPath(token),body,secret:request.headers.get('authorization')}));
   if(!user)return json({error:'Открой приложение заново из Telegram.'},401);
   // Only signed owner program/photo submissions can use the larger bounded payload.
-  if(raw.length>12000&&!(body.action==='coach_action'&&(['training_plan','hyrox_plan','template_write'].includes(body.op)&&Array.isArray(body.days)||['card_photo_set','week_plan_save'].includes(body.op)&&user.id===administratorId())||body.action==='coach_exercises'&&body.op==='save'&&user.id===administratorId()||body.action==='coach_template_ai'&&body.mode==='refine'&&user.id===administratorId()))return json({error:'Слишком большой запрос.'},400);
+  if(raw.length>12000&&!(body.action==='coach_action'&&(['training_plan','hyrox_plan','template_write'].includes(body.op)&&Array.isArray(body.days)||['card_photo_set','week_plan_save'].includes(body.op)&&user.id===administratorId())||body.action==='coach_exercises'&&body.op==='save'&&user.id===administratorId()||body.action==='coach_template_ai'&&body.mode==='refine'&&user.id===administratorId()||body.action==='coach_journal_save'&&user.id===administratorId()))return json({error:'Слишком большой запрос.'},400);
   if(body.action==='vpn'){
    // Only use the user object from the already validated Telegram payload.
    if(['stars_buy','stars_cancel'].includes(body.op))return json(await starsAction(token,storage,telegram,user.id,body));
@@ -32,6 +32,7 @@ export default {async fetch(request){
    return json(await vpnAction({token,id:user.id,name,owner:administratorId(),db:storage,clubPath:clubPath(token),body}));
   }
   if(['ai_program_generate','ai_program_delete','ai_program_append','ai_program_save_day'].includes(body.action))return json(await aiProgramAction(token,user.id,body.action,body));
+  if(body.action==='coach_journal_save')return json(await coachJournalSave(token,user.id,body));
   if(body.action==='journal_dashboard')return json({journal:await journalDashboard(token,user.id)});
   if(['journal_save','journal_delete'].includes(body.action))return json(await journalAction(token,user.id,body.action,body));
   if(body.action==='hyrox_dashboard')return json({hyrox:await hyroxDashboard(token,user.id)});
@@ -51,7 +52,7 @@ export default {async fetch(request){
   if(body.action==='coach_dashboard')return json({coach:await coachDashboard(token,user.id)});
   if(body.action==='coach_finance_history')return json(await coachFinanceHistory(token,user.id,body));
   if(body.action==='coach_action')return json(await coachAction(token,user.id,body));
-  if(['community_dashboard','community_rank','community_coach','community_coach_strength','community_coach_hyrox','community_coach_body','community_coach_progress_photo','community_coach_photo','community_coach_recovery','community_coach_ai','community_recovery_save','community_recovery_clear','community_publish'].includes(body.action))return json(await communityAction(token,user.id,body.action,body));
+  if(['community_dashboard','community_rank','community_coach','community_coach_strength','community_coach_journal','community_coach_hyrox','community_coach_body','community_coach_progress_photo','community_coach_photo','community_coach_recovery','community_coach_ai','community_recovery_save','community_recovery_clear','community_publish'].includes(body.action))return json(await communityAction(token,user.id,body.action,body));
   if(body.action==='dashboard'){
    try{return json({dashboard:await miniDashboard(token,user.id)})}
    catch{console.error('Dashboard unavailable, using local mode');return json({dashboard:limitedDashboard(token,user.id)})}

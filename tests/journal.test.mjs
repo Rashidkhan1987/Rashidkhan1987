@@ -41,7 +41,7 @@ test('coach can assign structured plan only as owner, old program untouched, oth
 });
 test('unsigned diary API not accessible',async()=>{
  const old=process.env.VERCEL_ENV;process.env.VERCEL_ENV='production';
- try{for(const action of ['journal_dashboard','journal_save','journal_delete']){const r=await handler.fetch(new Request('https://example.com/api/miniapp',{method:'POST',body:JSON.stringify({action,id:1})}));assert.equal(r.status,401);assert.equal(r.headers.get('cache-control'),'no-store')}}
+ try{for(const action of ['journal_dashboard','journal_save','journal_delete','coach_journal_save']){const r=await handler.fetch(new Request('https://example.com/api/miniapp',{method:'POST',body:JSON.stringify({action,id:1})}));assert.equal(r.status,401);assert.equal(r.headers.get('cache-control'),'no-store')}}
  finally{if(old===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=old}
 });
 test('one atomic program for 2, 3 or 5 days, validates each day, cannot assign across clients, preserves history',async()=>{
@@ -155,4 +155,46 @@ test('concurrent reconnect retries with the same workout ID commit once without 
  assert.equal(sessions.filter(s=>s.id===queued.id).length,1);
  assert.ok(sessions.some(s=>s.id===original.id));
  assert.ok(sessions.some(s=>s.id===another.id));
+});
+
+test('trainer session requires a separate revocable write grant; retries append once and never change finance, personal entries or other clients',async()=>{
+ const {coachJournalSave}=await import('../lib/journal.mjs'),{communityAction}=await import('../lib/community.mjs'),{financePath}=await import('../lib/finance.mjs');
+ const {db,rows,code}=fixture(),old=process.env.ADMIN_TELEGRAM_CHAT_ID;process.env.ADMIN_TELEGRAM_CHAT_ID='99';
+ try{
+  const base=workout(),body={...base,code:code(1),confirm:true},run=(b=body,id=99)=>coachJournalSave(token,id,b,{db,now});
+  await journalAction(token,1,'journal_save',workout(),{db,now});
+  const personal=structuredClone(rows.get(journalPath(token,1)).profile.sessions[0]);
+  await communityAction(token,1,'community_coach_strength',{confirm:true,enabled:true},{db,now});
+  await assert.rejects(run(),{status:403});
+  await assert.rejects(communityAction(token,1,'community_coach_journal',{enabled:true},{db,now}),{status:400});
+  await communityAction(token,1,'community_coach_journal',{confirm:true,enabled:true},{db,now});
+  const c=(await coachDashboard(token,99,db,now)).clients.find(x=>x.code===code(1));const grant=c.journalGrant;
+  assert.equal(typeof grant,'string');
+  const payload={...body,grant};
+  await assert.rejects(run(payload,2),{status:403});
+  await assert.rejects(run({...payload,code:code(2)}),{status:403});
+  const before=rows.get(financePath(token)),result=await run(payload);
+  assert.deepEqual(Object.keys(result).sort(),['id','message','saved']);assert.equal(result.saved,true);
+  await run(payload);const diary=await journalDashboard(token,1,db,now);
+  assert.equal(diary.sessions.length,2);assert.equal(diary.sessions.find(x=>x.id===base.id).source,'coach');
+  assert.deepEqual(diary.sessions.find(x=>x.id===personal.id),personal);
+  assert.equal((await journalDashboard(token,2,db,now)).sessions.length,0);assert.deepEqual(rows.get(financePath(token)),before);
+  await assert.rejects(run({...payload,title:'Другая запись'}),{status:409});
+  await communityAction(token,1,'community_coach_journal',{confirm:true,enabled:false},{db,now});
+  await assert.rejects(run({...payload,id:randomUUID()}),{status:403});
+  await communityAction(token,1,'community_coach_journal',{confirm:true,enabled:true},{db,now});
+  await assert.rejects(run({...payload,id:randomUUID()}),{status:403});
+  assert.equal((await journalDashboard(token,1,db,now)).sessions.length,2);
+  await journalAction(token,1,'journal_delete',{id:base.id,confirm:true},{db,now});assert.equal((await journalDashboard(token,1,db,now)).sessions.length,1);
+ }finally{if(old===undefined)delete process.env.ADMIN_TELEGRAM_CHAT_ID;else process.env.ADMIN_TELEGRAM_CHAT_ID=old}
+});
+test('trainer write consent revoked after reading journal prevents append; permission does not imply read access',async()=>{
+ const {coachJournalSave}=await import('../lib/journal.mjs'),{communityAction}=await import('../lib/community.mjs'),{coachStrengthProgress}=await import('../lib/coachapp.mjs');
+ const {db,rows,code}=fixture(),old=process.env.ADMIN_TELEGRAM_CHAT_ID;process.env.ADMIN_TELEGRAM_CHAT_ID='99';
+ try{
+  await communityAction(token,1,'community_coach_journal',{confirm:true,enabled:true},{db,now});const grant=rows.get(clubPath(token)).profile.members[code(1)].coachJournalGrant;
+  await assert.rejects(coachStrengthProgress(token,99,code(1),db,now),{status:403});
+  const read=db.read;let revoke=true;const race={...db,read:async k=>{const row=await read(k);if(k===journalPath(token,1)&&revoke){revoke=false;await communityAction(token,1,'community_coach_journal',{confirm:true,enabled:false},{db,now})}return row}};
+  await assert.rejects(coachJournalSave(token,99,{...workout(),code:code(1),grant,confirm:true},{db:race,now}),{status:403});assert.equal(rows.has(journalPath(token,1)),false);
+ }finally{if(old===undefined)delete process.env.ADMIN_TELEGRAM_CHAT_ID;else process.env.ADMIN_TELEGRAM_CHAT_ID=old}
 });

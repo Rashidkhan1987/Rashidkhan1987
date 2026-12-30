@@ -91,3 +91,33 @@
 #coach .cw-fields :is(select,input,textarea){min-width:0;width:100%;max-width:100%;min-height:44px}
 #coach .cw-fields details{background:#171717;border-radius:8px;padding:8px}
 #coach .cw-editor>button{min-height:48px}
+
+/* Live trainer workout: one current exercise, compact touch targets. */
+#coach .cl-workout{display:grid;gap:10px;min-width:0}
+#coach .cl-metrics{display:flex;justify-content:space-between;gap:8px}
+#coach .cl-metrics>div{display:grid;gap:4px}
+#coach .cl-count-wrap{text-align:right}
+#coach .cl-metrics small{color:#bdbdbd;font-size:12px}
+#coach .cl-metrics strong{font-size:25px;font-variant-numeric:tabular-nums}
+#coach .cl-time{color:#ffd500}
+#coach .cl-bar{height:5px;background:#333;border-radius:5px;overflow:hidden}
+#coach .cl-bar-fill{background:#ffd500;height:100%}
+#coach .cl-list{display:grid;gap:8px}
+#coach .cl-exercise{background:#202020;border:1px solid #383838;border-radius:13px;padding:10px;display:grid;gap:8px;min-width:0}
+#coach .cl-exercise-head{display:flex;align-items:center;gap:10px;text-align:left;background:transparent;color:#eee;padding:4px;border:0;width:100%;min-width:0}
+#coach .cl-exercise-title{display:grid;gap:4px;flex:1;min-width:0;overflow:hidden}
+#coach .cl-exercise-title strong{font-size:16px;white-space:normal;overflow-wrap:anywhere}
+#coach .cl-exercise-title small{color:#bdbdbd;font-size:12px}
+#coach .cl-exercise-head .cl-mark{color:#ffd500;font-size:22px}
+#coach .cl-exercise-head :is(.thumb,.pv-thumb,.exercise-thumb){max-width:60px;flex:none}
+#coach .cl-exercise-select{display:flex;align-items:center;gap:8px;flex:1;min-width:0;text-align:left;background:transparent;color:#eee;border:0;padding:4px}
+#coach .cl-sets{display:grid;gap:6px}
+#coach .cl-set-row{display:grid;grid-template-columns:22px minmax(0,1fr) minmax(0,1fr) 45px;align-items:center;gap:6px;text-align:center}
+#coach .cl-set-head small{font-size:11px;color:#bbb}
+#coach .cl-set-row input{min-width:0;width:100%;min-height:44px;text-align:center;padding:5px}
+#coach .cl-set-check{width:45px;min-width:45px;min-height:44px;padding:0;font-size:21px;background:#303030;color:#ddd}
+#coach .cl-set-check.checked{background:#225d36;color:#9af0b3;border-color:#4cad6a}
+#coach .cl-set-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#coach .cl-set-tools button{font-size:12px;min-height:44px;padding:5px}
+#coach .cl-workout>button,#coach .cl-exercise>button.primary{min-height:50px}
+#coach .cl-status:empty{display:none}

@@ -1353,7 +1353,7 @@ function renderJournal(preferAI=false){
  if(journalLibrary){journalLibrary.hidden=false;root.append(journalLibrary)}
  root.append(trainingAnalytics(sessions),el('h2','История'));
  if(!sessions.length)root.append(el('p','Тренировок пока нет.','empty'));
- for(const s of sessions){const item=el('details',undefined,'panel journal-history'),summary=el('summary',s.title+' · '+s.date);item.append(summary);for(const x of s.exercises){item.append(el('h3',x.name),el('p',x.sets.map(z=>z.reps+' × '+z.weight+' кг').join(' · ')))}item.append(jbutton('Удалить запись',()=>journalConfirm('Удалить эту тренировку?',async()=>{if(await journalRequest('journal_delete',{id:s.id,confirm:true}))renderJournal()}),'text-button'));root.append(item)}
+ for(const s of sessions){const item=el('details',undefined,'panel journal-history'),summary=el('summary',s.title+' · '+s.date+(s.source==='coach'?' · Записал тренер':''));item.append(summary);for(const x of s.exercises){item.append(el('h3',x.name),el('p',x.sets.map(z=>z.reps+' × '+z.weight+' кг').join(' · ')))}item.append(jbutton('Удалить запись',()=>journalConfirm('Удалить эту тренировку?',async()=>{if(await journalRequest('journal_delete',{id:s.id,confirm:true}))renderJournal()}),'text-button'));root.append(item)}
  if(sessions.length)root.append(jbutton('Удалить весь дневник',()=>journalConfirm('Удалить все записи дневника? Это необратимо.',async()=>{if(await journalRequest('journal_delete',{id:'all',confirm:true}))renderJournal()})));
  root.append(el('p','До 60 тренировок. Записи хранятся до 90 дней после последнего изменения. Отметка посещения и абонемент от дневника не зависят.','muted'));
 }

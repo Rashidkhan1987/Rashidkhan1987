@@ -588,3 +588,22 @@ test('weekly plan day selection, move and explicit assignment target the selecte
  const move=all(root,n=>n.attributes['aria-label']==='Перенести день 28.12')[0];move.value='2';move.listeners.change();assert.equal(run('coachEditor.days[2].kind'),'strength');
  find(root,'Назначить программу').click();await new Promise(r=>setImmediate(r));assert.equal(actions[0].b.op,'week_plan_save');assert.equal(actions[0].b.code,'a000000000000001');assert.equal(actions[0].b.days[2].kind,'strength');
 });
+
+test('live trainer session uses selected client, saves only marked actual sets, and never automatically changes attendance',async()=>{
+ const {root,ctx,run,actions}=fixture(),calls=[];
+ ctx.tg={initData:'signed'};ctx.appFetch=async(url,opts)=>{const b=JSON.parse(opts.body);calls.push(b);return {ok:true,json:async()=>({saved:true,id:b.id})}};
+ run("model.clients[0].journalGrant='grant';model.clients[0].trainingPlan.days[0].exercises=[{name:'Присед',sets:3,reps:10,weight:40}];openCoachClient(model.clients[0].code)");
+ find(root,'Провести тренировку').click();find(root,'Начать тренировку').click();
+ assert.equal(run('coachEditor.rows[0].sets.every(x=>!x.done)'),true);
+ const weight=all(root,n=>n.attributes['aria-label']==='Вес · подход 1')[0];weight.value='45';weight.listeners.input();
+ find(root,'Подход 1 · отметить').click();find(root,'Завершить тренировку').click();await new Promise(r=>setImmediate(r));
+ assert.equal(calls.length,1);assert.equal(calls[0].action,'coach_journal_save');assert.equal(calls[0].code,'a000000000000001');assert.equal(calls[0].grant,'grant');assert.deepEqual(calls[0].exercises,[{name:'Присед',sets:[{weight:45,reps:10}]}]);assert.equal(actions.length,0);assert.ok(has(root,'✓ Тренировка сохранена'));
+});
+test('live trainer draft cannot start without grant and failed save retries same immutable payload',async()=>{
+ const {root,ctx,run}=fixture(),calls=[];
+ ctx.tg={initData:'signed'};ctx.appFetch=async(url,opts)=>{const b=JSON.parse(opts.body);calls.push(b);if(calls.length===1)throw Error('Сеть');return {ok:true,json:async()=>({saved:true,id:b.id})}};
+ run("openCoachClient(model.clients[0].code)");find(root,'Провести тренировку').click();assert.ok(has(root,'Нужно разрешение клиента'));assert.equal(find(root,'Начать тренировку'),undefined);
+ run("model.clients[0].journalGrant='grant';model.clients[0].trainingPlan.days[0].exercises=[{name:'Присед',sets:2,reps:8,weight:40}];coachLiveOpen(model.clients[0])");
+ find(root,'Начать тренировку').click();find(root,'✓ Завершить упражнение').click();find(root,'Завершить тренировку').click();await new Promise(r=>setImmediate(r));
+ find(root,'Проверить сохранение').click();await new Promise(r=>setImmediate(r));assert.deepEqual(calls[0],calls[1]);assert.equal(calls[0].exercises[0].sets.length,2);assert.ok(has(root,'✓ Тренировка сохранена'));
+});
