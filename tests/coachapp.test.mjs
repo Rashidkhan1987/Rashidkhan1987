@@ -18,7 +18,7 @@ test('owner only, signed Telegram non-owner cannot access or mutate coach API',(
  try{
   const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id:1})});
   p.set('hash',createHmac('sha256',createHmac('sha256','WebAppData').update(token).digest()).update([...p].map(([k,v])=>k+'='+v).join('\n')).digest('hex'));
-  for(const action of ['coach_dashboard','coach_finance_history','coach_action','coach_strength_progress','coach_athlete_progress','coach_template_ai','coach_exercises','coach_refine_day','coach_weekly_report','coach_insights','coach_week_ai','coach_journal_save']){const r=await handler.fetch(new Request('https://test.example/api/miniapp',{method:'POST',body:JSON.stringify({initData:p.toString(),action,op:'new_client',id:99,confirm:true})}));assert.equal(r.status,403);assert.equal(r.headers.get('cache-control'),'no-store');assert.deepEqual(Object.keys(await r.json()),['error'])}
+  for(const action of ['coach_dashboard','coach_finance_history','coach_action','coach_strength_progress','coach_athlete_progress','coach_template_ai','coach_exercises','coach_refine_day','coach_weekly_report','coach_report_message','coach_insights','coach_week_ai','coach_journal_save']){const r=await handler.fetch(new Request('https://test.example/api/miniapp',{method:'POST',body:JSON.stringify({initData:p.toString(),action,op:'new_client',id:99,confirm:true})}));assert.equal(r.status,403);assert.equal(r.headers.get('cache-control'),'no-store');assert.deepEqual(Object.keys(await r.json()),['error'])}
  }finally{if(oldToken===undefined)delete process.env.TELEGRAM_BOT_TOKEN;else process.env.TELEGRAM_BOT_TOKEN=oldToken;if(oldEnv===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=oldEnv}
 }));
 test('manual card created once, no duplicate by name, finance idempotency and attendance shared with bot',()=>withOwner(async()=>{
@@ -586,4 +586,45 @@ test('weekly AI uses generic options, no personal data, returns a validated prev
  const out=await coachWeekAI(token,99,body,{db,auth:'test',quota:async()=>true,generate:async input=>{assert.deepEqual(Object.keys(input),['choices','fixed','strength','hyrox']);assert.doesNotMatch(JSON.stringify(input),/Приват|Секрет|Присед|30/);return {days:['strength:0','none','rest','none','none','none','none']}}});
  assert.equal(out.days[0],'strength:0');assert.deepEqual((await coachDashboard(token,99,db)).clients[0].coachWeeks,[]);
  await assert.rejects(coachWeekAI(token,99,{...body,requestId:randomUUID()},{db,auth:'test',quota:async()=>true,generate:async()=>({days:['strength:0','strength:0','rest','none','none','none','none']})}),{status:422});
+}));
+
+test('weekly Telegram report previews exact allowed data, requires explicit confirm, and sends only to selected private client once',()=>withOwner(async()=>{
+ const {coachReportMessage}=await import('../lib/coachapp.mjs'),{db}=fake(),now=Date.parse('2026-12-30T04:00:00Z'),code=n=>createHmac('sha256',token).update('club-member/v1:'+n).digest('hex').slice(0,16),c=code(1),other=code(2),sent=[];
+ const member={id:1,label:'Анна',until:now+86400000,coachStrengthOptIn:true,trainingPlan:{title:'План',days:[{title:'День',exercises:[{name:'Жим',sets:2,reps:8,weight:null}]}]},coachWeeks:{'2026-12-28':[{kind:'strength',day:0,title:'День'},null,null,null,null,null,null]},runWorkouts:[{date:'2026-12-29',type:'easy',km:5,minutes:null,pace:'',details:'',result:{km:5,minutes:31,note:'private running note'}}]};
+ await db.write(clubPath(token),{version:1,members:{[c]:member,[other]:{id:2,until:member.until}},slots:[],notified:{}});
+ await db.write(journalPath(token,1),{version:1,sessions:[{date:'2026-12-21',exercises:[{name:'Жим',sets:[{weight:40,reps:8}]}]},{date:'2026-12-28',title:'private title',exercises:[{name:'Жим',sets:[{weight:45,reps:8},{weight:45,reps:8}]}]}]});
+ const send=async(t,method,body)=>{sent.push({method,body});return {message_id:42}};
+ const args={code:c,period:'current',comment:'Хорошая работа!',mode:'preview'},opts={db,send,now};
+ await assert.rejects(coachReportMessage(token,1,args,opts),{status:403});
+ const preview=await coachReportMessage(token,99,args,opts);
+ assert.equal(sent.length,0);assert.equal(preview.recipient,'Анна');assert.deepEqual(preview.report.plan,{total:2,done:2,unknown:0});assert.equal(preview.report.running.km,5);assert.equal(preview.report.records,1);assert.match(preview.text,/Хорошая работа!/);assert.ok(!preview.text.includes('private'));assert.ok(!preview.text.includes('undefined'));
+ const submit={...args,mode:'send',revision:preview.revision};
+ await assert.rejects(coachReportMessage(token,99,submit,opts),{status:400});
+ await assert.rejects(coachReportMessage(token,99,{...submit,confirm:true,code:other},opts),{status:409});
+ await assert.rejects(coachReportMessage(token,99,{...submit,confirm:true,comment:'Изменено'},opts),{status:409});
+ const delivered=await Promise.all([coachReportMessage(token,99,{...submit,confirm:true,chat_id:2,text:'tampered'},opts),coachReportMessage(token,99,{...submit,confirm:true},opts)]);
+ assert.ok(delivered.some(x=>x.status==='sent'));assert.equal(sent.length,1);assert.deepEqual(sent[0],{method:'sendMessage',body:{chat_id:1,text:preview.text,protect_content:true,link_preview_options:{is_disabled:true}}});
+ assert.equal((await coachReportMessage(token,99,{...submit,confirm:true},opts)).status,'sent');assert.equal(sent.length,1);
+}));
+test('weekly Telegram report rejects stale consent, and uncertain delivery cannot be sent a second time',()=>withOwner(async()=>{
+ const {coachReportMessage}=await import('../lib/coachapp.mjs'),{db}=fake(),now=Date.parse('2026-12-30T04:00:00Z'),c=createHmac('sha256',token).update('club-member/v1:1').digest('hex').slice(0,16);
+ await db.write(clubPath(token),{version:1,members:{[c]:{id:1,until:now+86400000,coachStrengthOptIn:true}},slots:[],notified:{}});
+ await db.write(journalPath(token,1),{version:1,sessions:[{date:'2026-12-29',exercises:[{name:'Жим',sets:[{weight:50,reps:8}]}]}]});
+ let calls=0;const send=async()=>{calls++;throw Error('ambiguous timeout')},opts={db,send,now},args={code:c,period:'current',comment:'Комментарий',mode:'preview'};
+ const old=await coachReportMessage(token,99,args,opts);
+ const row=await db.read(clubPath(token));row.profile.members[c].coachStrengthOptIn=false;await db.write(clubPath(token),row.profile,row.etag);
+ await assert.rejects(coachReportMessage(token,99,{...args,mode:'send',confirm:true,revision:old.revision},opts),{status:409});assert.equal(calls,0);
+ const preview=await coachReportMessage(token,99,args,opts);assert.equal(preview.report.records,null);assert.ok(!preview.text.includes('Жим'));
+ const submit={...args,mode:'send',confirm:true,revision:preview.revision};
+ assert.equal((await coachReportMessage(token,99,submit,opts)).status,'uncertain');assert.equal((await coachReportMessage(token,99,submit,opts)).status,'uncertain');assert.equal(calls,1);
+}));
+test('an explicit Telegram rejection may be retried via a new explicit confirmation; manual recipient is rejected',()=>withOwner(async()=>{
+ const {coachReportMessage}=await import('../lib/coachapp.mjs'),{db}=fake(),now=Date.parse('2026-12-30T04:00:00Z'),c=createHmac('sha256',token).update('club-member/v1:1').digest('hex').slice(0,16),manual='a000000000000001';
+ await db.write(clubPath(token),{version:1,members:{[c]:{id:1,until:now+86400000},[manual]:{manual:true,label:'Без Telegram'}},slots:[],notified:{}});
+ let calls=0;const opts={db,now,send:async()=>{if(++calls===1)throw Object.assign(Error('forbidden'),{telegramRejected:true});return {message_id:12}}};
+ const args={code:c,period:'current',comment:'',mode:'preview'};
+ await assert.rejects(coachReportMessage(token,99,{...args,code:manual},opts),{status:403});
+ const preview=await coachReportMessage(token,99,args,opts),submit={...args,mode:'send',confirm:true,revision:preview.revision};
+ await assert.rejects(coachReportMessage(token,99,submit,opts),{status:502});assert.equal(calls,1);
+ assert.equal((await coachReportMessage(token,99,submit,opts)).status,'sent');assert.equal(calls,2);
 }));

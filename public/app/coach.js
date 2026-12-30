@@ -1151,10 +1151,52 @@ function renderClientProgress(c,root){
  m.append(el('h3','Спортивная память'),btn('Посмотреть профиль',async()=>{out.textContent='Загрузка…';try{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action:'coach_memory',code:c.code}),cache:'no-store'});const x=await r.json();if(!r.ok)throw Error(x.error);if(current())out.textContent=x.shared?Object.entries(x.attrs).map(([k,v])=>(sportMemoryLabels[k]||k)+': '+v).join(' · ')||'Профиль пока пуст.':'Клиент не предоставил доступ.'}catch(e){if(current())out.textContent=e.message||'Недоступно.'}}),out);root.append(m);
 }
 
+function coachReportSendPanel(c,period,valid){
+ const panel=el('div',undefined,'coach-report-message'),notice=el('p',undefined,'muted'),previewBox=el('div',undefined,'crm-preview'),comment=el('textarea');
+ panel.append(el('h3','Отправить клиенту в Telegram'));
+ if(c.manual){panel.append(el('p','Ручная карточка: клиент не подключён к Telegram. Можно сохранить PDF.','muted'));return panel}
+ const label=el('label','Комментарий тренера');comment.value='';comment.rows=3;comment.maxLength=500;comment.placeholder='Напиши клиенту пару слов…';comment.setAttribute('aria-label','Комментарий к отчёту');label.append(comment);
+ let preview=null,busy=false,serial=0,closed=false;
+ const call=async fields=>{const r=await appFetch('/api/miniapp',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action:'coach_report_message',code:c.code,period,...fields})}),out=await r.json();if(!r.ok){const error=Error(out.error||'Не удалось подготовить отчёт.');error.status=r.status;throw error}return out};
+ const invalidate=()=>{preview=null;serial++;previewBox.replaceChildren();sendButton.hidden=true};
+ const prepare=btn('Предпросмотр сообщения',async()=>{
+  if(busy||closed||!valid())return;
+  busy=true;prepare.disabled=true;comment.disabled=true;invalidate();const ticket=serial;notice.textContent='Проверяем актуальную статистику…';
+  try{
+   const value=comment.value.trim(),out=await call({mode:'preview',comment:value});
+   if(!valid()||ticket!==serial)return;
+   if(typeof out.text!=='string'||typeof out.revision!=='string'||!out.report)throw Error('Предпросмотр недоступен.');
+   preview={...out,comment:value};
+   const heading=el('div',undefined,'crm-heading');heading.append(el('strong','GSPORT.'),el('small','Личный чат · '+(out.recipient||c.name),'muted'));
+   const metrics=el('div',undefined,'crm-metrics'),report=out.report,p=report.plan;
+   for(const [name,value] of [['Тренировки по плану',p?.total?p.done+' / '+p.total:'—'],['Выполнение',p?.total?(p.unknown?'≥':'')+Math.floor(p.done/p.total*100)+'%':'—'],['Бег',report.running?.count?cpFmt(report.running.km)+' км':'—'],['Новые максимумы',report.records===null?'—':String(report.records)]]){
+    const item=el('div',undefined,'crm-metric');item.append(el('small',name),el('strong',value));metrics.append(item);
+   }
+   const message=el('p',out.text,'crm-message');previewBox.replaceChildren(heading,metrics,message);notice.textContent='Это точный текст сообщения. Отправка только в личный чат клиента.';sendButton.hidden=false;
+  }catch(e){if(valid()&&ticket===serial)notice.textContent=e.message||'Не удалось подготовить отчёт.'}
+  finally{busy=false;if(valid()&&ticket===serial){prepare.disabled=false;comment.disabled=false}}
+ },'secondary');
+ const sendButton=btn('Отправить клиенту',()=>{
+  if(busy||closed||!preview||!valid())return;const selected=preview;
+  confirmCoach('Отправить этот отчёт клиенту «'+c.name+'» в личный Telegram?',async()=>{
+   if(busy||closed||!valid()||preview!==selected||comment.value.trim()!==selected.comment)return;
+   busy=true;sendButton.disabled=prepare.disabled=comment.disabled=true;notice.textContent='Отправляем отчёт…';
+   try{
+    const out=await call({mode:'send',comment:selected.comment,revision:selected.revision,confirm:true});
+    if(!valid())return;
+    if(!['sent','uncertain'].includes(out.status))throw Error('Подтверждения доставки нет. Проверь личный чат перед повтором.');
+    closed=true;notice.textContent=out.message;sendButton.hidden=true;prepare.hidden=true;comment.disabled=true;
+   }catch(e){if(valid()){notice.textContent=e.message||'Подтверждения доставки нет. Проверь связь.';if(e.status===409||e.status===403){invalidate()}else if(!e.status){closed=true;sendButton.hidden=true;prepare.hidden=true;notice.textContent='Подтверждения доставки нет. Проверь личный чат клиента перед повторной отправкой.'}}}
+   finally{busy=false;if(valid()&&!closed){sendButton.disabled=prepare.disabled=comment.disabled=false}}
+  });
+ },'primary');sendButton.hidden=true;
+ comment.addEventListener('input',()=>{if(!busy&&!closed){invalidate();notice.textContent='Комментарий изменён. Подготовь новый предпросмотр.'}});
+ panel.append(label,prepare,previewBox,notice,sendButton);return panel;
+}
 function renderClientReport(c,root){
- const generation=coachProgressGeneration,filters=el('div',undefined,'coach-report-filters'),result=el('div',undefined,'coach-report-result');
+ const generation=coachProgressGeneration,session=typeof tg!=='undefined'?tg?.initData:null,filters=el('div',undefined,'coach-report-filters'),result=el('div',undefined,'coach-report-result');
  let request=0,period='current';
- const current=()=>data?.isOwner&&generation===coachProgressGeneration&&coachClient===c.code&&coachClientTab==='report'&&(typeof tab==='undefined'||tab==='coach');
+ const current=()=>data?.isOwner&&generation===coachProgressGeneration&&coachClient===c.code&&coachClientTab==='report'&&(typeof tab==='undefined'||tab==='coach')&&typeof tg!=='undefined'&&tg?.initData===session;
  const fmt=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:2}),short=d=>d.split('-').reverse().join('.');
  const choices=[['current','Эта неделя'],['previous','Прошлая неделя']];
  const paint=out=>{
@@ -1173,6 +1215,7 @@ function renderClientReport(c,root){
    else for(const x of st.changes){const row=el('div',undefined,'coach-report-trend'),meta=el('div'),value=el('strong',(x.delta>0?'+':'')+fmt(x.delta)+' кг',x.delta>0?'coach-report-gain':'muted');meta.append(el('strong',x.name),el('small',fmt(x.previous)+' → '+fmt(x.best)+' кг','muted'));row.append(meta,value);trend.append(row)}
    trend.append(el('small','Лучший вес недели относительно прежнего максимума в сохранённой истории, не тест силы. Сопоставлены одинаковые названия упражнений. До 6 сравнений.','muted'));result.append(trend);
   }
+  const chosenPeriod=period,chosenRequest=request;result.append(coachReportSendPanel(c,chosenPeriod,()=>current()&&request===chosenRequest));
   const exportPanel=el('div',undefined,'coach-report-export'),notice=el('p','','muted');
   const prepare=btn('Подготовить PDF',async()=>{
    const serial=request;prepare.disabled=true;notice.textContent='Проверяем актуальный доступ…';

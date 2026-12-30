@@ -740,3 +740,15 @@ test('plan/fact checks only needed permitted directions and avoids a write when 
  find(root,'Проверить данные').click();await new Promise(r=>setImmediate(r));assert.equal(calls.length,1);assert.equal(calls[0].action,'coach_strength_progress');
  assert.ok(has(root,'Нет записи'));find(root,'Следующая неделя').click();assert.ok(has(root,'Нет назначенных тренировок'));assert.equal(calls.length,1);assert.equal(actions.length,0);
 });
+
+test('weekly client message previews editable comment and requires explicit confirmation for exact client/week/revision',async()=>{
+ const {ctx,root,run,actions}=fixture(),calls=[];ctx.tg={initData:'signed'};
+ ctx.appFetch=async(_,opts)=>{const b=JSON.parse(opts.body);calls.push(b);return {ok:true,json:async()=>b.action==='coach_weekly_report'?{start:'2026-12-28',end:'2027-01-03',visits:1,booking:{},strength:null}:b.mode==='preview'?{text:'GSPORT. '+b.comment,revision:'rev-'+b.comment,recipient:'Анна',report:{plan:{total:4,done:2,unknown:0},running:{count:1,km:5},records:1}}:{status:'sent',message:'Отчёт отправлен клиенту.'}}};
+ run("openCoachClient(model.clients[0].code,'report')");await new Promise(r=>setImmediate(r));
+ const comment=all(root,n=>n.attributes['aria-label']==='Комментарий к отчёту')[0];comment.value='Молодец';comment.listeners.input();
+ find(root,'Предпросмотр сообщения').click();await new Promise(r=>setImmediate(r));assert.ok(has(root,'GSPORT. Молодец'));
+ comment.value='Хорошая работа';comment.listeners.input();assert.equal(find(root,'Отправить клиенту').hidden,true);
+ find(root,'Предпросмотр сообщения').click();await new Promise(r=>setImmediate(r));ctx.window.confirm=()=>false;find(root,'Отправить клиенту').click();assert.equal(calls.filter(x=>x.mode==='send').length,0);
+ ctx.window.confirm=()=>true;find(root,'Отправить клиенту').click();await new Promise(r=>setImmediate(r));assert.ok(has(root,'Отчёт отправлен клиенту.'));
+ const b=calls.find(x=>x.mode==='send');assert.equal(b.code,'a000000000000001');assert.equal(b.period,'current');assert.equal(b.revision,'rev-Хорошая работа');assert.equal(b.comment,'Хорошая работа');assert.equal(b.confirm,true);assert.equal(actions.length,0);
+});

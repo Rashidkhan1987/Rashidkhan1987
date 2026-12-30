@@ -183,3 +183,20 @@
 #coach .wf-exercises{border-top:1px solid #383838;margin-top:3px;padding-top:4px}
 #coach .wf-exercises summary{cursor:pointer;color:#ffd500;font-size:12px;min-height:36px;box-sizing:border-box;padding:10px 0}
 #coach .wf-exercises small{display:block;line-height:1.4;font-size:12px;padding:4px 0;overflow-wrap:anywhere}
+
+/* Private weekly report preview and explicit Telegram delivery. */
+#coach .coach-report-message{display:grid;gap:10px;background:#202020;border:1px solid #393939;border-radius:16px;padding:14px;min-width:0}
+#coach .coach-report-message h3{font-size:17px;margin:0}
+#coach .coach-report-message label{display:grid;gap:6px;font-size:13px;color:#ddd}
+#coach .coach-report-message textarea{width:100%;box-sizing:border-box;min-height:90px;resize:vertical}
+#coach .coach-report-message>button{width:100%;min-height:48px}
+#coach .crm-preview{display:grid;gap:10px;min-width:0}
+#coach .crm-preview:empty{display:none}
+#coach .crm-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+#coach .crm-heading>strong{font-size:22px;color:#ffd500}
+#coach .crm-heading>small{overflow-wrap:anywhere;text-align:right}
+#coach .crm-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#coach .crm-metric{display:grid;gap:5px;background:#151515;border:1px solid #383838;border-radius:12px;padding:10px;min-width:0}
+#coach .crm-metric>small{color:#bdbdbd;font-size:11px}
+#coach .crm-metric>strong{color:#ffd500;font-size:23px;overflow-wrap:anywhere}
+#coach .crm-message{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.5;background:#151515;border-radius:12px;border:1px solid #383838;padding:12px;margin:0}

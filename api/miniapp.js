@@ -12,7 +12,7 @@ import {aiProgramAction} from '../lib/ai-program.mjs';
 import {planSolo,journalDashboard,journalAction,coachJournalSave,JournalError} from '../lib/journal.mjs';
 import {validateInitData,miniDashboard,miniAction,limitedDashboard} from '../lib/miniapp.mjs';
 import {coachExercises} from '../lib/coach-exercises.mjs';
-import {coachAIUsage,coachDashboard,coachFinanceHistory,coachAction,coachClientPhoto,coachStrengthProgress,coachAthleteProgress,coachTemplateAI,coachRefineDay,coachWeeklyReport,coachInsights,coachWeekAI,CoachError} from '../lib/coachapp.mjs';
+import {coachAIUsage,coachDashboard,coachFinanceHistory,coachAction,coachClientPhoto,coachStrengthProgress,coachAthleteProgress,coachTemplateAI,coachRefineDay,coachWeeklyReport,coachReportMessage,coachInsights,coachWeekAI,CoachError} from '../lib/coachapp.mjs';
 import {hyroxDashboard,hyroxAction,HyroxError} from '../lib/hyrox.mjs';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
 export default {async fetch(request){
@@ -45,6 +45,7 @@ export default {async fetch(request){
   if(body.action==='coach_client_photo')return json(await coachClientPhoto(token,user.id,body.code,{checkOnly:body.checkOnly===true,versioned:body.versioned===true,knownRevision:typeof body.knownRevision==='string'?body.knownRevision:null}));
   if(body.action==='coach_athlete_progress')return json(await coachAthleteProgress(token,user.id,body));
   if(body.action==='coach_strength_progress')return json(await coachStrengthProgress(token,user.id,body.code));
+  if(body.action==='coach_report_message')return json(await coachReportMessage(token,user.id,body));
   if(body.action==='coach_weekly_report')return json(await coachWeeklyReport(token,user.id,body.code,body.period));
   if(body.action==='coach_week_ai')return json(await coachWeekAI(token,user.id,body));
   if(body.action==='coach_insights')return json(await coachInsights(token,user.id,body));
