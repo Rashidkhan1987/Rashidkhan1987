@@ -69,3 +69,13 @@ test('AI attempt retains id across lost responses and busy conflicts but new goa
  assert.equal(tracker.prepare({...payload,days:4}).requestId,'4');
  tracker.received(409,'Этот запрос уже обработан.');assert.equal(tracker.prepare({...payload,days:4}).requestId,'5');
 });
+
+test('external cancellation reaches the actual fetch without retrying and does not cancel independent requests',async()=>{
+ const signals=[];let count=0;
+ const ctx=setup(async(url,{signal})=>{count++;signals.push(signal);return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true}))});
+ const a=new AbortController(),b=new AbortController();
+ const first=ctx.appFetch('/api/miniapp',{signal:a.signal}),second=ctx.appFetch('/api/miniapp',{signal:b.signal});
+ a.abort();await assert.rejects(first,/Запрос отменён/);
+ assert.equal(signals[0].aborted,true);assert.equal(signals[1].aborted,false);
+ b.abort();await assert.rejects(second,/Запрос отменён/);assert.equal(count,2);
+});

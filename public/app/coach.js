@@ -15,7 +15,10 @@ const coachSameSnapshot=(a,b)=>{
  return JSON.stringify(old)===JSON.stringify(fresh);
 };
 const coachPhotoCache=new Map(),coachPhotoPending=new Map();let coachPhotoEpoch=0;
-function clearCoachPhotos(){coachPhotoEpoch++;coachPhotoCache.clear();coachPhotoPending.clear()}
+function cancelCoachPhotoRequests(keep=new Set()){
+ for(const [code,job] of coachPhotoPending)if(!keep.has(code)){coachPhotoPending.delete(code);job.controller?.abort()}
+}
+function clearCoachPhotos(){coachPhotoEpoch++;coachPhotoCache.clear();cancelCoachPhotoRequests()}
 const rootCoach=()=>$('coach-content');
 const cs=t=>{$('coach-status').textContent=t||''};
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
@@ -59,9 +62,15 @@ async function refreshCoachInBackground(){
  const current=()=>coachBackground===ticket&&epoch===coachReadEpoch&&data?.isOwner&&tg.initData===session;
  const paintable=()=>current()&&coachVisible()&&!document.hidden&&coachRefreshSafe()&&!coachDeckGestureActive&&view===coachProgressGeneration&&photoView===coachPhotoGeneration&&!(document.activeElement?.matches?.('input,textarea,select,[contenteditable="true"]')&&rootCoach().contains?.(document.activeElement));
  try{
-  const r=await coachDashboardFetch(session),out=await r.json();
+  const revision=coachData.revision;
+  const r=await coachDashboardFetch(session,'coach_dashboard',revision?{knownRevision:revision}:{}),out=await r.json();
   if(!current())return;
   if(!r.ok){if(r.status===401||r.status===403){coachAccessLost(out.error);return}throw Error(out.error||'Обновление недоступно.')}
+  if(out.unchanged===true){
+   if(!revision||out.revision!==revision||!Number.isFinite(out.now))throw Error('Не удалось получить данные кабинета.');
+   if(paintable()&&coachData.revision===revision){coachDataAt=Date.now();coachData.now=out.now;cs('')}
+   return;
+  }
   if(!coachValidSnapshot(out))throw Error('Не удалось получить данные кабинета.');
   // If the user navigated, started typing/swiping or opened an editor, keep their
   // screen and event handlers intact. Refresh on the next safe entry instead.
@@ -1469,19 +1478,19 @@ const validCoachImage=photo=>typeof photo==='string'&&photo.length<=220000&&/^[A
 function coachCachedPhoto(code){
  const entry=coachPhotoCache.get(code);if(entry&&entry.until>Date.now())return entry;if(entry)coachPhotoCache.delete(code);return null;
 }
-async function coachPhotoRequest(c,knownRevision){
- const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action:'coach_client_photo',code:c.code,versioned:true,...(knownRevision?{knownRevision}:{})}),cache:'no-store'},15000);
+async function coachPhotoRequest(c,knownRevision,signal){
+ const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action:'coach_client_photo',code:c.code,versioned:true,...(knownRevision?{knownRevision}:{})}),cache:'no-store',...(signal?{signal}:{})},15000);
  const out=await r.json();if(!r.ok)throw Error('Фото недоступно.');
  return out;
 }
 function coachPhotoFetch(c,cached=null){
  if(!coachPhotoEnabled(c)||!coachPhotoScope())return Promise.resolve(null);
- if(coachPhotoPending.has(c.code))return coachPhotoPending.get(c.code);
- const epoch=coachPhotoEpoch,session=tg.initData;
- const valid=()=>epoch===coachPhotoEpoch&&tg.initData===session&&coachPhotoScope()&&coachPhotoEnabled(coachData?.clients.find(x=>x.code===c.code));
+ if(coachPhotoPending.has(c.code))return coachPhotoPending.get(c.code).promise;
+ const epoch=coachPhotoEpoch,session=tg.initData,job={controller:typeof AbortController==='function'?new AbortController():null,promise:null};
+ const valid=()=>coachPhotoPending.get(c.code)===job&&epoch===coachPhotoEpoch&&tg.initData===session&&coachPhotoScope()&&coachPhotoEnabled(coachData?.clients.find(x=>x.code===c.code));
  const pending=(async()=>{
   try{
-   const out=await coachPhotoRequest(c,cached?.photo?cached.revision:null);
+   const out=await coachPhotoRequest(c,cached?.photo?cached.revision:null,job.controller?.signal);
    if(!valid())return null;
    const revision=out.revision;if(typeof revision!=='string'||revision!=='telegram'&&!/^[a-f0-9-]{36}$/.test(revision))throw Error('Фото недоступно.');
    const unchanged=cached&&out.unchanged===true&&revision===cached.revision;
@@ -1492,7 +1501,7 @@ function coachPhotoFetch(c,cached=null){
    return entry;
   }catch{if(valid())coachPhotoCache.delete(c.code);return null}
  })();
- coachPhotoPending.set(c.code,pending);pending.finally(()=>{if(coachPhotoPending.get(c.code)===pending)coachPhotoPending.delete(c.code)});return pending;
+ job.promise=pending;coachPhotoPending.set(c.code,job);pending.finally(()=>{if(coachPhotoPending.get(c.code)===job)coachPhotoPending.delete(c.code)});return pending;
 }
 function coachPrefetchPhoto(c){
  if(coachPhotoScope()&&coachPhotoEnabled(c)&&!coachCachedPhoto(c.code)&&!coachPhotoPending.has(c.code)&&coachPhotoPending.size<2)coachPhotoFetch(c);
@@ -1550,9 +1559,12 @@ function renderCoachDeck(list,items){
   const next=clientUpcoming(c)[0];info.append(el('small',next?'Ближайшая · '+cdate(next.at):visitLabel(c)));
   if(c.debt>0)info.append(el('small','К оплате '+rub(c.debt),'coach-player-debt'));item.append(info);
   viewport.replaceChildren(item);indicator.textContent=(index+1)+' / '+items.length;
+  const neighbour=items[index+(direction<0?-1:1)]||items[index+(direction<0?1:-1)];
+  // Keep only the visible card and its likely next neighbour. Fast jumps
+  // cancel obsolete downloads without weakening per-card authorization.
+  cancelCoachPhotoRequests(new Set([c.code,neighbour?.code]));
   coachDeckPhoto(c,photo,generation,photoStatus);
-  // Start one adjacent thumbnail in the background; never fetch an entire contact list.
-  coachPrefetchPhoto(items[index+(direction<0?-1:1)]||items[index+(direction<0?1:-1)]);
+  coachPrefetchPhoto(neighbour);
  }
  viewport.addEventListener('pointerdown',e=>{if(coachBusy||e.isPrimary===false||e.button!==0||e.target?.closest?.('.coach-photo-tools'))return;coachDeckGestureActive=true;gesture={id:e.pointerId,x:e.clientX,y:e.clientY,axis:null};viewport.setPointerCapture?.(e.pointerId)});
  viewport.addEventListener('pointermove',e=>{
@@ -1597,10 +1609,10 @@ function renderClients(root){
   if(resultKey===previousResults)return;previousResults=resultKey;
   coachPhotoGeneration++;list.replaceChildren();
   if(coachDeckMode==='cards'&&filtered.length)renderCoachDeck(list,filtered);
-  else for(const c of filtered.slice(0,limit)){
+  else {cancelCoachPhotoRequests();for(const c of filtered.slice(0,limit)){
    const item=btn(undefined,()=>openCoachClient(c.code),'coach-client-row'),initial=el('span',(c.name||'К').trim().slice(0,1).toUpperCase(),'coach-client-avatar'),main=el('span',undefined,'coach-client-main'),right=el('span',undefined,'coach-client-right');
    initial.setAttribute('aria-hidden','true');main.append(el('strong',c.name),el('small',(c.manual?'Ручная карточка':'Telegram')+' · '+c.code.slice(0,8)),el('small',visitLabel(c)));const membership=coachMembershipStatus(c);right.append(el('strong',String(c.units)+' зан.'),el('small',membership.text,'coach-membership-state '+membership.kind),el('small',c.debt>0?'Долг '+rub(c.debt):'Нет долга',c.debt>0?'coach-debt-state':''));item.append(initial,main,right,el('span','›','coach-client-arrow'));list.append(item)
-  }
+  }}
   if(!filtered.length)list.append(empty('Клиентов не найдено.'));
   if(coachDeckMode==='list'&&filtered.length>limit)list.append(btn('Показать ещё · '+(filtered.length-limit),()=>{limit+=24;update()},'secondary'));
  };
@@ -1950,6 +1962,7 @@ function renderCoachAIUsage(root){
 function renderCoach(){
  if(!coachData||!data?.isOwner)return;
  if(coachTab!=='clients'&&(coachPhotoCache.size||coachPhotoPending.size))clearCoachPhotos();
+ if(coachClient||coachEditor)cancelCoachPhotoRequests();
  for(const b of document.querySelectorAll('[data-coach-tab]')){const active=b.dataset.coachTab===coachTab||(b.dataset.coachTab==='today'&&coachTab==='schedule');b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))}
  const title=document.getElementById?.('coach-title');if(title)title.textContent=({today:'Кабинет тренера',clients:'Клиенты',programs:'Программы',schedule:'Расписание',finance:'Финансы',subscriptions:'Абонементы',settings:'Кабинет тренера','ai-usage':'Расходы ИИ'})[coachTab]||'Кабинет тренера';
  coachDeckGestureActive=false;coachProgressGeneration++;coachPhotoGeneration++;const root=rootCoach();root.replaceChildren();

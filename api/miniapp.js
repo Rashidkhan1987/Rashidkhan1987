@@ -12,7 +12,7 @@ import {aiProgramAction} from '../lib/ai-program.mjs';
 import {planSolo,journalDashboard,journalAction,coachJournalSave,JournalError} from '../lib/journal.mjs';
 import {validateInitData,miniDashboard,miniAction,limitedDashboard} from '../lib/miniapp.mjs';
 import {coachExercises} from '../lib/coach-exercises.mjs';
-import {coachAIUsage,coachDashboard,coachFinanceHistory,coachAction,coachClientPhoto,coachStrengthProgress,coachAthleteProgress,coachTemplateAI,coachRefineDay,coachWeeklyReport,coachReportMessage,coachInsights,coachWeekAI,CoachError} from '../lib/coachapp.mjs';
+import {coachAIUsage,coachDashboardRead,coachFinanceHistory,coachAction,coachClientPhoto,coachStrengthProgress,coachAthleteProgress,coachTemplateAI,coachRefineDay,coachWeeklyReport,coachReportMessage,coachInsights,coachWeekAI,CoachError} from '../lib/coachapp.mjs';
 import {hyroxDashboard,hyroxAction,HyroxError} from '../lib/hyrox.mjs';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
 export default {async fetch(request){
@@ -50,7 +50,7 @@ export default {async fetch(request){
   if(body.action==='coach_week_ai')return json(await coachWeekAI(token,user.id,body));
   if(body.action==='coach_insights')return json(await coachInsights(token,user.id,body));
   if(body.action==='coach_ai_usage')return json({usage:await coachAIUsage(token,user.id,body.period)});
-  if(body.action==='coach_dashboard')return json({coach:await coachDashboard(token,user.id)});
+  if(body.action==='coach_dashboard')return json(await coachDashboardRead(token,user.id,body.knownRevision));
   if(body.action==='coach_finance_history')return json(await coachFinanceHistory(token,user.id,body));
   if(body.action==='coach_action')return json(await coachAction(token,user.id,body));
   if(['community_dashboard','community_rank','community_coach','community_coach_strength','community_coach_journal','community_coach_hyrox','community_coach_body','community_coach_progress_photo','community_coach_photo','community_coach_recovery','community_coach_ai','community_recovery_save','community_recovery_clear','community_publish'].includes(body.action))return json(await communityAction(token,user.id,body.action,body));

@@ -752,3 +752,32 @@ test('weekly client message previews editable comment and requires explicit conf
  ctx.window.confirm=()=>true;find(root,'Отправить клиенту').click();await new Promise(r=>setImmediate(r));assert.ok(has(root,'Отчёт отправлен клиенту.'));
  const b=calls.find(x=>x.mode==='send');assert.equal(b.code,'a000000000000001');assert.equal(b.period,'current');assert.equal(b.revision,'rev-Хорошая работа');assert.equal(b.comment,'Хорошая работа');assert.equal(b.confirm,true);assert.equal(actions.length,0);
 });
+
+test('unchanged cabinet revision refresh updates its timestamp without rebuilding the screen',async()=>{
+ const {ctx,root,run,calls,waiting}=refreshFixture(),revision='a'.repeat(64);
+ ctx.model.revision=revision;
+ run('coachDataAt=0');
+ const first=root.children[0],pending=run('refreshCoachInBackground()'),now=run('Date.now()')+1000;
+ assert.equal(calls[0].knownRevision,revision);
+ waiting[0]({ok:true,json:async()=>({unchanged:true,revision,now})});
+ await pending;
+ assert.equal(root.children[0],first);assert.equal(run('coachData.now'),now);
+ assert.equal(run('coachDataAt'),run('Date.now()'));
+});
+
+test('fast client jumps cancel obsolete photo requests, retain two nearest jobs and never cache late replies',async()=>{
+ const {ctx,root,run}=fixture(),calls=[];
+ ctx.tg={initData:'signed'};ctx.AbortController=AbortController;
+ ctx.appFetch=(url,opts)=>new Promise(resolve=>calls.push({body:JSON.parse(opts.body),signal:opts.signal,resolve}));
+ run("model.clients.forEach(c=>c.photoShared=true);model.clients.push({...model.clients[0],code:'c000000000000003',name:'Вера'},{...model.clients[0],code:'d000000000000004',name:'Глеб'});coachOpenTab('clients')");
+ assert.equal(calls.length,2);
+ const jump=all(root,n=>n.attributes['aria-label']==='Выбрать клиента из карточек')[0];
+ jump.value='d000000000000004';jump.listeners.change();
+ assert.equal(calls.length,4);assert.equal(calls[0].signal.aborted,true);assert.equal(calls[1].signal.aborted,true);assert.equal(run('coachPhotoPending.size'),2);
+ const respond=i=>calls[i].resolve({ok:true,json:async()=>({revision:'telegram',photo:'/9j/2Q=='})});
+ respond(0);respond(1);await new Promise(r=>setImmediate(r));
+ assert.equal(run('coachPhotoCache.size'),0);assert.equal(all(root,n=>n.tag==='img').length,0);
+ respond(2);await new Promise(r=>setImmediate(r));assert.equal(all(root,n=>n.tag==='img').length,1);
+ run("coachOpenTab('today')");assert.equal(calls[3].signal.aborted,true);assert.equal(run('coachPhotoPending.size'),0);
+ respond(3);await new Promise(r=>setImmediate(r));assert.equal(run('coachPhotoCache.size'),0);
+});

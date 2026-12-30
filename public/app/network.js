@@ -29,7 +29,9 @@ async function appFetch(url,options={},timeoutMs=65000){
 async function appFetchOnce(url,options={},timeoutMs=65000){
  if(typeof navigator!=='undefined'&&navigator.onLine===false)throw Error('Нет интернета. Подключись к сети и попробуй снова.');
  const controller=new AbortController();
- const timeout=setTimeout(()=>controller.abort(),timeoutMs);
+ const external=options.signal,abort=()=>controller.abort();
+ if(external?.aborted)abort();else external?.addEventListener('abort',abort,{once:true});
+ const timeout=setTimeout(abort,timeoutMs);
  try{
   const response=await fetch(url,{...options,signal:controller.signal});
   let body;
@@ -40,10 +42,11 @@ async function appFetchOnce(url,options={},timeoutMs=65000){
   if(!body||typeof body!=='object'||Array.isArray(body))throw Error('Сервер вернул неполный ответ. Проверь результат перед повтором.');
   return {ok:response.ok,status:response.status,json:async()=>body};
  }catch(error){
+  if(external?.aborted)throw Error('Запрос отменён.');
   if(controller.signal.aborted)throw Error('Сервер отвечает слишком долго. Обнови экран и проверь результат перед повтором.');
   if(error instanceof TypeError)throw Error('Не удалось подключиться. Проверь интернет и результат перед повтором.');
   throw error;
- }finally{clearTimeout(timeout)}
+ }finally{clearTimeout(timeout);external?.removeEventListener('abort',abort)}
 }
 
 // Preserve the attempt ID when a response is lost. A new goal or a definite

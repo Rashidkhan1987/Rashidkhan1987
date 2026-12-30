@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac,randomUUID} from 'node:crypto';
-import {coachDashboard,coachFinanceHistory,coachAction,coachClientPhoto,coachStrengthProgress,coachAthleteProgress,coachTemplateAI,coachRefineDay,coachInsights} from '../lib/coachapp.mjs';
+import {coachDashboard,coachDashboardRead,coachFinanceHistory,coachAction,coachClientPhoto,coachStrengthProgress,coachAthleteProgress,coachTemplateAI,coachRefineDay,coachInsights} from '../lib/coachapp.mjs';
 import {coachExercises} from '../lib/coach-exercises.mjs';
 import {miniDashboard} from '../lib/miniapp.mjs';
 import {clubPath,clubUpdate} from '../lib/club.mjs';
@@ -627,4 +627,24 @@ test('an explicit Telegram rejection may be retried via a new explicit confirmat
  const preview=await coachReportMessage(token,99,args,opts),submit={...args,mode:'send',confirm:true,revision:preview.revision};
  await assert.rejects(coachReportMessage(token,99,submit,opts),{status:502});assert.equal(calls,1);
  assert.equal((await coachReportMessage(token,99,submit,opts)).status,'sent');assert.equal(calls,2);
+}));
+
+test('conditional cabinet read returns a small authorized response only for unchanged data and booking time',()=>withOwner(async()=>{
+ const {db,run}=fake(),now=Date.parse('2026-12-30T03:00:00Z');
+ await run('new_client',{name:'Тест обновления',nonce:randomUUID()});
+ const code=(await coachDashboard(token,99,db,now)).clients[0].code;
+ const row=await db.read(clubPath(token));row.profile.slots.push({id:'due',at:now+30000,booked:code,attended:false});await db.write(clubPath(token),row.profile,row.etag);
+ const first=await coachDashboardRead(token,99,null,db,now);
+ assert.match(first.coach.revision,/^[a-f0-9]{64}$/);
+ const same=await coachDashboardRead(token,99,first.coach.revision,db,now+10000);
+ assert.deepEqual(same,{unchanged:true,revision:first.coach.revision,now:now+10000});
+ assert.ok(JSON.stringify(same).length<JSON.stringify(first).length*.05);
+ await assert.rejects(coachDashboardRead(token,1,first.coach.revision,db,now),{status:403});
+ const due=await coachDashboardRead(token,99,first.coach.revision,db,now+30000);
+ assert.ok(due.coach);assert.notEqual(due.coach.revision,first.coach.revision);
+ const latest=await db.read(clubPath(token));latest.profile.members[code].label='Новое имя';await db.write(clubPath(token),latest.profile,latest.etag);
+ const changed=await coachDashboardRead(token,99,due.coach.revision,db,now+31000);
+ assert.equal(changed.coach.clients[0].name,'Новое имя');
+ assert.notEqual(changed.coach.revision,due.coach.revision);
+ assert.ok((await coachDashboardRead(token,99,'bad',db,now)).coach);
 }));
