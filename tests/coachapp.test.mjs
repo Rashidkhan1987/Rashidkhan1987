@@ -18,7 +18,7 @@ test('owner only, signed Telegram non-owner cannot access or mutate coach API',(
  try{
   const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id:1})});
   p.set('hash',createHmac('sha256',createHmac('sha256','WebAppData').update(token).digest()).update([...p].map(([k,v])=>k+'='+v).join('\n')).digest('hex'));
-  for(const action of ['coach_dashboard','coach_finance_history','coach_action','coach_strength_progress','coach_athlete_progress','coach_template_ai','coach_exercises','coach_refine_day','coach_weekly_report','coach_insights']){const r=await handler.fetch(new Request('https://test.example/api/miniapp',{method:'POST',body:JSON.stringify({initData:p.toString(),action,op:'new_client',id:99,confirm:true})}));assert.equal(r.status,403);assert.equal(r.headers.get('cache-control'),'no-store');assert.deepEqual(Object.keys(await r.json()),['error'])}
+  for(const action of ['coach_dashboard','coach_finance_history','coach_action','coach_strength_progress','coach_athlete_progress','coach_template_ai','coach_exercises','coach_refine_day','coach_weekly_report','coach_insights','coach_week_ai']){const r=await handler.fetch(new Request('https://test.example/api/miniapp',{method:'POST',body:JSON.stringify({initData:p.toString(),action,op:'new_client',id:99,confirm:true})}));assert.equal(r.status,403);assert.equal(r.headers.get('cache-control'),'no-store');assert.deepEqual(Object.keys(await r.json()),['error'])}
  }finally{if(oldToken===undefined)delete process.env.TELEGRAM_BOT_TOKEN;else process.env.TELEGRAM_BOT_TOKEN=oldToken;if(oldEnv===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=oldEnv}
 }));
 test('manual card created once, no duplicate by name, finance idempotency and attendance shared with bot',()=>withOwner(async()=>{
@@ -546,4 +546,40 @@ test('generic trainer AI creates an unsaved preview, enforces allowed movements 
  assert.equal(out.plan.days[0].exercises.length,5);assert.equal(out.plan.days[0].exercises[0].weight,null);assert.equal((await coachDashboard(token,99,db)).templates.length,0);
  await assert.rejects(coachTemplateAI(token,1,body,{db,auth:'test',quota:async()=>true,generate}),{status:403});
  await assert.rejects(coachTemplateAI(token,99,{...body,requestId:randomUUID(),consent:false},{db,auth:'test',quota:async()=>true,generate}),{status:400});
+}));
+
+test('dated weekly plan assigns existing days atomically, copies no workout results, and exposes only own calendar',()=>withOwner(async()=>{
+ const {db,run}=fake();
+ const {weekMonday,weekShift}=await import('../lib/coach-week.mjs');
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Sakhalin',year:'numeric',month:'2-digit',day:'2-digit'}).format(Date.now()),start=weekMonday(today);
+ for(const id of [1,2])await clubUpdate({callback_query:{id:'x',data:'club:join',from:{id},message:{chat:{type:'private',id},message_id:1}}},token,{db,send:async()=>({}),adminId:99});
+ const code=createHmac('sha256',token).update('club-member/v1:1').digest('hex').slice(0,16);
+ await run('training_plan',{code,title:'Силовые',days:[{title:'Ноги',exercises:[{name:'Присед',sets:3,reps:8,weight:30}]}]});
+ let c=(await coachDashboard(token,99,db)).clients.find(x=>x.code===code);
+ // A completed run is an existing, independent record.
+ await run('run_workout_save',{code,date:today,type:'easy',km:5,expectedVersion:c.runVersion});
+ c=(await coachDashboard(token,99,db)).clients.find(x=>x.code===code);
+ await run('run_workout_result',{code,originalDate:today,actualKm:5,actualMinutes:31,expectedVersion:c.runVersion});
+ c=(await coachDashboard(token,99,db)).clients.find(x=>x.code===code);
+ const runIndex=Math.round((Date.parse(today)-Date.parse(start))/86400000),strengthIndex=(runIndex+1)%7;
+ const days=Array.from({length:7},(_,i)=>({kind:i===strengthIndex?'strength':'none',day:0,run:i===runIndex?c.runWorkouts[0]:null}));
+ const body={code,start,days,expectedWeekVersion:c.emptyWeekVersion,expectedRunVersion:c.runVersion,expectedStrengthVersion:c.trainingPlanVersion,expectedHyroxId:null};
+ const original=JSON.stringify(c.trainingPlan);
+ await assert.rejects(coachAction(token,2,{op:'week_plan_save',confirm:true,...body},{db}),{status:403});
+ await assert.rejects(run('week_plan_save',{...body,days:days.map(x=>({...x,run:null}))}),/результатом/);
+ await run('week_plan_save',body);
+ c=(await coachDashboard(token,99,db)).clients.find(x=>x.code===code);
+ assert.equal(JSON.stringify(c.trainingPlan),original);assert.equal(c.runWorkouts[0].result.minutes,31);assert.equal(c.coachWeeks[0].entries[strengthIndex].title,'Ноги');
+ assert.equal((await miniDashboard(token,1,db)).activity.coachPlan[0].date,weekShift(start,strengthIndex));assert.deepEqual((await miniDashboard(token,2,db)).activity.coachPlan,[]);
+ await assert.rejects(run('week_plan_save',body),{status:409});
+}));
+test('weekly AI uses generic options, no personal data, returns a validated preview without assigning',()=>withOwner(async()=>{
+ const {coachWeekAI}=await import('../lib/coachapp.mjs'),{weekMonday}=await import('../lib/coach-week.mjs');
+ const {db,run}=fake();await run('new_client',{name:'Секретный клиент',nonce:randomUUID()});let c=(await coachDashboard(token,99,db)).clients[0];
+ await run('training_plan',{code:c.code,title:'Приватный заголовок',days:[{title:'Приватный день',exercises:[{name:'Присед',sets:3,reps:8,weight:30}]}]});
+ c=(await coachDashboard(token,99,db)).clients[0];const start=weekMonday(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Sakhalin',year:'numeric',month:'2-digit',day:'2-digit'}).format(Date.now()));
+ const body={code:c.code,start,days:Array.from({length:7},(_,i)=>({run:i===1})),confirm:true,requestId:randomUUID()};
+ const out=await coachWeekAI(token,99,body,{db,auth:'test',quota:async()=>true,generate:async input=>{assert.deepEqual(Object.keys(input),['choices','fixed','strength','hyrox']);assert.doesNotMatch(JSON.stringify(input),/Приват|Секрет|Присед|30/);return {days:['strength:0','none','rest','none','none','none','none']}}});
+ assert.equal(out.days[0],'strength:0');assert.deepEqual((await coachDashboard(token,99,db)).clients[0].coachWeeks,[]);
+ await assert.rejects(coachWeekAI(token,99,{...body,requestId:randomUUID()},{db,auth:'test',quota:async()=>true,generate:async()=>({days:['strength:0','strength:0','rest','none','none','none','none']})}),{status:422});
 }));

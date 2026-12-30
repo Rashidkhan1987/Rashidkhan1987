@@ -14,12 +14,19 @@ const rub=value=>value==null?'—':rubFormatter.format(value);
 const status=t=>{$('status').textContent=t||''};
 function selectTab(name){if(tab==='personal'&&name!==tab&&typeof leavePersonal==='function')leavePersonal();if(tab==='coach'&&name!==tab&&typeof leaveCoachProgress==='function')leaveCoachProgress();if(tab==='strength-progress'&&name!==tab&&typeof leaveStrengthProgress==='function')leaveStrengthProgress();if(name==='feed')name='home';if(name==='coach'&&!data?.isOwner)name='home';if(name==='pass'&&data?.isOwner)name='profile';if(name==='schedule'&&tab!==name){const back=$('calendar-back');if(back)back.dataset.tab=tab==='home'?'home':'profile'}if(name==='personal'&&tab!==name){const back=$('personal-back');if(back)back.dataset.tab=tab==='home'?'home':'profile'}tab=name;if(name==='home')renderHomeWorkout();if(name==='schedule'&&data&&!data.limited)buildSlots();if(name==='run'&&typeof runIndex!=='undefined'&&runIndex<0){refreshRun();refreshDashboardIfStale(20000)}for(const t of ['home','run','schedule','pass','hyrox','profile','garmin','journal','exercises','coach','personal','community','social','strength-progress'])$(t).hidden=t!==name;window.scrollTo(0,0);if(name==='social'&&typeof enterSocial==='function')enterSocial(name);else if(typeof exitSocial==='function')exitSocial();if(name==='personal'&&typeof loadPersonal==='function')loadPersonal();if(name==='community'&&typeof loadCommunity==='function')loadCommunity();if(name==='coach'&&typeof loadCoach==='function')loadCoach();if(name==='hyrox'&&typeof loadHyrox==='function'){
  if(data?.limited){hyData={limited:true,member:false,workout:data.workout};hySelectTab('today');hyRender();$('wod-content').querySelector('button')?.remove();$('hy-join').hidden=true;hyStatus('Доступна общая тренировка дня. Личные результаты временно недоступны.')}
- else loadHyrox();
-}if(name==='garmin'&&typeof loadGarmin==='function')loadGarmin();if(name==='journal'&&typeof loadJournal==='function')loadJournal();if(name==='exercises'&&typeof renderExerciseCatalog==='function')renderExerciseCatalog();if(name==='strength-progress'&&typeof loadStrengthProgress==='function')loadStrengthProgress()}
+ else return loadHyrox();
+}if(name==='garmin'&&typeof loadGarmin==='function')loadGarmin();if(name==='journal'&&typeof loadJournal==='function')return loadJournal();if(name==='exercises'&&typeof renderExerciseCatalog==='function')renderExerciseCatalog();if(name==='strength-progress'&&typeof loadStrengthProgress==='function')loadStrengthProgress()}
 function coach(){if(data?.coachUrl)tg.openTelegramLink(data.coachUrl)}
 let pickedDay=null,moving=null;
 function calButton(label,handler){
  const b=document.createElement('button');b.type='button';b.textContent=label;b.disabled=busy;b.addEventListener('click',handler);return b;
+}
+async function openCoachCalendarDay(x){
+ const strength=x.kind==='strength',target=strength?'journal':'hyrox';await selectTab(target);
+ if(tab!==target||!Number.isInteger(x.day))return;
+ if(strength&&typeof journalData!=='undefined'&&journalData&&!journalDraft&&!journalAIEditing){
+  const p=planDays(journalData.plan);if(p[x.day]?.title===x.title){journalPlanDay=x.day;renderJournal(false)}
+ }else if(!strength&&typeof hyData!=='undefined'&&hyData&&!hyHasEditor()&&hyData.plan?.days?.[x.day]?.title===x.title){hyPlanDay=x.day;hySelectTab('training');hyRender()}
 }
 function calendarDays(start){
  const days=$('cal-days'),info=$('cal-info'),today=dayKey(Date.now()),a=data.activity||{},owner=data.isOwner===true;
@@ -33,19 +40,20 @@ function calendarDays(start){
   if(tg?.showConfirm)tg.showConfirm(prompt,ok=>{if(ok)send()});else if(confirm(prompt))send();
  };
  for(let i=0;i<7;i++){
-  const at=start+i*dayms,d=dayKey(at),plans=(a.planned||[]).filter(x=>x.date===d),assigned=data.runWorkouts?.find(x=>x.date===d);
+  const at=start+i*dayms,d=dayKey(at),plans=(a.planned||[]).filter(x=>x.date===d),assigned=data.runWorkouts?.find(x=>x.date===d),coachPlan=a.coachPlan?.find(x=>x.date===d);
   const done=[['strength','Силовые'],['hyrox','HYROX'],['visits','С тренером']].filter(([key])=>(!owner||key!=='visits')&&a[key]?.includes(d)).map(x=>x[1]);
   if(assigned?.result||typeof runnerProfile!=='undefined'&&runnerProfile?.logs.some(x=>x.date===d))done.push('Бег');
   const marked=plans.some(x=>x.done)||done.length>0;
   const booked=!owner&&data.slots.some(x=>x.mine&&dayKey(x.at)===d);
   const label=date(at,{weekday:'short'})+'\n'+d.slice(-2);
-  const button=calButton(label+(marked?' ✓':booked||plans.length||assigned&&assigned.type!=='rest'?' •':''),()=>{pickedDay=pickedDay===d?null:d;buildSlots()});
+  const button=calButton(label+(marked?' ✓':booked||plans.length||coachPlan&&coachPlan.kind!=='rest'||assigned&&assigned.type!=='rest'?' •':''),()=>{pickedDay=pickedDay===d?null:d;buildSlots()});
   button.className=[marked?'finished':'',d===today?'today':'',pickedDay===d?'picked':''].join(' ');
   button.setAttribute('aria-pressed',String(pickedDay===d));days.append(button);
   if(pickedDay&&pickedDay!==d)continue;
-  if(done.length||plans.length||assigned||pickedDay){
+  if(done.length||plans.length||assigned||coachPlan||pickedDay){
    const row=document.createElement('div');row.className='cal-entry';
    const title=document.createElement('strong');title.textContent=date(at,{day:'numeric',month:'short'})+(done.length?' · ✓ '+done.join(', '):'');row.append(title);
+   if(coachPlan){const line=document.createElement('div'),kind=coachPlan.kind==='strength'?'Силовые':coachPlan.kind==='hyrox'?'HYROX':'Отдых';line.textContent='План тренера · '+kind+(coachPlan.title?' · '+coachPlan.title:'');if(coachPlan.available===false)line.textContent+=' · день изменён, уточни у тренера';else if(coachPlan.kind==='strength'||coachPlan.kind==='hyrox')line.append(calButton('Открыть программу',()=>openCoachCalendarDay(coachPlan)));row.append(line)}
    if(assigned){const line=document.createElement('div');line.textContent=(assigned.result?'✓ ':'')+(assigned.type==='rest'?'Отдых · тренер':'Бег · тренер')+(assigned.km!=null?' · '+assigned.km+' км':'');row.append(line)}
    for(const x of plans){
     if(done.includes(x.kind))continue;

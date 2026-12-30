@@ -640,7 +640,7 @@ function trainingPlanEditor(c,template=null){
   sourcePanel.append(jbutton('Копировать день из другой программы',()=>{tools.hidden=!tools.hidden},'secondary'),tools);form.append(sourcePanel);
  }
  const init=saved?.base===version?{title:saved.title,days:saved.days}:assigned();
- restore(init);last=snapshot();ready=true;
+ restore(init);if(Number.isInteger(editorState?.initialDay)&&fields[editorState.initialDay])tabs.select(fields[editorState.initialDay]);last=snapshot();ready=true;
  title.input.addEventListener('input',()=>persist());title.input.addEventListener('change',()=>persist());
  if(c.strengthShared===true&&!c.manual){
   const panel=el('div',undefined,'plan-history-panel'),note=el('small','Загрузить последние фактические подходы только этого клиента.','muted'),tools=el('div',undefined,'plan-history-tools');tools.hidden=true;

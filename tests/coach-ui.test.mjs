@@ -577,3 +577,14 @@ test('Today finance card distinguishes missing sums from zero amounts',()=>{
  const panel=all(root,n=>n.className==='coach-today-finance')[0];assert.equal(all(panel,n=>n.textContent==='—').length,2);
  run("model.summary.receipts=0;model.summary.debt=0;renderCoach()");assert.equal(all(all(root,n=>n.className==='coach-today-finance')[0],n=>n.textContent==='0 ₽').length,2);
 });
+
+test('weekly plan day selection, move and explicit assignment target the selected client',async()=>{
+ const {root,ctx,run,actions}=fixture();
+ ctx.tg={initData:'signed'};
+ run("model.clients[0].coachWeeks=[];model.clients[0].emptyWeekVersion='empty';model.clients[0].runVersion='runs';model.clients[0].trainingPlanVersion='s';model.clients[0].hyroxPlan.id='h';openCoachClient(model.clients[0].code,'plans')");
+ run("coachRequest=async (a,b)=>{capture(a,b);return true}");
+ find(root,'Недельный план').click();assert.equal(run('coachEditor.op'),'weekplan');assert.equal(all(root,n=>n.className==='cw-day').length,7);
+ const select=all(root,n=>n.attributes['aria-label']==='Тренировка 28.12')[0];select.value='strength:0';select.listeners.change();assert.equal(run('coachEditor.days[0].kind'),'strength');
+ const move=all(root,n=>n.attributes['aria-label']==='Перенести день 28.12')[0];move.value='2';move.listeners.change();assert.equal(run('coachEditor.days[2].kind'),'strength');
+ find(root,'Назначить программу').click();await new Promise(r=>setImmediate(r));assert.equal(actions[0].b.op,'week_plan_save');assert.equal(actions[0].b.code,'a000000000000001');assert.equal(actions[0].b.days[2].kind,'strength');
+});
