@@ -350,13 +350,45 @@ function coachPlanReview(c,now=Date.now()){
 function coachOpenTemplates(){
  coachTab='programs';coachClient=null;coachClientReturn=null;coachClientTab='overview';coachEditor=null;coachTemplatesOpen=true;renderCoach();
 }
+// Read-only summary from the signed coach snapshot. Reuse the finance ledger
+// totals and the same client predicates as the full finance screen.
+function coachFinanceNeedsRenewal(c){return Number.isFinite(c.units)&&c.units<=1&&c.hasSubscription!==false}
+function coachTodayFinanceModel(snapshot){
+ const s=snapshot.summary||{},clients=snapshot.clients||[],debtors=clients.filter(c=>c.debt>0),activeDebt=debtors.reduce((sum,c)=>sum+c.debt,0);
+ const debt=Number.isFinite(s.debt)?s.debt:null;
+ return {month:s.month,receipts:Number.isFinite(s.receipts)?s.receipts:null,debt,debtorCount:debtors.length,
+  renewalCount:clients.filter(coachFinanceNeedsRenewal).length,archivedDebt:Number.isFinite(s.archivedDebt)?s.archivedDebt:debt===null?null:Math.max(0,debt-activeDebt)};
+}
+function coachTodayOpenFinance(target){
+ if(coachBusy||!data?.isOwner||!coachData)return;
+ coachFinancePeriod='month';coachFinanceMonth=coachData.summary.month;coachFinanceQuery='';
+ coachFinanceFilter=target==='debt'?'debt':target==='renew'?'renew':'attention';
+ coachOpenTab('finance');
+ document.getElementById?.(target==='receipts'?'coach-finance-operations':'coach-finance-accounts')?.scrollIntoView?.({block:'start'});
+}
+function coachTodayFinancePanel(){
+ const m=coachTodayFinanceModel(coachData),panel=el('div',undefined,'coach-today-finance');
+ const receipts=btn(undefined,()=>coachTodayOpenFinance('receipts'),'coach-today-finance-total');
+ receipts.setAttribute('aria-label','Открыть поступления за месяц: '+(m.receipts===null?'нет данных':rub(m.receipts)));
+ receipts.append(el('span','Поступления · '+financeMonthLabel(m.month)),el('strong',m.receipts===null?'—':rub(m.receipts)),el('span','›','coach-today-finance-arrow'));
+ panel.append(receipts);
+ const row=(label,value,target,detail)=>{
+  const b=btn(undefined,()=>coachTodayOpenFinance(target),'coach-today-finance-row '+target+(target==='debt'&&m.debt>0?' overdue':''));
+  b.setAttribute('aria-label',label+': '+value+(detail?', '+detail:''));
+  const copy=el('span',undefined,'coach-today-finance-copy');copy.append(el('strong',label));if(detail)copy.append(el('small',detail));
+  b.append(copy,el('strong',value,'coach-today-finance-value'),el('span','›','coach-today-finance-arrow'));return b;
+ };
+ panel.append(row('Задолженность',m.debt===null?'—':rub(m.debt),'debt','Клиенты с долгом: '+m.debtorCount),row('Заканчиваются абонементы',String(m.renewalCount),'renew','0–1 занятие'));
+ if(m.archivedDebt>0)panel.append(el('small','В долге '+rub(m.archivedDebt)+' без активных карточек.','coach-today-finance-archive'));
+ panel.append(btn('Управление абонементами',()=>coachOpenTab('subscriptions'),'text-button coach-today-finance-manage'));
+ return panel;
+}
 function renderCoachToday(root){
  const now=Date.now(),today=dayKey(now),daily=coachDailyModel(coachData.slots,now),older=pendingAttendance().filter(s=>dayKey(s.at)!==today);
  const heading=el('div',undefined,'coach-today-heading');heading.append(el('h2',date(now,{weekday:'long',day:'numeric',month:'long'})),el('span','Сахалин','muted'));root.append(heading);
- root.append(btn('Управление абонементами',()=>coachOpenTab('subscriptions'),'secondary'));
  root.append(coachStats([['Записано',daily.booked],['Проведено',daily.done],['Осталось',daily.upcoming]],'stats coach-today-stats coach-day-metrics'));
  const meta=el('div',undefined,'coach-day-legend');meta.append(el('span','Ожидают отметки'),el('strong',String(daily.pending)),el('span','Свободно'),el('strong',String(daily.free)));
- if(daily.missed)meta.append(el('span','Пропуски'),el('strong',String(daily.missed)));root.append(meta);
+ if(daily.missed)meta.append(el('span','Пропуски'),el('strong',String(daily.missed)));root.append(meta,coachTodayFinancePanel());
  const section=el('div',undefined,'section-title coach-day-section');section.append(el('h2','Расписание'),btn('Неделя',()=>{coachScheduleDay=today;coachOpenTab('schedule')},'text-button'));root.append(section);
  const list=el('div',undefined,'coach-calendar-list coach-day-list');
  if(!daily.items.length){list.append(empty('На сегодня записей нет.'));const next=coachData.slots.find(s=>s.at>now);if(next)list.append(el('p','Ближайшее время: '+cdate(next.at),'muted'))}
@@ -1286,13 +1318,13 @@ function renderFinance(root){
  const metrics=el('div',undefined,'coach-finance-metrics');
  for(const [caption,value] of [['Начислено',stats?rub(stats.charged):'—'],['Посещений',String(stats?.visits??'—')]]){const tile=el('div');tile.append(el('span',caption),el('strong',value));metrics.append(tile)}hero.append(metrics);
  if(stats?.correction)hero.append(el('small','Получено '+rub(stats.received)+' · корректировки '+rub(stats.correction),'coach-finance-correction'));dashboard.append(hero);
- const debt=clients.filter(c=>c.debt>0),renew=clients.filter(c=>c.units<=1&&c.hasSubscription!==false),activeDebt=s.activeDebt??debt.reduce((n,c)=>n+c.debt,0),archivedDebt=s.archivedDebt??Math.max(0,s.debt-activeDebt);
+ const debt=clients.filter(c=>c.debt>0),renew=clients.filter(coachFinanceNeedsRenewal),activeDebt=s.activeDebt??debt.reduce((n,c)=>n+c.debt,0),archivedDebt=s.archivedDebt??Math.max(0,s.debt-activeDebt);
  const balances=el('div',undefined,'coach-finance-balances');
  const due=btn(undefined,()=>{coachFinanceFilter='debt';coachFinanceQuery='';renderCoach()},'coach-finance-balance');due.append(el('span','Всего к оплате'),el('strong',rub(s.debt)),el('small',debt.length+' клиентов с долгом'));
  const ending=btn(undefined,()=>{coachFinanceFilter='renew';coachFinanceQuery='';renderCoach()},'coach-finance-balance');ending.append(el('span','Абонементы заканчиваются'),el('strong',String(renew.length)),el('small','0–1 занятие'));
  balances.append(due,ending);dashboard.append(balances);
  if(archivedDebt>0)dashboard.append(el('small','В том числе '+rub(archivedDebt)+' в учёте без активных карточек.','coach-finance-archive'));
- const accounts=el('section',undefined,'coach-finance-section'),head=el('div',undefined,'coach-finance-heading');
+ const accounts=el('section',undefined,'coach-finance-section'),head=el('div',undefined,'coach-finance-heading');accounts.id='coach-finance-accounts';
  head.append(el('h2',coachFinanceFilter==='all'?'Все клиенты':'Требуют внимания'));accounts.append(head);
  const filters=el('div',undefined,'coach-finance-filters');filters.setAttribute('aria-label','Фильтр абонементов');
  for(const [key,label] of [['attention','Внимание'],['debt','Долги'],['renew','Абонементы'],['all','Все']]){
@@ -1304,7 +1336,7 @@ function renderFinance(root){
  const list=el('div',undefined,'coach-finance-list');
  function updateAccounts(){
   list.replaceChildren();
-  const values=(coachFinanceFilter==='debt'?debt:coachFinanceFilter==='renew'?renew:coachFinanceFilter==='attention'?clients.filter(c=>c.debt>0||c.units<=1&&c.hasSubscription!==false):clients).filter(c=>coachMatchesClient(c,coachFinanceQuery)).slice().sort((a,b)=>coachFinanceFilter==='debt'?b.debt-a.debt||a.name.localeCompare(b.name,'ru'):coachFinanceFilter==='renew'?a.units-b.units||a.name.localeCompare(b.name,'ru'):coachFinanceFilter==='attention'?Number(b.debt>0)-Number(a.debt>0)||b.debt-a.debt||a.units-b.units||a.name.localeCompare(b.name,'ru'):a.name.localeCompare(b.name,'ru'));
+  const values=(coachFinanceFilter==='debt'?debt:coachFinanceFilter==='renew'?renew:coachFinanceFilter==='attention'?clients.filter(c=>c.debt>0||coachFinanceNeedsRenewal(c)):clients).filter(c=>coachMatchesClient(c,coachFinanceQuery)).slice().sort((a,b)=>coachFinanceFilter==='debt'?b.debt-a.debt||a.name.localeCompare(b.name,'ru'):coachFinanceFilter==='renew'?a.units-b.units||a.name.localeCompare(b.name,'ru'):coachFinanceFilter==='attention'?Number(b.debt>0)-Number(a.debt>0)||b.debt-a.debt||a.units-b.units||a.name.localeCompare(b.name,'ru'):a.name.localeCompare(b.name,'ru'));
   if(!values.length){list.append(empty(coachFinanceQuery?'Клиентов не найдено.':coachFinanceFilter==='debt'?'Задолженностей по активным карточкам нет.':coachFinanceFilter==='renew'?'Нет абонементов с остатком 0–1.':coachFinanceFilter==='attention'?'Нет клиентов, требующих внимания.':'Нет клиентов.'));return}
   for(const c of values){
    const row=el('article',undefined,'coach-finance-client'),identity=btn(undefined,()=>financeOpen(c),'coach-finance-client-name');
@@ -1320,7 +1352,7 @@ function renderFinance(root){
  }
  search.addEventListener('input',()=>{coachFinanceQuery=search.value;updateAccounts()});
  accounts.append(list);updateAccounts();dashboard.append(accounts);
- const history=el('section',undefined,'coach-finance-section'),histHead=el('div',undefined,'coach-finance-heading');histHead.append(el('h2','Операции'),el('small',financeMonthLabel(selected.month)));history.append(histHead);
+ const history=el('section',undefined,'coach-finance-section'),histHead=el('div',undefined,'coach-finance-heading');history.id='coach-finance-operations';histHead.append(el('h2','Операции'),el('small',financeMonthLabel(selected.month)));history.append(histHead);
  const operations=selected.operations||[],operationList=el('div',undefined,'coach-finance-operation-list');
  if(!operations.length)operationList.append(empty('Финансовых операций за этот месяц нет.'));
  function appendOperation(e){

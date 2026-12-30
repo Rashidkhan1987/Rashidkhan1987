@@ -537,3 +537,25 @@ test('schedule swipe actions and subscription dashboard use the selected client'
  run("model.clients[0].subscription={status:'ending',capacity:5,version:'v'};coachOpenTab('subscriptions')");
  assert.ok(has(root,'Заканчиваются'));find(root,'Управлять').click();assert.equal(run('coachClient'),'a000000000000001');assert.ok(find(root,'Корректировать остаток'));find(root,'К абонементам').click();assert.equal(run('coachTab'),'subscriptions');
 });
+
+
+test('Today finance card uses current ledger totals, excludes clients without packs and opens exact filtered views read-only',()=>{
+ const {root,run,actions,ctx}=fixture(),scrolled=[];
+ ctx.document.getElementById=id=>id.startsWith('coach-finance-')?{scrollIntoView:()=>scrolled.push(id)}:null;
+ run("model.summary.receipts=185000;model.summary.debt=800;model.summary.archivedDebt=300;model.clients[0].hasSubscription=true;model.clients.push({code:'c000000000000003',name:'Без пакета',units:0,debt:0,hasSubscription:false});model.months=[{month:'2026-11',receipts:3000,charged:3000,visits:1,operations:[]},{month:'2026-12',receipts:185000,charged:185000,visits:3,operations:[]}];coachFinanceMonth='2026-11';coachFinancePeriod='week';coachFinanceQuery='старый поиск';renderCoach()");
+ let panel=all(root,n=>n.className==='coach-today-finance')[0];
+ assert.ok(panel);assert.ok(has(panel,'185000 ₽'));assert.ok(has(panel,'800 ₽'));assert.ok(has(panel,'В долге 300 ₽ без активных карточек.'));
+ assert.equal(run('coachTodayFinanceModel(model).renewalCount'),1);assert.equal(run('coachTodayFinanceModel(model).debtorCount'),1);
+ all(panel,n=>n.attributes['aria-label']?.startsWith('Задолженность:'))[0].click();assert.equal(run('coachTab'),'finance');assert.equal(run('coachFinanceFilter'),'debt');assert.equal(run('coachFinanceMonth'),'2026-12');assert.equal(run('coachFinancePeriod'),'month');assert.equal(run('coachFinanceQuery'),'');
+ assert.equal(all(root,n=>n.className==='coach-finance-client').length,1);
+ run("coachOpenTab('today')");panel=all(root,n=>n.className==='coach-today-finance')[0];all(panel,n=>n.attributes['aria-label']?.startsWith('Заканчиваются абонементы:'))[0].click();
+ assert.equal(run('coachFinanceFilter'),'renew');assert.equal(all(root,n=>n.className==='coach-finance-client').length,1);
+ run("coachOpenTab('today')");panel=all(root,n=>n.className==='coach-today-finance')[0];all(panel,n=>n.attributes['aria-label']?.startsWith('Открыть поступления за месяц:'))[0].click();assert.equal(run('coachFinanceMonth'),'2026-12');assert.equal(run('coachTab'),'finance');
+ run("coachOpenTab('today')");find(root,'Управление абонементами').click();assert.equal(run('coachTab'),'subscriptions');
+ assert.deepEqual(scrolled,['coach-finance-accounts','coach-finance-accounts','coach-finance-operations']);assert.equal(actions.length,0);
+});
+test('Today finance card distinguishes missing sums from zero amounts',()=>{
+ const {root,run}=fixture();run("delete model.summary.receipts;delete model.summary.debt;renderCoach()");
+ const panel=all(root,n=>n.className==='coach-today-finance')[0];assert.equal(all(panel,n=>n.textContent==='—').length,2);
+ run("model.summary.receipts=0;model.summary.debt=0;renderCoach()");assert.equal(all(all(root,n=>n.className==='coach-today-finance')[0],n=>n.textContent==='0 ₽').length,2);
+});
