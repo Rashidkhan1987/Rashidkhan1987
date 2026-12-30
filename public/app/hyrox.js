@@ -24,13 +24,20 @@ function hySelect(select,items){for(const [value,name] of items){const option=hy
 hySelect($('hy-kind'),Object.entries(hyTypes).map(([k,v])=>[k,v.name]));
 hySelect($('hy-filter'),Object.entries(hyTypes).map(([k,v])=>[k,v.name]));
 hySelect($('hy-format'),Object.entries(hyFormats));
-for(const [i,k] of ['ski','push','pull','burpee','row','carry','lunges','wall'].entries()){
- const row=hyEl('div',undefined,'hy-station'),info=hyEl('div');info.append(hyEl('h3',hyTypes[k].name),hyEl('p',hyTypes[k].desc));row.append(hyEl('span',String(i+1).padStart(2,'0'),'number'),info);$('hy-station-list').append(row)
+const hyStationOrder=[['ski','SkiErg'],['push','Толкать сани'],['pull','Тянуть сани'],['burpee','Бёрпи + прыжок'],['row','Гребля'],['carry','Перенос гирь'],['lunges','Выпады с мешком'],['wall','Броски мяча']];
+for(const [i,[k,short]] of hyStationOrder.entries()){
+ const station=hyTypes[k],number=String(i+1).padStart(2,'0');
+ const row=hyEl('div',undefined,'hy-station'),info=hyEl('div');info.append(hyEl('h3',station.name),hyEl('p',station.desc));row.append(hyEl('span',number,'number'),info);$('hy-station-list').append(row);
+ const compact=hyEl('li',undefined,'hy-race-station');
+ compact.setAttribute('aria-label',number+' · '+station.desc+' · '+station.name.split(' · ')[1]);
+ compact.append(hyEl('small',number,'hy-race-station-number'),hyEl('strong',short),hyEl('span',station.name.split(' · ')[1].replace('повторений','повт.')));
+ $('hy-race-stations').append(compact);
 }
 function hySelectTab(name){
  if(!['hub','today','journal','stations','training'].includes(name))return;
  const changed=hyTab!==name;hyTab=name;
  for(const t of ['hub','today','journal','stations','training'])$('hy-'+t).hidden=t!==name;
+ $('hy-race-format').hidden=!['hub','today'].includes(name);
  const back=$('hy-hub-back');back.hidden=name==='hub';
  const homeBack=document.querySelector?.('#hyrox .hy-back[data-tab="home"]');if(homeBack)homeBack.hidden=name!=='hub';
  for(const b of document.querySelectorAll('[data-hy-tab]'))b.classList.toggle('active',b.dataset.hyTab===name);

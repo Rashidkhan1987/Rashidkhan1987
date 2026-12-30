@@ -15,7 +15,7 @@
 <script defer src="/app/app.js?v=coachRun1"></script>
 <script defer src="/app/coach.js?v=coachRun1"></script>
 <script defer src="/app/coach-report-pdf.js?v=1"></script>
-<script defer src="/app/hyrox.js?v=raceMode1"></script>
+<script defer src="/app/hyrox.js?v=raceStations1"></script>
 <script defer src="/app/garmin.js"></script>
 <script defer src="/app/exercises.js?v=equipment3"></script>
 <script defer src="/app/journal.js?v=coachDay1"></script>
@@ -29,7 +29,7 @@
 <link rel="stylesheet" href="/app/club.css?v=rrAligned1">
 <link rel="stylesheet" href="/app/inside.css?v=1">
 <link rel="stylesheet" href="/app/gforce.css?v=8">
-<link rel="stylesheet" href="/app/navigation.css?v=raceMode1">
+<link rel="stylesheet" href="/app/navigation.css?v=raceStations1">
 <script defer src="/app/gforce.js?v=13"></script>
 <link rel="stylesheet" href="/app/program.css?v=compactSession1">
 <link rel="stylesheet" href="/app/exercise-library.css?v=1">
@@ -94,6 +94,10 @@
  <section id="hyrox" class="screen" hidden>
   <div class="hy-hero"><button type="button" data-tab="home" class="hy-back" aria-label="На главную">‹</button><button type="button" id="hy-hub-back" class="hy-back" aria-label="Назад в HYROX" hidden>‹</button><div class="hy-hero-inner"><h1>HYROX<span>.</span></h1></div></div>
   <p id="hy-status" class="status" role="status"></p>
+  <details id="hy-race-format" class="hy-race-format" open>
+   <summary><span>Формат гонки</span><strong>8 × 1 км бега · 8 станций</strong><span class="hy-format-chevron" aria-hidden="true">⌄</span></summary>
+   <ol id="hy-race-stations" class="hy-race-stations" aria-label="Восемь станций гонки HYROX по порядку"></ol>
+  </details>
   <div id="hy-hub">
    <div class="hy-race-photo"><img src="/app/images/hyrox-race.webp" width="1000" height="750" alt="" loading="lazy" decoding="async"><strong>RACE<br>READY</strong></div>
    <div class="hy-race-title"><strong id="hy-race-title">Тренировка дня</strong><small id="hy-race-caption"></small></div>
