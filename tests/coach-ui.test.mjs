@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {webcrypto} from 'node:crypto';
 const src=readFileSync(new URL('../public/app/coach.js',import.meta.url),'utf8');
+const progressSrc=readFileSync(new URL('../public/app/progress.js',import.meta.url),'utf8');
 class Node{
  constructor(tag){this.tag=tag;this.textContent='';this.children=[];this.listeners={};this.dataset={};this.attributes={};this.classes=new Set();this.style={setProperty:(k,v)=>{this.style[k]=v}};this.classList={add:k=>this.classes.add(k),toggle:(k,v)=>v?this.classes.add(k):this.classes.delete(k)};this.disabled=false}
  append(...items){this.children.push(...items)}
@@ -24,7 +25,7 @@ function fixture(){
  const clients=[client('a000000000000001','Анна',1,0),client('b000000000000002','Борис',5,500)],now=Date.parse('2026-12-28T04:00:00Z');
  const model={clients,slots:[{id:'past',at:now-60000,client:clients[0].code,attended:false},{id:'future',at:now+60000,client:null,attended:false}],templates:[{id:'s',kind:'strength',name:'База'},{id:'h',kind:'hyrox',name:'Беговая'}],summary:{month:'2026-12',receipts:1500,debt:500,visits:3,aiRequests:2},months:[]};
  const actions=[];const ctx=vm.createContext({data:{isOwner:true},model,document:{createElement:t=>new Node(t),querySelectorAll:()=>tabs},$:()=>root,Date:class extends Date{static now(){return now}},dayKey,date,dayms:86400000,rub:v=>v+' ₽',crypto:webcrypto,planDays:p=>p.days,planExerciseText:x=>x.name,hyroxBlockText:x=>x.name,capture:(op,b)=>actions.push({op,b}),window:{confirm:()=>true}});
- vm.runInContext(src,ctx);vm.runInContext('coachData=model;mutate=capture;renderCoach()',ctx);
+ vm.runInContext(src,ctx);vm.runInContext(progressSrc,ctx);vm.runInContext('coachData=model;mutate=capture;renderCoach()',ctx);
  return {ctx,root,tabs,actions,run:s=>vm.runInContext(s,ctx)};
 }
 test('owner opens Today and can mark attendance using exactly the booked client and slot',()=>{
@@ -74,14 +75,31 @@ test('compact client card confirms one exact attendance, disabled for an unbooke
  assert.equal(actions[1].op,'manual_visit');assert.equal(actions[1].b.nonce,actions[2].b.nonce);
 });
 test('shared weights are read only through the client-specific endpoint and a late response is discarded',async()=>{
- const {root,ctx,run}=fixture(),calls=[],drawn=[];let resolve;
- ctx.tg={initData:'signed'};ctx.appFetch=async(url,opts)=>{calls.push(JSON.parse(opts.body));return new Promise(r=>resolve=r)};
+ const {root,ctx,run}=fixture(),calls=[],drawn=[],pending=[];
+ ctx.tg={initData:'signed'};ctx.appFetch=async(url,opts)=>{const b=JSON.parse(opts.body);calls.push(b);if(b.mode==='attendance')return {ok:true,json:async()=>({visits:[],slots:[]})};return new Promise(r=>pending.push(r))};
  ctx.renderStrengthProgress=(...args)=>drawn.push(args);
- run("openCoachClient(model.clients[0].code)");find(root,'Прогресс').click();assert.equal(calls.length,0);find(root,'Проверить доступ').click();assert.equal(calls[0].code,'a000000000000001');assert.equal(calls[0].action,'coach_strength_progress');
- find(root,'Назад').click();resolve({ok:true,json:async()=>({sessions:[]})});await new Promise(r=>setImmediate(r));assert.equal(drawn.length,0);
+ run("openCoachClient(model.clients[0].code)");find(root,'Прогресс').click();
+ await new Promise(r=>setImmediate(r));assert.equal(calls.length,1);assert.equal(calls[0].mode,'attendance');
+ find(root,'Strength').click();find(root,'Проверить доступ').click();assert.equal(calls[1].code,'a000000000000001');assert.equal(calls[1].action,'coach_strength_progress');
+ find(root,'Назад').click();pending.shift()({ok:true,json:async()=>({sessions:[]})});await new Promise(r=>setImmediate(r));assert.equal(drawn.length,0);
  run("model.clients[0].strengthShared=true;openCoachClient(model.clients[0].code,'progress')");
- assert.equal(calls.length,2);resolve({ok:true,json:async()=>({sessions:[]})});await new Promise(r=>setImmediate(r));assert.equal(drawn.length,1);
+ find(root,'Strength').click();
+ assert.equal(calls.filter(x=>x.action==='coach_strength_progress').length,3);
+ pending.shift()({ok:true,json:async()=>({sessions:[]})});pending.shift()({ok:true,json:async()=>({sessions:[]})});await new Promise(r=>setImmediate(r));assert.equal(drawn.length,1);
  run('leaveCoachProgress()');assert.equal(root.children.length,0);assert.equal(run('coachClientTab'),'overview');
+});
+test('four-week progress uses recorded weights and marked bookings, excludes pending and future dates',()=>{
+ const {run}=fixture();
+ const m=JSON.parse(run(`JSON.stringify(coachProgressOverviewModel({visits:[{date:'2026-12-02'}],slots:[{date:'2026-12-03',state:'attended'},{date:'2026-12-04',state:'missed'},{date:'2026-12-05',state:'pending'}]},[{date:'2026-12-03',exercises:[{name:'Жим',sets:[{weight:30,reps:5}]}]},{date:'2026-12-20',exercises:[{name:'Жим',sets:[{weight:35,reps:5}]}]},{date:'2026-12-29',exercises:[]}],'2026-12-28'))`));
+ assert.equal(m.days.length,28);assert.equal(m.first,'2026-12-01');assert.equal(m.attendance,50);assert.equal(m.count,2);assert.equal(m.pending,1);assert.equal(m.days.filter(x=>x.active).length,3);assert.equal(m.series[0].points.at(-1).value,35);
+ const hidden=JSON.parse(run("JSON.stringify(coachProgressOverviewModel(null,null,'2026-12-28'))"));assert.equal(hidden.count,null);assert.equal(hidden.attendance,null);assert.equal(hidden.visits,null);assert.equal(hidden.series.length,0);
+});
+test('progress overview opens read-only analysis and programme links, without sending an AI request',async()=>{
+ const {ctx,run,root}=fixture(),calls=[];
+ ctx.tg={initData:'signed'};ctx.appFetch=async(url,opts)=>{const b=JSON.parse(opts.body);calls.push(b);return {ok:true,json:async()=>b.mode==='attendance'?{visits:[],slots:[]}:{sessions:[]}}};
+ run("model.clients[0].strengthShared=true;openCoachClient(model.clients[0].code,'progress')");
+ await new Promise(r=>setImmediate(r));assert.ok(find(root,'Проанализировать клиента'));assert.ok(find(root,'Редактировать программу'));assert.equal(calls.length,2);
+ find(root,'Редактировать программу').click();assert.equal(run('coachClientTab'),'plans');assert.equal(calls.length,2);
 });
 
 function scheduleFixture(){

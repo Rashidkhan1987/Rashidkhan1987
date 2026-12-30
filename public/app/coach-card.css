@@ -46,3 +46,24 @@
 .coach-template-clients{display:grid;gap:6px;max-height:250px;overflow:auto;margin:12px 0}
 .coach-template-clients label{display:flex;align-items:center;gap:10px;padding:8px;border-bottom:1px solid #ffffff18}
 .coach-template-clients input[type=checkbox]{width:20px;min-width:20px;height:20px;accent-color:#ffd400}
+
+/* Four-week client overview. Scoped to the coach cabinet. */
+#coach .cp-period{font-size:12px;color:#bbb;margin:4px 0}
+#coach .cp-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#coach .cp-metric{display:grid;gap:8px;padding:12px 7px;background:#202020;border:1px solid #383838;border-radius:12px;min-width:0}
+#coach .cp-metric span{font-size:11px;line-height:1.2;color:#c5c5c5;overflow-wrap:anywhere}
+#coach .cp-metric strong{color:#ffd500;font-size:clamp(17px,5vw,24px);line-height:1.15;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#coach .cp-panel{display:grid;gap:10px;background:#1c1d1f;border:1px solid #383838;border-radius:14px;padding:13px;min-width:0;margin:8px 0}
+#coach .cp-panel h3{margin:0;font-size:16px;color:#fff}
+#coach .cp-panel p,#coach .cp-panel small{margin:0}
+#coach .cp-plot{display:grid;gap:5px;min-width:0}
+#coach .cp-plot svg{display:block;width:100%;height:auto}
+#coach .cp-last{font-size:26px;color:#ffd500}
+#coach .cp-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+#coach .cp-day{display:grid;place-items:center;min-width:0;aspect-ratio:1;border-radius:50%;background:#2a2b2c;color:#bdbdbd;font-size:13px;font-variant-numeric:tabular-nums}
+#coach .cp-day.active{background:#22683e;color:#eaffef;border:1px solid #5cc880;font-weight:700}
+#coach .cp-ai{border-color:#5d510a}
+#coach .cp-ai h3{color:#ffd500}
+#coach .cp-details{border:1px solid #383838;border-radius:12px;padding:0 10px;background:#202020}
+#coach .cp-details>summary{cursor:pointer;padding:13px 0;font-size:14px;color:#ddd}
+#coach .coach-strength-progress>button,#coach .cp-panel button{width:100%;min-height:48px}

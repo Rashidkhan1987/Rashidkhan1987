@@ -617,12 +617,53 @@ function renderRunningAthlete(root,c){
   athleteSeries(out,[...groups.values()],{format:athleteTime,lower:true});out.append(el('p','Время сравнивается только на одинаковой фактической дистанции. Данные из беговых записей тренера, не из Garmin.','muted'));
  });
 }
+// Four-week overview is read-only; use the same permission-checked endpoints
+// as the detailed views and never infer a missed workout from an empty diary.
+function coachProgressOverviewModel(attendance,sessions,today){
+ const first=new Date(Date.parse(today+'T00:00:00Z')-27*dayms).toISOString().slice(0,10);
+ const within=d=>typeof d==='string'&&d>=first&&d<=today;
+ const visitDates=new Set((attendance?.visits||[]).map(x=>x.date).filter(within));
+ const slots=(attendance?.slots||[]).filter(x=>within(x.date));
+ const attended=slots.filter(x=>x.state==='attended').length,missed=slots.filter(x=>x.state==='missed').length;
+ const diary=sessions===null?null:sessions.filter(x=>within(x.date));
+ const model=diary===null?null:strengthProgressModel(diary,today,28);
+ const active=new Set([...visitDates,...slots.filter(x=>x.state==='attended').map(x=>x.date),...(diary||[]).map(x=>x.date)]);
+ const days=Array.from({length:28},(_,i)=>{const date=new Date(Date.parse(first+'T00:00:00Z')+i*dayms).toISOString().slice(0,10);return {date,active:active.has(date)}});
+ return {first,today,days,count:model?.count??null,series:model?.series||[],attendance:attendance&&attended+missed?Math.round(100*attended/(attended+missed)):null,visits:attendance?attendance.visits.filter(x=>within(x.date)).length:null,pending:slots.filter(x=>x.state==='pending').length};
+}
+function renderCoachProgressOverview(root,c,attendance,sessions,{failed=false,strengthDenied=false,retry}={}){
+ const today=dayKey(Date.now()),model=coachProgressOverviewModel(attendance,sessions,today),fmt=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:2});
+ const metric=(label,value)=>{const x=el('div',undefined,'cp-metric');x.append(el('span',label),el('strong',value));return x};
+ const stats=el('div',undefined,'cp-metrics'),count=metric('Силовые записи',model.count===null?'—':String(model.count)),visit=metric('Посещаемость',model.attendance===null?'—':model.attendance+'%'),delta=metric('Динамика веса','—');
+ stats.append(count,visit,delta);
+ const chart=el('article',undefined,'cp-panel'),plot=el('div',undefined,'cp-plot');
+ chart.append(el('h3','Рабочие веса'));
+ if(model.series.length){
+  const select=el('select');select.setAttribute('aria-label','Упражнение для графика');
+  model.series.forEach((x,i)=>{const opt=el('option',x.name);opt.value=String(i);select.append(opt)});select.value='0';
+  const draw=()=>{const x=model.series[Number(select.value)]||model.series[0],points=x.points,change=Math.round((points.at(-1).value-points[0].value)*100)/100;
+   delta.children[1].textContent=points.length>1?(change>0?'+':'')+fmt(change)+' кг':'—';
+   plot.replaceChildren(el('strong',fmt(points.at(-1).value)+' кг','cp-last'),el('small',points.length>1?'Первый → последний максимум за период':'Только одна запись — сравнивать пока не с чем.','muted'));
+   if(typeof document.createElementNS==='function')plot.append(strengthProgressSvg(points,{label:x.name}));
+   plot.append(el('small',points[0].date.slice(5).split('-').reverse().join('.')+' — '+points.at(-1).date.slice(5).split('-').reverse().join('.'),'muted'));
+  };select.addEventListener('change',draw);chart.append(select,plot);draw();
+ }else chart.append(el('p',sessions===null?(strengthDenied?'Рабочие веса доступны с согласия клиента.':'Дневник пока недоступен.'):'За четыре недели нет сохранённых записей с весом.','muted'));
+ const calendar=el('article',undefined,'cp-panel'),grid=el('div',undefined,'cp-calendar');
+ calendar.append(el('h3','Активность · 4 недели'));
+ for(const d of model.days){const dot=el('span',String(Number(d.date.slice(-2))),d.active?'cp-day active':'cp-day');dot.setAttribute('aria-label',d.date+(d.active?' · есть отметка':' · нет данных об активности'));grid.append(dot)}
+ calendar.append(grid,el('small','Зелёный — посещение или запись в силовом дневнике. Пустой день не означает пропуск.','muted'));
+ const detail=el('small',model.visits===null?'Посещения недоступны.':('Посещений: '+model.visits+' · без отметки: '+model.pending+'. Процент только среди подтверждённых и пропущенных записей.'),'muted');
+ const ai=el('article',undefined,'cp-panel cp-ai');ai.append(el('h3','✦ GS AI COACH'),el('p','Анализ динамики и рекомендации тренеру.','muted'),btn('Проанализировать клиента',()=>clientSection('insights'),'primary'));
+ const nodes=[el('p','Последние 28 дней · '+model.first.slice(5).split('-').reverse().join('.')+' — '+today.slice(5).split('-').reverse().join('.'),'cp-period'),stats,detail,chart,calendar,ai,btn('Редактировать программу',()=>clientSection('plans'),'secondary')];
+ if(failed||strengthDenied)nodes.push(btn(failed?'Обновить данные':'Проверить доступ',retry,'secondary'));
+ root.replaceChildren(...nodes);
+}
 function renderClientProgress(c,root){
  const summary=card();summary.append(el('h3','Сводка активности'));
  if(c.progress)summary.append(el('p','Неделя с '+c.progress.week+' · силовые: '+c.progress.strength+' дн. · HYROX: '+c.progress.hyrox+' дн.'),el('p','Обновлено: '+cdate(c.progress.at)));
  else summary.append(el('p','Сводка активности не предоставлена.'));
  const nav=el('div',undefined,'coach-athlete-tabs'),content=el('div',undefined,'coach-strength-progress'),generation=coachProgressGeneration;
- let mode='strength',serial=0;
+ let mode='overview',serial=0;
  const current=()=>data?.isOwner&&generation===coachProgressGeneration&&coachClient===c.code&&coachClientTab==='progress'&&(typeof tab==='undefined'||tab==='coach');
  const request=async action=>{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,code:c.code,...action})});const out=await r.json();if(!r.ok)throw Error(out.error||'Не удалось загрузить данные.');return out};
  const load=async(kind,force=false)=>{
@@ -646,17 +687,28 @@ function renderClientProgress(c,root){
    });return}
   }catch(e){if(valid())content.replaceChildren(el('p',e.message||'Недоступно.','muted'),btn('Повторить',()=>load(kind,true)))}
  };
+ async function overview(force=false){
+  const ticket=++serial,valid=()=>current()&&mode==='overview'&&ticket===serial;
+  content.replaceChildren(el('p','Загружаем прогресс…','muted'));
+  const canRead=!c.manual&&(c.strengthShared||force);
+  const results=await Promise.allSettled([request({action:'coach_athlete_progress',mode:'attendance'}),canRead?request({action:'coach_strength_progress'}):Promise.resolve(null)]);
+  if(!valid())return;
+  const a=results[0],s=results[1],attendance=a.status==='fulfilled'&&Array.isArray(a.value?.visits)&&Array.isArray(a.value?.slots)?a.value:null;
+  const sessions=s.status==='fulfilled'&&Array.isArray(s.value?.sessions)?s.value.sessions:null;
+  renderCoachProgressOverview(content,c,attendance,sessions,{failed:!attendance||canRead&&!sessions,strengthDenied:!c.manual&&!canRead,retry:()=>overview(true)});
+ }
  const buttons=new Map();const choose=kind=>{
   mode=kind;serial++;for(const [key,b] of buttons){b.classList.toggle('active',key===mode);b.setAttribute('aria-pressed',String(key===mode))}
   content.replaceChildren();
+  if(kind==='overview'){overview();return}
   if(kind==='running'){renderRunningAthlete(content,c);return}
   const shared={strength:c.strengthShared,hyrox:c.hyroxShared,body:c.bodyShared,attendance:true}[kind];
   if(shared)load(kind);
   else if(c.manual)content.append(empty('Данные доступны для подключённых клиентов с разрешением.'));
   else content.append(el('p',kind==='strength'?'Рабочие веса закрыты. Клиент может разрешить доступ: Профиль → Достижения и сводка тренеру → Рабочие веса тренеру.':'Клиент может разрешить просмотр в профиле, раздел «Достижения и сводка тренеру».','muted'),btn('Проверить доступ',()=>load(kind,true)));
  };
- for(const [kind,label] of [['strength','Strength'],['running','Running'],['hyrox','HYROX'],['attendance','Посещения'],['body','Замеры']]){const b=btn(label,()=>choose(kind),'sp-section');nav.append(b);buttons.set(kind,b)}
- root.append(summary,nav,content);choose(c.manual?'running':'strength');
+ for(const [kind,label] of [['overview','Обзор'],['strength','Strength'],['running','Running'],['hyrox','HYROX'],['attendance','Посещения'],['body','Замеры']]){const b=btn(label,()=>{choose(kind);content.scrollIntoView?.({block:'start',behavior:'smooth'})},'sp-section');nav.append(b);buttons.set(kind,b)}
+ const details=el('details',undefined,'cp-details');details.append(el('summary','Все показатели'),nav,summary);root.append(content,details);choose('overview');
  const m=card(),out=el('p','Профиль показывается только с согласия клиента.','muted');
  m.append(el('h3','Спортивная память'),btn('Посмотреть профиль',async()=>{out.textContent='Загрузка…';try{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action:'coach_memory',code:c.code}),cache:'no-store'});const x=await r.json();if(!r.ok)throw Error(x.error);if(current())out.textContent=x.shared?Object.entries(x.attrs).map(([k,v])=>(sportMemoryLabels[k]||k)+': '+v).join(' · ')||'Профиль пока пуст.':'Клиент не предоставил доступ.'}catch(e){if(current())out.textContent=e.message||'Недоступно.'}}),out);root.append(m);
 }
