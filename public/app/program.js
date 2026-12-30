@@ -3,6 +3,18 @@ const programView=(()=>{
  const motionImage=n=>typeof gsUI!=='undefined'?gsUI.imageUrl(n):'/app/images/motion-'+n+'.webp';
  const node=(tag,cls,txt)=>el(tag,txt,'pv-'+cls);
  const button=(label,fn,cls)=>jbutton(label,fn,'pv-'+cls);
+ // Hashed atlases are cached across screens. A stale/missing hashed URL
+ // falls back to the original local file, never to an external image.
+ function watchAtlas(box,plate){
+  const svg=box.querySelector?.('svg'),image=svg?.querySelector?.('image');
+  if(!image)return;
+  const original='/app/images/motion-'+plate+'.webp';let retried=motionImage(plate)===original,failed=false;
+  image.addEventListener('error',()=>{
+   if(failed)return;
+   if(!retried){retried=true;image.setAttribute('href',original);return}
+   failed=true;svg.remove();box.append(node('span','image-fallback','Нет рисунка'));
+  });
+ }
  function lookup(name){
   if(typeof resolveExercise==='function')return resolveExercise(name);
   return exerciseCatalog.find(e=>normalizeExercise(e.name)===normalizeExercise(name));
@@ -35,7 +47,7 @@ const programView=(()=>{
    front(/квадрицепс|ноги/i,'M195 600 L216 532 Q240 565 205 645 L207 810 Q160 743 195 600Z M238 551 Q284 685 234 766 Q191 676 238 551Z M266 646 Q304 734 259 827 Q223 846 253 723Z')
   ].join('');
   box.innerHTML='<svg viewBox="0 0 1254 1254" aria-hidden="true"><image href="'+motionImage(7)+'" width="1254" height="1254"/><g fill="#ef3c37" opacity=".92">'+zones+'</g></svg>';
-  return box;
+  watchAtlas(box,7);return box;
  }
  // Plate number, top and bottom row boundaries, preferred thumbnail column.
  const plates={
@@ -83,7 +95,7 @@ const programView=(()=>{
   const height=plate>=13?motionRows[plate-13].length*360:plate===12?512:plate===8?1254:1536;
   const frame=(x,w)=>'<svg aria-hidden="true" overflow="hidden" viewBox="0 0 '+w+' '+(end-top)+'"><svg width="'+w+'" height="'+(end-top)+'" overflow="hidden"><image x="'+(-x)+'" y="'+(-top)+'" href="'+motionImage(plate)+'" width="'+width+'" height="'+height+'"/></svg></svg>';
   box.innerHTML=steps?frame(0,width):frame(width/2*(column??col),width/2);
-  return box;
+  watchAtlas(box,plate);return box;
  }
  // A short tap stays in the journal. A hold previews the two illustrated phases.
  let held=null;
@@ -204,25 +216,54 @@ const programView=(()=>{
   detail.replaceChildren();
   return renderJournalForm(detail,{day,label,originalDay},{...buildJournalDraft(day),programRef});
  }
- // Preserve original illustrated frames, defer their decoding for off-screen lists.
+ // A catalog page is built in one synchronous batch. Earlier thumbnails
+ // can still be detached when later ones are created, so never sweep them
+ // from mountPicture. The short deferred sweep also covers WebViews that
+ // fail to deliver IntersectionObserver notifications on a screen change.
  const pendingThumbs=new Set();
- let thumbObserver=null;
+ let thumbObserver=null,thumbSweep=null;
+ function forgetThumb(t){
+  pendingThumbs.delete(t);thumbObserver?.unobserve(t);t.classList?.remove('pv-thumb-pending');
+ }
+ function showThumb(t){
+  forgetThumb(t);if(t.exercise)t.replaceChildren(figure(t.exercise));
+ }
+ function sweepThumbs(){
+  thumbSweep=null;
+  const h=window.innerHeight||document.documentElement?.clientHeight||0,w=window.innerWidth||document.documentElement?.clientWidth||0;
+  for(const t of pendingThumbs){
+   // Detached after the render turn: no need to retain observers. Render
+   // its frame as well, in case it is later attached to a reused dialog.
+   if(t.isConnected===false){showThumb(t);continue}
+   const r=t.getBoundingClientRect?.();
+   if(r&&r.width>0&&r.height>0&&r.bottom>=-140&&r.top<=h+140&&r.right>=-140&&r.left<=w+140)showThumb(t);
+  }
+ }
+ function scheduleThumbSweep(){
+  if(thumbSweep!==null||!pendingThumbs.size||typeof setTimeout!=='function')return;
+  thumbSweep=setTimeout(sweepThumbs,250);
+ }
+ globalThis.window?.addEventListener?.('scroll',scheduleThumbSweep,{passive:true,capture:true});
+ globalThis.window?.addEventListener?.('resize',scheduleThumbSweep,{passive:true});
+ globalThis.document?.addEventListener?.('visibilitychange',scheduleThumbSweep);
  function mountPicture(target,e,lazy=true){
-  pendingThumbs.delete(target);thumbObserver?.unobserve(target);target.exercise=e;
-  target.replaceChildren();
+  forgetThumb(target);target.exercise=e;target.replaceChildren();
+  if(!e)return;
   if(lazy&&typeof window.IntersectionObserver==='function'){
-   if(!thumbObserver)thumbObserver=new window.IntersectionObserver(entries=>{
-    for(const entry of entries){
-     const t=entry.target;
-     if(!t.isConnected){pendingThumbs.delete(t);thumbObserver.unobserve(t);continue}
-     if(!entry.isIntersecting)continue;
-     if(t.exercise)t.replaceChildren(figure(t.exercise));
-     t.classList.remove('pv-thumb-pending');pendingThumbs.delete(t);thumbObserver.unobserve(t);
-    }
-   },{rootMargin:'140px'});
-   for(const t of pendingThumbs)if(!t.isConnected){thumbObserver.unobserve(t);pendingThumbs.delete(t)}
-   target.classList.add('pv-thumb-pending');pendingThumbs.add(target);thumbObserver.observe(target);
-  }else{target.classList?.remove('pv-thumb-pending');if(e)target.append(figure(e))}
+   try{
+    if(!thumbObserver)thumbObserver=new window.IntersectionObserver(entries=>{
+     for(const {target:t,isIntersecting} of entries){
+      if(!pendingThumbs.has(t))continue;
+      // The first notification can arrive before a detached dialog is
+      // mounted; leave the target registered until the deferred sweep.
+      if(t.isConnected===false){scheduleThumbSweep();continue}
+      if(isIntersecting)showThumb(t);
+     }
+    },{rootMargin:'140px'});
+    target.classList.add('pv-thumb-pending');pendingThumbs.add(target);thumbObserver.observe(target);scheduleThumbSweep();return;
+   }catch{forgetThumb(target)}
+  }
+  target.append(figure(e));
  }
  draw.thumbnail=(e,lazy=false)=>{
   const pic=node('div','thumb');
@@ -427,7 +468,7 @@ const programView=(()=>{
      picture.tabIndex=picture.exercise?0:-1;
      picture.setAttribute('role',picture.exercise?'button':'presentation');
      picture.setAttribute('aria-label',picture.exercise?'Нажми для инструкции, удерживай для быстрого просмотра: '+e.name:'');
-     if(e){mountPicture(picture,e,true);box.ensurePicture=()=>{if(pendingThumbs.has(picture)){mountPicture(picture,e,false)}}}else{pendingThumbs.delete(picture);thumbObserver?.unobserve(picture);picture.replaceChildren(node('span','num',String(i+1).padStart(2,'0')));box.ensurePicture=null}
+     if(e){mountPicture(picture,e,false)}else{forgetThumb(picture);picture.replaceChildren(node('span','num',String(i+1).padStart(2,'0')))}box.ensurePicture=null;
     const past=typeof previousStrengthSets==='function'?previousStrengthSets(journalData?.sessions||[],lastName):[];const prior=past.at(-1);box.previousResult=prior&&Number.isFinite(prior.weight)&&Number.isFinite(prior.reps)?'Последний подход · '+prior.weight+' кг × '+prior.reps:'';
      title.textContent=e?.id==='smith-bench'?e.name:lastName||'Новое упражнение';
      const block=typeof strengthBlockLabel==='function'?strengthBlockLabel(source.block):'';

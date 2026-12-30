@@ -424,3 +424,7 @@ dialog.pv-sheet{background:#181818;color:#f5f5f5;color-scheme:dark}
 #journal .pv-focused .journal-exercise:has(.pv-undo:not([hidden])) .pv-picture .pv-figure>svg{height:clamp(135px,22vh,220px)}
 #journal .pv-focused .journal-exercise .journal-set button.set-mark{display:flex;align-items:center;justify-content:center;gap:6px}
 #journal .pv-focused .pv-picture .pv-num{display:grid;place-items:center;min-height:140px;color:#222;font-size:32px}
+
+/* Keep the technique entry usable when both cached and original atlas URLs fail. */
+.pv-image-fallback{display:grid;place-items:center;min-height:48px;padding:3px;text-align:center;font-size:10px;line-height:1.2;color:#464646;background:#f4f4f4;overflow-wrap:anywhere}
+.pv-motion-stage .pv-image-fallback{font-size:14px;min-height:100%}

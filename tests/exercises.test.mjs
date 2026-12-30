@@ -249,3 +249,55 @@ test('lazy catalog thumbnails preserve the exact frame when it comes into view',
  assert.equal(lazy.children[0].innerHTML,eager.children[0].innerHTML);
  assert.equal(unobserved,true);
 });
+
+test('all five exercise images survive a detached batch render; only remove observation after rendering each',()=>{
+ const {context,run}=setup(),observed=new Set();let deliver;
+ context.window.IntersectionObserver=class{
+  constructor(fn){deliver=fn}
+  observe(t){observed.add(t)}
+  unobserve(t){observed.delete(t)}
+ };
+ context.el=(tag,text,cls)=>Object.assign(new Element(tag,text),{className:cls,isConnected:false,classList:{add(){},remove(){}}});
+ context.document={addEventListener(){}};
+ vm.runInContext(readFileSync(new URL('../public/app/program.js',import.meta.url),'utf8'),context);
+ const names=['Отжимания от пола','Присед со штангой','Тяга верхнего блока','Разгибание рук на блоке','Сгибание рук с гантелями'];
+ const pics=names.map(n=>run('programView.thumbnail(resolveExercise('+JSON.stringify(n)+'),true)'));
+ // All five were created while detached, exactly as in the user's plan.
+ assert.equal(observed.size,5);
+ for(const pic of pics)pic.isConnected=true;
+ deliver(pics.map(target=>({target,isIntersecting:true})));
+ assert.equal(observed.size,0);
+ for(const pic of pics)assert.match(pic.children[0].innerHTML,/motion-\d+\.webp/);
+ // Workout cards explicitly bypass asynchronous visibility detection.
+ const program=readFileSync(new URL('../public/app/program.js',import.meta.url),'utf8');
+ assert.match(program,/if\(e\)\{mountPicture\(picture,e,false\)\}/);
+});
+test('visible lazy thumbnail has a fallback when WebView never delivers an intersection event; offscreen image stays deferred',()=>{
+ const {context,run}=setup(),timers=[],observed=new Set();
+ context.setTimeout=fn=>{timers.push(fn);return timers.length};
+ context.window.innerHeight=800;context.window.innerWidth=390;
+ context.window.IntersectionObserver=class{observe(t){observed.add(t)}unobserve(t){observed.delete(t)}};
+ context.document={addEventListener(){}};
+ context.el=(tag,text,cls)=>Object.assign(new Element(tag,text),{className:cls,isConnected:true,classList:{add(){},remove(){}}});
+ vm.runInContext(readFileSync(new URL('../public/app/program.js',import.meta.url),'utf8'),context);
+ const first=run("programView.thumbnail(resolveExercise('Жим штанги лёжа'),true)");
+ const second=run("programView.thumbnail(resolveExercise('Присед со штангой'),true)");
+ first.getBoundingClientRect=()=>({width:58,height:58,top:100,bottom:158,left:10,right:68});
+ second.getBoundingClientRect=()=>({width:58,height:58,top:1500,bottom:1558,left:10,right:68});
+ assert.equal(timers.length,1);timers.shift()();
+ assert.match(first.children[0].innerHTML,/motion-2\.webp/);assert.equal(observed.has(first),false);
+ assert.equal(second.children.length,0);assert.equal(observed.has(second),true);
+});
+test('if the hashed illustration fails, retry the original local file and show a visible fallback if both fail',()=>{
+ const {context,run}=setup(),image=new Element('image');let removed=false;
+ const svg={querySelector:()=>image,remove:()=>{removed=true}};
+ context.gsUI={imageUrl:n=>'/app-cache/motion-'+n+'.abcd.webp'};
+ context.el=(tag,text,cls)=>Object.assign(new Element(tag,text),{className:cls,querySelector:s=>cls==='pv-figure'&&s==='svg'?svg:null});
+ context.document={addEventListener(){}};
+ vm.runInContext(readFileSync(new URL('../public/app/program.js',import.meta.url),'utf8'),context);
+ const pic=run("programView.thumbnail(resolveExercise('Жим штанги лёжа'))"),figure=pic.children[0];
+ assert.match(figure.innerHTML,/app-cache\/motion-2\.abcd\.webp/);
+ image.listeners.error();assert.equal(image.attrs.href,'/app/images/motion-2.webp');assert.equal(removed,false);
+ image.listeners.error();assert.equal(removed,true);assert.equal(figure.children[0].textContent,'Нет рисунка');
+ assert.ok(pic.listeners.click);
+});
