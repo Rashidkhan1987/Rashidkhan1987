@@ -1,3 +1,4 @@
+import {measureMiniapp,markMiniappAction,markMiniappDegraded} from '../lib/performance.mjs';
 import {starsAction} from '../lib/gforce-stars.mjs';
 import {telegram} from '../lib/bot.mjs';
 import {vpnAction,VPNError} from '../lib/gforce.mjs';
@@ -15,13 +16,14 @@ import {coachExercises} from '../lib/coach-exercises.mjs';
 import {coachAIUsage,coachDashboardRead,coachFinanceHistory,coachAction,coachClientPhoto,coachStrengthProgress,coachAthleteProgress,coachTemplateAI,coachRefineDay,coachWeeklyReport,coachReportMessage,coachInsights,coachWeekAI,CoachError} from '../lib/coachapp.mjs';
 import {hyroxDashboard,hyroxAction,HyroxError} from '../lib/hyrox.mjs';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
-export default {async fetch(request){
+export default {fetch(request){return measureMiniapp(async()=>{
  if(request.method!=='POST'||process.env.VERCEL_ENV!=='production')return json({error:'Unavailable'},405);
  const token=process.env.TELEGRAM_BOT_TOKEN;
  try{
   const raw=await boundedBody(request,32768),body=parseJsonBody(raw),user=validateInitData(body.initData,token);
   if(['vpn_node','vpn_claim'].includes(body.action)&&token&&raw.length<=32768)return json(await vpnAction({token,db:storage,clubPath:clubPath(token),body,secret:request.headers.get('authorization')}));
   if(!user)return json({error:'Открой приложение заново из Telegram.'},401);
+  markMiniappAction(body.action);
   // Only signed owner program/photo submissions can use the larger bounded payload.
   if(raw.length>12000&&!(body.action==='coach_action'&&(['training_plan','hyrox_plan','template_write'].includes(body.op)&&Array.isArray(body.days)||['card_photo_set','week_plan_save'].includes(body.op)&&user.id===administratorId())||body.action==='coach_exercises'&&body.op==='save'&&user.id===administratorId()||body.action==='coach_template_ai'&&body.mode==='refine'&&user.id===administratorId()||body.action==='coach_journal_save'&&user.id===administratorId()))return json({error:'Слишком большой запрос.'},400);
   if(body.action==='vpn'){
@@ -57,7 +59,7 @@ export default {async fetch(request){
   if(['community_dashboard','community_rank','community_coach','community_coach_strength','community_coach_journal','community_coach_hyrox','community_coach_body','community_coach_progress_photo','community_coach_photo','community_coach_recovery','community_coach_ai','community_recovery_save','community_recovery_clear','community_publish'].includes(body.action))return json(await communityAction(token,user.id,body.action,body));
   if(body.action==='dashboard'){
    try{return json({dashboard:await miniDashboard(token,user.id)})}
-   catch{console.error('Dashboard unavailable, using local mode');return json({dashboard:limitedDashboard(token,user.id)})}
+   catch{markMiniappDegraded();console.error('Dashboard unavailable, using local mode');return json({dashboard:limitedDashboard(token,user.id)})}
   }
   if(['solo_add','solo_remove','solo_done'].includes(body.action)){
    await planSolo(token,user.id,body);
@@ -67,4 +69,4 @@ export default {async fetch(request){
   if(body.action==='join'&&body.consent!==true)return json({error:'Необходимо согласие'},400);
   return json(await miniAction(token,user.id,body.action,body.slot));
  }catch(e){if(e instanceof VPNError||e instanceof RequestBodyError)return json({error:e.message},e.status);if(e instanceof MemoryError||e instanceof CommunityError||e instanceof CoachError||e instanceof HyroxError||e instanceof JournalError||e instanceof PersonalError)return json({error:e.message},e.status);console.error('Mini app request failed',e instanceof TypeError?'type':e instanceof RangeError?'range':'request');return json({error:'Не удалось выполнить запрос. Обнови экран и попробуй ещё раз.'},503)}
-}};
+})}};

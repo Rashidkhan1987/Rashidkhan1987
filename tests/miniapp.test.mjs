@@ -41,7 +41,7 @@ test('Mini App booking, private accounts and notifications use the existing book
 });
 test('Mini App API rejects unsigned requests even with claimed client id',async()=>{
  const old=process.env.VERCEL_ENV;process.env.VERCEL_ENV='production';
- try{const res=await handler.fetch(new Request('https://example.test/api/miniapp',{method:'POST',body:JSON.stringify({id:99,action:'dashboard',initData:'fake'})}));assert.equal(res.status,401);assert.equal(res.headers.get('cache-control'),'no-store')}finally{if(old===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=old}
+ try{const res=await handler.fetch(new Request('https://example.test/api/miniapp',{method:'POST',body:JSON.stringify({id:99,action:'dashboard',initData:'fake'})}));assert.equal(res.status,401);assert.equal(res.headers.get('cache-control'),'no-store');assert.equal(res.headers.get('Server-Timing'),null)}finally{if(old===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=old}
 });
 
 test('client can move only own booking to an available time, preserving original on conflict',async()=>{
