@@ -607,3 +607,38 @@ test('live trainer draft cannot start without grant and failed save retries same
  find(root,'Начать тренировку').click();find(root,'✓ Завершить упражнение').click();find(root,'Завершить тренировку').click();await new Promise(r=>setImmediate(r));
  find(root,'Проверить сохранение').click();await new Promise(r=>setImmediate(r));assert.deepEqual(calls[0],calls[1]);assert.equal(calls[0].exercises[0].sets.length,2);assert.ok(has(root,'✓ Тренировка сохранена'));
 });
+
+function liveStorageFixture(){
+ const f=fixture(),disk=new Map();f.ctx.tg={initData:'signed'};f.ctx.navigator={onLine:true};
+ f.ctx.localStorage={getItem:k=>disk.get(k)??null,setItem:(k,v)=>disk.set(k,v),removeItem:k=>disk.delete(k)};
+ f.run("data.runKey='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';coachDataSession='signed';coachDataAt=Date.now();model.clients[0].journalGrant='grant-a';model.clients[1].journalGrant='grant-b';model.clients[0].trainingPlan.days[0].exercises=[{name:'Присед',sets:2,reps:8,weight:40}];openCoachClient(model.clients[0].code)");
+ return {...f,disk};
+}
+test('live draft persists every edit and survives closing; owner and client scope prevent cross-restoration',()=>{
+ const {root,ctx,run,disk}=liveStorageFixture();
+ find(root,'Провести тренировку').click();find(root,'Начать тренировку').click();
+ const id=run('coachEditor.id'),weight=all(root,n=>n.attributes['aria-label']==='Вес · подход 1')[0];weight.value='47.5';weight.listeners.input();
+ find(root,'Подход 1 · отметить').click();
+ assert.equal(disk.size,1);assert.equal(JSON.parse([...disk.values()][0]).rows[0].sets[0].weight,'47.5');
+ find(root,'Сохранить и к клиентам').click();run("openCoachClient(model.clients[1].code)");assert.ok(find(root,'Провести тренировку'));
+ run("openCoachClient(model.clients[0].code)");find(root,'Продолжить тренировку').click();assert.equal(run('coachEditor.id'),id);assert.equal(run('coachEditor.rows[0].sets[0].done'),true);
+ run("coachEditor=null;data.runKey='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';renderCoach()");assert.ok(find(root,'Провести тренировку'));
+ run("data.runKey='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';model.clients[0].journalGrant='new-grant';renderCoach()");assert.ok(find(root,'Провести тренировку'));assert.equal(disk.size,0);
+});
+test('offline confirmed live session queues immutable payload; reconnect syncs once and clears draft without attendance',async()=>{
+ const {root,ctx,run,disk,actions}=liveStorageFixture(),calls=[];
+ ctx.navigator.onLine=false;ctx.appFetch=async(url,opts)=>{const b=JSON.parse(opts.body);calls.push(b);return {ok:true,json:async()=>({saved:true,id:b.id})}};
+ find(root,'Провести тренировку').click();find(root,'Начать тренировку').click();find(root,'✓ Завершить упражнение').click();find(root,'Завершить тренировку').click();await new Promise(r=>setImmediate(r));
+ assert.equal(calls.length,0);const pending=JSON.parse([...disk.values()][0]).pending;assert.ok(pending.confirm);
+ find(root,'Сохранить и к клиентам').click();run("coachOpenTab('today')");assert.ok(has(root,'Незавершённые тренировки'));
+ ctx.navigator.onLine=true;await Promise.all([run('coachLiveSyncPending()'),run('coachLiveSyncPending()')]);
+ assert.equal(calls.length,1);assert.deepEqual(calls[0],{initData:'signed',action:'coach_journal_save',...pending});assert.equal(disk.size,0);assert.equal(actions.length,0);
+});
+test('queued live session cannot sync after grant change or signed-account change',async()=>{
+ const {root,ctx,run,disk}=liveStorageFixture();ctx.navigator.onLine=false;
+ let calls=0;ctx.appFetch=async()=>{calls++;throw Error('unexpected')};
+ find(root,'Провести тренировку').click();find(root,'Начать тренировку').click();find(root,'✓ Завершить упражнение').click();find(root,'Завершить тренировку').click();await new Promise(r=>setImmediate(r));
+ find(root,'Сохранить и к клиентам').click();ctx.navigator.onLine=true;ctx.tg.initData='different';
+ await run('coachLiveSyncPending()');assert.equal(calls,0);assert.equal(disk.size,1);
+ ctx.tg.initData='signed';run("model.clients[0].journalGrant=null");await run('coachLiveSyncPending()');assert.equal(calls,0);assert.equal(disk.size,0);
+});
