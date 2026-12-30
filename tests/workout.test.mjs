@@ -71,3 +71,13 @@ test('former workout cron cannot publish to Telegram even with valid credentials
  try{const r=await dailyHandler.fetch(new Request('https://test.example/api/workout',{headers:{authorization:'Bearer fake'}}));assert.deepEqual(await r.json(),{status:'group_publication_disabled'})}
  finally{for(const k of Object.keys(saved)){if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k]}}
 });
+
+test('daily HYROX running distance reflects main complex, not a competition distance',()=>{
+ const now=Date.parse('2026-12-20T00:00:00Z');
+ const bank=Array.from({length:28},(_,i)=>workoutFor(new Date(now+i*86400000)));
+ assert.equal(bank.find(w=>w.title==='Run + Ski').runMeters,1200);
+ assert.equal(bank.find(w=>w.title==='Run & Row').runMeters,1500);
+ assert.equal(bank.find(w=>w.title==='Easy Engine').runMeters,null);
+ assert.equal(bank.find(w=>w.title==='Ski Intervals').runMeters,null);
+ assert.ok(bank.every(w=>w.runMeters===null||w.runMeters>0&&w.runMeters<8000));
+});

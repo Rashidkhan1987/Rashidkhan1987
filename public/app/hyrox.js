@@ -12,7 +12,7 @@ const hyTypes={
 };
 const hyFormats={solo_open:'Solo Open',solo_pro:'Solo Pro',doubles_open:'Doubles Open',doubles_pro:'Doubles Pro',relay:'Relay',other:'Другая категория'};
 const hyEl=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
-let hyData=null,hyBusy=false,hyTab='today',hyNonce=null,hySelected=false,hyCache=null;
+let hyData=null,hyBusy=false,hyTab='hub',hyNonce=null,hySelected=false,hyCache=null;
 const hyReadState=()=>hyCache??=createScreenReadState($('hyrox'));
 const hyReadDay=()=>dayKey(Date.now())+'|'+dayKey(Date.now()-9*3600000);
 const hyStatus=t=>{$('hy-status').textContent=t||''};
@@ -27,13 +27,35 @@ hySelect($('hy-format'),Object.entries(hyFormats));
 for(const [i,k] of ['ski','push','pull','burpee','row','carry','lunges','wall'].entries()){
  const row=hyEl('div',undefined,'hy-station'),info=hyEl('div');info.append(hyEl('h3',hyTypes[k].name),hyEl('p',hyTypes[k].desc));row.append(hyEl('span',String(i+1).padStart(2,'0'),'number'),info);$('hy-station-list').append(row)
 }
-function hySelectTab(name){const changed=hyTab!==name;hyTab=name;for(const t of ['today','journal','stations','training'])$('hy-'+t).hidden=t!==name;for(const b of document.querySelectorAll('[data-hy-tab]'))b.classList.toggle('active',b.dataset.hyTab===name);if(changed&&typeof gsUI!=='undefined')gsUI.enter($('hy-'+name),name,true)}
-function clearHyrox(){hyCache?.reset();hyData=null;if(typeof clearHyroxPlan==='function')clearHyroxPlan();if(typeof clearHyroxLive==='function')clearHyroxLive();$('wod-content').replaceChildren();closeWodForm();$('hy-results').hidden=true;$('hy-form').hidden=true;$('hy-join').hidden=false;$('hy-history').replaceChildren();$('hy-records').replaceChildren()}
+function hySelectTab(name){
+ if(!['hub','today','journal','stations','training'].includes(name))return;
+ const changed=hyTab!==name;hyTab=name;
+ for(const t of ['hub','today','journal','stations','training'])$('hy-'+t).hidden=t!==name;
+ const back=$('hy-hub-back');back.hidden=name==='hub';
+ const homeBack=document.querySelector?.('#hyrox .hy-back[data-tab="home"]');if(homeBack)homeBack.hidden=name!=='hub';
+ for(const b of document.querySelectorAll('[data-hy-tab]'))b.classList.toggle('active',b.dataset.hyTab===name);
+ if(changed){window.scrollTo?.(0,0);if(typeof gsUI!=='undefined')gsUI.enter($('hy-'+name),name,true)}
+}
+function hyRaceSummary(model){
+ const race=!!(model?.member&&model.raceDate),w=model?.workout;
+ // Race guidance can prescribe rest or a coach plan; never display the alternative WOD as its stats.
+ if(race)return {title:'Подготовка к гонке',caption:'Личный план',minutes:'—',steps:'—',km:'—',ready:true,race:true};
+ const minutes=typeof w?.duration==='string'?w.duration.match(/^([0-9]+(?:[–-][0-9]+)?)\s*мин$/)?.[1]:'';
+ const meters=w?.runMeters;
+ return {title:w?.title||'Тренировка дня',caption:w?.level||'',minutes:minutes||'—',steps:Array.isArray(w?.steps)&&w.steps.length?String(w.steps.length):'—',km:Number.isFinite(meters)&&meters>0?String(meters/1000).replace('.',','):'—',ready:!!w,race:false};
+}
+function renderHyRaceHub(){
+ const m=hyRaceSummary(hyData);
+ $('hy-race-title').textContent=m.title;$('hy-race-caption').textContent=m.caption;
+ $('hy-race-min').textContent=m.minutes;$('hy-race-blocks').textContent=m.steps;$('hy-race-km').textContent=m.km;
+ const start=$('hy-race-start');start.disabled=!m.ready;start.textContent=m.race?'Открыть подготовку':'START WORKOUT';
+}
+function clearHyrox(){hyCache?.reset();hyData=null;hySelectTab('hub');renderHyRaceHub();if(typeof clearHyroxPlan==='function')clearHyroxPlan();if(typeof clearHyroxLive==='function')clearHyroxLive();$('wod-content').replaceChildren();closeWodForm();$('hy-results').hidden=true;$('hy-form').hidden=true;$('hy-join').hidden=false;$('hy-history').replaceChildren();$('hy-records').replaceChildren()}
 function hyRender(){
  hyCache?.rendered();
- renderWod();if(typeof renderHyroxLive==='function')renderHyroxLive();if(typeof renderHyroxPlan==='function')renderHyroxPlan();
+ renderHyRaceHub();renderWod();if(typeof renderHyroxLive==='function')renderHyroxLive();if(typeof renderHyroxPlan==='function')renderHyroxPlan();
  if(!hyData){$('hy-join').hidden=!!data?.member;$('hy-results').hidden=true;return}
- $('hy-join').hidden=hyData.member;$('hy-results').hidden=!hyData.member||!$('hy-form').hidden;
+ $('hy-join').hidden=hyData.member||!!hyData.limited;$('hy-results').hidden=!hyData.member||!$('hy-form').hidden;
  if(!hyData.member)return;
  const all=hyData.results||[],structured=all.filter(r=>r.benchmark&&hyTypes[r.benchmark]&&Number.isFinite(r.seconds));
  if(!hySelected&&structured.length){$('hy-filter').value=structured.at(-1).benchmark;hySelected=true}
@@ -95,7 +117,13 @@ function openHyForm(){
 }
 function closeHyForm(){$('hy-form').hidden=true;hyNonce=null;$('hy-results').hidden=!hyData?.member}
 function hyConfirm(message,fn){try{if(tg?.showConfirm){tg.showConfirm(message,ok=>{if(ok)fn()});return}}catch{}if(confirm(message))fn()}
-for(const b of document.querySelectorAll('[data-hy-tab]'))b.addEventListener('click',()=>{if(!hyBusy){closeHyForm();closeWodForm();if(typeof closeHyroxPlanForm==='function')closeHyroxPlanForm();hySelectTab(b.dataset.hyTab);hyRender()}});
+function hyNavigate(name){
+ if(hyBusy)return;
+ const go=()=>{closeHyForm();closeWodForm();if(typeof closeHyroxPlanForm==='function')closeHyroxPlanForm();if(typeof closeHyroxCustomForm==='function')closeHyroxCustomForm();hySelectTab(name);hyRender()};
+ if(hyHasEditor())hyConfirm('Закрыть несохранённую запись?',go);else go();
+}
+for(const b of document.querySelectorAll('[data-hy-tab]'))b.addEventListener('click',()=>hyNavigate(b.dataset.hyTab));
+$('hy-hub-back').addEventListener('click',()=>hyNavigate('hub'));
 $('hy-add').addEventListener('click',openHyForm);$('hy-cancel').addEventListener('click',closeHyForm);$('hy-kind').addEventListener('change',hyUpdateForm);
 $('hy-filter').addEventListener('change',()=>{hySelected=true;hyRender()});
 $('hy-form').addEventListener('submit',e=>{e.preventDefault();if(hyBusy||!hyNonce)return;const kind=$('hy-kind').value,b=hyTypes[kind],seconds=60*Number($('hy-min').value)+Number($('hy-sec').value);if(!Number.isInteger(seconds)||seconds<1||seconds>36000){hyStatus('Укажи время от 1 секунды до 600 минут.');return}
@@ -118,7 +146,7 @@ function renderWod(){
  const button=hyEl('button',hyData.member?'Записать результат':'Подключиться, чтобы записать результат','primary');button.type='button';
  button.addEventListener('click',()=>{if(hyBusy)return;if(!hyData.member){selectTab('schedule');return}
   $('wod-form').reset();$('wod-sec').value='0';wodNonce=hyNewNonce();wodFormKey=w.key;$('wod-form').hidden=false;$('wod-form').scrollIntoView({block:'start',behavior:'smooth'});
- });card.append(button);root.append(card);
+ });if(!hyData.limited)card.append(button);root.append(card);
  root.append(hyEl('p','Новая тренировка ежедневно в 09:00 по Сахалину.','muted'));
 }
 $('wod-cancel').addEventListener('click',closeWodForm);

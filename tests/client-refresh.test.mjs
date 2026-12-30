@@ -71,3 +71,31 @@ test('background section request checks authorization, coalesces, and discards r
  run('cache.rendered()');a=run('cache.refresh(session,day,opts)');ctx.queue[1]({ok:false,status:403,json:async()=>({})});await a;assert.deepEqual(ctx.applied,['denied']);
  run('cache.reset();cache.mark(session,day);cache.invalidate()');a=run('cache.refresh(session,day,opts)');ctx.session='b';ctx.queue[2]({ok:true,json:async()=>({private:true})});await a;assert.deepEqual(ctx.applied,['denied']);
 });
+
+test('HYROX Race Mode uses actual workout metadata, never alternative WOD metrics for race guidance',()=>{
+ const {ctx,run}=setup('hyrox');
+ ctx.model={member:true,workout:{title:'Run & Row',duration:'30–40 мин',level:'Умеренная',steps:['3 круга','300 м гребли','Отдых'],runMeters:1500}};
+ const summary=()=>JSON.parse(run('JSON.stringify(hyRaceSummary(model))'));
+ assert.deepEqual(summary(),{title:'Run & Row',caption:'Умеренная',minutes:'30–40',steps:'3',km:'1,5',ready:true,race:false});
+ ctx.model.raceDate='2027-02-01';
+ assert.deepEqual(summary(),{title:'Подготовка к гонке',caption:'Личный план',minutes:'—',steps:'—',km:'—',ready:true,race:true});
+ ctx.model={workout:{title:'Recovery',duration:'20–30 мин',steps:['Ходьба'],runMeters:null}};
+ assert.equal(summary().km,'—');
+ ctx.model=null;assert.equal(summary().ready,false);
+});
+test('HYROX Race Mode navigation opens existing sections without saving and returns to hub',()=>{
+ const {ctx,$,run,calls}=setup('hyrox');
+ run('hyRender=()=>{};hySelectTab("hub")');
+ assert.equal($('hy-hub').hidden,false);
+ assert.equal($('hy-today').hidden,true);
+ for(const section of ['today','training','journal','stations']){
+  run('hyNavigate('+JSON.stringify(section)+')');
+  assert.equal($('hy-hub').hidden,true);
+  assert.equal($('hy-'+section).hidden,false);
+  assert.equal($('hy-hub-back').hidden,false);
+  $('hy-hub-back').listeners.click();
+  assert.equal($('hy-hub').hidden,false);
+  assert.equal($('hy-'+section).hidden,true);
+ }
+ assert.equal(calls.length,0);
+});

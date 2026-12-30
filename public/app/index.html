@@ -15,7 +15,7 @@
 <script defer src="/app/app.js?v=coachRun1"></script>
 <script defer src="/app/coach.js?v=coachRun1"></script>
 <script defer src="/app/coach-report-pdf.js?v=1"></script>
-<script defer src="/app/hyrox.js?v=club7"></script>
+<script defer src="/app/hyrox.js?v=raceMode1"></script>
 <script defer src="/app/garmin.js"></script>
 <script defer src="/app/exercises.js?v=equipment3"></script>
 <script defer src="/app/journal.js?v=coachDay1"></script>
@@ -29,7 +29,7 @@
 <link rel="stylesheet" href="/app/club.css?v=rrAligned1">
 <link rel="stylesheet" href="/app/inside.css?v=1">
 <link rel="stylesheet" href="/app/gforce.css?v=8">
-<link rel="stylesheet" href="/app/navigation.css?v=compactSections1">
+<link rel="stylesheet" href="/app/navigation.css?v=raceMode1">
 <script defer src="/app/gforce.js?v=13"></script>
 <link rel="stylesheet" href="/app/program.css?v=compactSession1">
 <link rel="stylesheet" href="/app/exercise-library.css?v=1">
@@ -92,10 +92,20 @@
   <div class="stats"><article><span>Оплачено</span><strong id="pass-paid">—</strong></article><article><span>К оплате</span><strong id="pass-debt">—</strong></article></div><p class="muted">Оплаты вносит тренер вручную. Деньги через приложение не переводятся.</p><button id="coach-pass" class="secondary">Связаться с тренером</button>
  </section>
  <section id="hyrox" class="screen" hidden>
-  <div class="hy-hero"><button type="button" data-tab="home" class="hy-back" aria-label="На главную">‹</button><div class="hy-hero-inner"><span class="eyebrow">GSPORT / HYBRID TRAINING</span><h1>HYROX<span>.</span></h1><p>Тренировка дня, результаты и личный прогресс</p><div class="hy-facts"><div><strong>8 км</strong><span>бег</span></div><div><strong>8</strong><span>станций</span></div></div></div></div>
-  <div class="hy-segments" aria-label="Разделы HYROX"><button data-hy-tab="today" class="active">Сегодня</button><button data-hy-tab="journal">Результаты</button><button data-hy-tab="stations">Станции</button><button data-hy-tab="training">Мой план</button></div>
+  <div class="hy-hero"><button type="button" data-tab="home" class="hy-back" aria-label="На главную">‹</button><button type="button" id="hy-hub-back" class="hy-back" aria-label="Назад в HYROX" hidden>‹</button><div class="hy-hero-inner"><h1>HYROX<span>.</span></h1></div></div>
   <p id="hy-status" class="status" role="status"></p>
-  <div id="hy-today"><div id="race-today"></div><details id="club-wod" open><summary hidden>Общий комплекс дня · альтернатива</summary><div id="wod-content"></div></details>
+  <div id="hy-hub">
+   <div class="hy-race-photo"><img src="/app/images/hyrox-race.webp" width="1000" height="750" alt="" loading="lazy" decoding="async"><strong>RACE<br>READY</strong></div>
+   <div class="hy-race-title"><strong id="hy-race-title">Тренировка дня</strong><small id="hy-race-caption"></small></div>
+   <div class="hy-race-stats" aria-label="Параметры тренировки"><div><strong id="hy-race-min">—</strong><small>МИН</small></div><div><strong id="hy-race-blocks">—</strong><small>ШАГОВ</small></div><div><strong id="hy-race-km">—</strong><small>КМ БЕГ/ХОДЬБА</small></div></div>
+   <button type="button" class="primary hy-race-start" id="hy-race-start" data-hy-tab="today" disabled>START WORKOUT</button>
+   <div class="hy-race-links" aria-label="Разделы HYROX">
+    <button type="button" data-hy-tab="training"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></svg><span>Моя программа</span><b aria-hidden="true">›</b></button>
+    <button type="button" data-hy-tab="journal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h4v8H4zm6-5h4v13h-4zm6-5h4v18h-4z"/></svg><span>Мои результаты</span><b aria-hidden="true">›</b></button>
+    <button type="button" data-hy-tab="stations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10M2 9v6m20-6v6"/><rect x="4" y="5" width="3" height="14" rx="1"/><rect x="17" y="5" width="3" height="14" rx="1"/></svg><span>Техника упражнений</span><b aria-hidden="true">›</b></button>
+   </div>
+  </div>
+  <div id="hy-today" hidden><div id="race-today"></div><details id="club-wod" open><summary hidden>Общий комплекс дня · альтернатива</summary><div id="wod-content"></div></details>
    <form id="wod-form" class="panel hy-form" hidden><h2>Записать тренировку</h2>
     <label>Вариант<select id="wod-variant"><option value="base">Основной</option><option value="adapted">Адаптированный</option></select></label>
     <label>Выполнение<select id="wod-completion"><option value="complete">Завершено</option><option value="partial">Частично</option></select></label>
