@@ -41,7 +41,7 @@ test('coach can assign structured plan only as owner, old program untouched, oth
 });
 test('unsigned diary API not accessible',async()=>{
  const old=process.env.VERCEL_ENV;process.env.VERCEL_ENV='production';
- try{for(const action of ['journal_dashboard','journal_save','journal_delete','coach_journal_save']){const r=await handler.fetch(new Request('https://example.com/api/miniapp',{method:'POST',body:JSON.stringify({action,id:1})}));assert.equal(r.status,401);assert.equal(r.headers.get('cache-control'),'no-store')}}
+ try{for(const action of ['journal_dashboard','journal_history','journal_save','journal_delete','coach_journal_save']){const r=await handler.fetch(new Request('https://example.com/api/miniapp',{method:'POST',body:JSON.stringify({action,id:1})}));assert.equal(r.status,401);assert.equal(r.headers.get('cache-control'),'no-store')}}
  finally{if(old===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=old}
 });
 test('one atomic program for 2, 3 or 5 days, validates each day, cannot assign across clients, preserves history',async()=>{
@@ -206,4 +206,18 @@ test('journal dashboard reads registry, journal and AI program in one batch with
  const batched={readMany:async paths=>{calls.push(paths);return Promise.all(paths.map(db.read))},read:async p=>{throw Error('Unexpected individual read '+p)}};
  assert.deepEqual(await journalDashboard(token,1,batched,now),expected);
  assert.deepEqual(calls,[[clubPath(token),journalPath(token,1),aiProgramPath(token,1)]]);
+});
+
+test('history uses one athlete-keyed read; unchanged revision omits diary but changes on save, membership expiry and deletion',async()=>{
+ const {db,rows,code}=fixture(),{journalHistory,journalDashboardRead}=await import('../lib/journal.mjs');
+ const a=workout();await journalAction(token,1,'journal_save',a,{db,now});await journalAction(token,2,'journal_save',{...workout(),title:'Other athlete'},{db,now});
+ const full=await journalDashboardRead(token,1,null,db,now),calls=[];
+ const measured={...db,read:async p=>{calls.push(p);return db.read(p)}};
+ assert.deepEqual(await journalHistory(token,1,measured),{sessions:full.journal.sessions});assert.deepEqual(calls,[journalPath(token,1)]);
+ assert.ok(!JSON.stringify(full).includes('Other athlete'));
+ assert.deepEqual(await journalDashboardRead(token,1,full.journal.revision,db,now),{unchanged:true,revision:full.journal.revision});
+ const exp=await journalDashboardRead(token,1,full.journal.revision,db,now+2*86400000);assert.equal(exp.journal.member,false);
+ await journalAction(token,1,'journal_save',workout(),{db,now});const saved=await journalDashboardRead(token,1,full.journal.revision,db,now);assert.equal(saved.journal.sessions.length,2);
+ await journalAction(token,1,'journal_delete',{id:'all',confirm:true},{db,now});const cleared=await journalDashboardRead(token,1,saved.journal.revision,db,now);assert.deepEqual(cleared.journal.sessions,[]);
+ assert.equal((await journalHistory(token,2,db)).sessions.length,1);
 });

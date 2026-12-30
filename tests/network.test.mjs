@@ -79,3 +79,10 @@ test('external cancellation reaches the actual fetch without retrying and does n
  assert.equal(signals[0].aborted,true);assert.equal(signals[1].aborted,false);
  b.abort();await assert.rejects(second,/Запрос отменён/);assert.equal(count,2);
 });
+
+test('identical conditional reads share a request, different revisions and sessions do not',async()=>{
+ let calls=0;const deferred=[];const ctx=setup(async()=>{calls++;return await new Promise(r=>deferred.push(r))});
+ const url='/api/miniapp',opt=(knownRevision,initData='signed')=>({method:'POST',body:JSON.stringify({action:'journal_dashboard',initData,knownRevision})});
+ const a=ctx.appFetch(url,opt('a'.repeat(64))),b=ctx.appFetch(url,opt('a'.repeat(64))),c=ctx.appFetch(url,opt('b'.repeat(64))),d=ctx.appFetch(url,opt('a'.repeat(64),'other'));assert.equal(calls,3);
+ for(const r of deferred)r(Response.json({unchanged:true}));await Promise.all([a,b,c,d]);
+});

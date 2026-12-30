@@ -65,7 +65,7 @@ test('progress requests only authenticated journal read and drops data when user
  const {context,$,run}=setup();context.tab='strength-progress';context.tg={initData:'signed-test'};context.data={};context.dayKey=()=> '2026-12-28';
  let resolve,body;context.appFetch=async(url,options)=>{assert.equal(url,'/api/miniapp');body=JSON.parse(options.body);return await new Promise(r=>resolve=r)};
  const request=run('loadStrengthProgress()');
- assert.deepEqual(body,{action:'journal_dashboard',initData:'signed-test'});
+ assert.deepEqual(body,{action:'journal_history',initData:'signed-test'});
  run("leaveStrengthProgress();tab='profile'");
  resolve({ok:true,json:async()=>({journal:{sessions:fixture}})});
  await request;assert.equal($('progress-content').children.length,0);

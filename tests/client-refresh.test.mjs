@@ -107,3 +107,11 @@ test('HYROX station illustrations remain visible only on the workout entry and d
   assert.equal($('hy-race-stations').hidden,!['hub','today'].includes(name));
  }
 });
+
+test('diary revision refresh keeps the rendered screen on unchanged response and applies changed content',async()=>{
+ const {ctx,$,calls,run,reply,tick}=setup('journal');ctx.model={member:true,draftKey:'d',sessions:[],revision:'a'.repeat(64)};
+ run("journalData=model;journalReadState().mark(tg.initData,journalReadDay());renderJournal=()=>{journalRoot().replaceChildren({rendered:true})};renderJournal()");
+ const node=$('journal-content').children[0];tick(21000);const p=run('loadJournal()');assert.equal(calls[0].knownRevision,ctx.model.revision);
+ reply(0,{unchanged:true,revision:ctx.model.revision});await p;assert.equal($('journal-content').children[0],node);
+ await run('loadJournal()');assert.equal(calls.length,1);tick(21000);const q=run('loadJournal()');reply(1,{journal:{...ctx.model,revision:'b'.repeat(64),sessions:[{id:'new'}]}});await q;assert.equal(run('journalData.sessions[0].id'),'new');
+});

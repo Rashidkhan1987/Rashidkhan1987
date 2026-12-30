@@ -2,13 +2,15 @@
 // Shared request lifecycle for all Mini App screens. Do not retry mutations
 // automatically: a timed-out save can have succeeded on the server.
 const pendingAppReads=new Map();
-const concurrentReadActions=new Set(['dashboard','journal_dashboard','coach_dashboard']);
+const concurrentReadActions=new Set(['dashboard','journal_dashboard','journal_history','coach_dashboard']);
 function appReadKey(url,options,timeoutMs){
  if(url!=='/api/miniapp'||options.method!=='POST'||typeof options.body!=='string'||options.signal)return null;
  try{
   const body=JSON.parse(options.body);
-  if(!concurrentReadActions.has(body.action)||typeof body.initData!=='string'||!body.initData||Object.keys(body).length!==2)return null;
-  return JSON.stringify([body.action,body.initData,timeoutMs]);
+  if(!concurrentReadActions.has(body.action)||typeof body.initData!=='string'||!body.initData )return null;
+  const conditional=['journal_dashboard','coach_dashboard'].includes(body.action)&&typeof body.knownRevision==='string'&&/^[a-f0-9]{64}$/.test(body.knownRevision)&&Object.keys(body).length===3;
+  if(Object.keys(body).length!==2&&!conditional)return null;
+  return JSON.stringify([body.action,body.initData,timeoutMs,conditional?body.knownRevision:null]);
  }catch{return null}
 }
 async function appFetch(url,options={},timeoutMs=65000){

@@ -667,3 +667,18 @@ test('coach dashboard batches four independent records only after owner check, w
  assert.deepEqual(await coachDashboard(token,99,batched,now),expected);
  assert.deepEqual(calls,[[clubPath(token),financePath(token),'fitness-quota/v1/'+new Date(now).toISOString().slice(0,7)+'/total.json',destinationPath(token)]]);
 }));
+
+test('two-week coach analysis reads diary and ledger once, batches initial data and never skips fresh consent',()=>withOwner(async()=>{
+ const {db}=fake(),now=Date.parse('2026-12-30T04:00:00Z'),c=createHmac('sha256',token).update('club-member/v1:1').digest('hex').slice(0,16),club=clubPath(token),finance=financePath(token),diary=journalPath(token,1);
+ await db.write(club,{version:1,members:{[c]:{id:1,until:now+86400000,coachStrengthOptIn:true}},slots:[],notified:{}});
+ await db.write(finance,{version:1,events:[]});
+ await db.write(diary,{version:1,sessions:[{date:'2026-12-28',exercises:[{name:'Жим',sets:[{weight:50,reps:8}]}]},{date:'2026-12-21',exercises:[{name:'Жим',sets:[{weight:40,reps:8}]}]}]});
+ const expected=await coachInsights(token,99,{code:c},{db,now}),calls=[];
+ const batched={...db,read:async p=>{calls.push(p);return db.read(p)},readMany:async paths=>{calls.push([...paths]);return Promise.all(paths.map(db.read))}};
+ await assert.rejects(coachInsights(token,1,{code:c},{db:batched,now}),{status:403});assert.deepEqual(calls,[]);
+ assert.deepEqual(await coachInsights(token,99,{code:c},{db:batched,now}),expected);
+ assert.equal(expected.current.strength.sets,1);assert.equal(expected.previous.strength.sets,1);
+ assert.equal(calls.filter(p=>p===diary).length,1);assert.equal(calls.filter(p=>Array.isArray(p)).length,1);assert.deepEqual(calls.find(Array.isArray),[club,finance]);assert.equal(calls.length,7);
+ const revoking={...batched,read:async p=>{if(p===diary){const r=await db.read(club);await db.write(club,{...r.profile,members:{[c]:{...r.profile.members[c],coachStrengthOptIn:false}}},r.etag)}return db.read(p)}};
+ const denied=await coachInsights(token,99,{code:c},{db:revoking,now});assert.equal(denied.current.strength,null);assert.equal(denied.previous.strength,null);
+}));

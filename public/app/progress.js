@@ -195,7 +195,7 @@ function renderStrengthProgress(root,sessions,{local=false,coachView=false,today
 async function loadStrengthProgress(){
  const generation=++strengthProgressGeneration,root=$('progress-content'),state=$('progress-status');
  root.replaceChildren();state.textContent='Загружаем дневник…';
- const current=()=>generation===strengthProgressGeneration&&tab==='strength-progress';
+ const session=tg?.initData,current=()=>generation===strengthProgressGeneration&&tab==='strength-progress'&&tg?.initData===session;
  try{
   if(data?.limited){
    const sessions=data.draftKey?deviceSessions(data.draftKey):[];
@@ -203,7 +203,7 @@ async function loadStrengthProgress(){
    return;
   }
   if(!tg?.initData)throw Error('Открой приложение из Telegram.');
-  const r=await appFetch('/api/miniapp',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'journal_dashboard',initData:tg.initData})});
+  const r=await appFetch('/api/miniapp',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'journal_history',initData:session})});
   const out=await r.json();
   if(!r.ok||!Array.isArray(out.journal?.sessions))throw Error(out.error||'Не удалось загрузить дневник.');
   if(current()){state.textContent='';renderStrengthProgress(root,out.journal.sessions)}

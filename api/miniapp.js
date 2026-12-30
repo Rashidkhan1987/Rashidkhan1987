@@ -9,7 +9,7 @@ import {memoryAction,coachMemory,MemoryError} from '../lib/sport-memory.mjs';
 import {boundedBody,parseJsonBody,RequestBodyError} from '../lib/request-body.mjs';
 import {communityAction,CommunityError} from '../lib/community.mjs';
 import {aiProgramAction} from '../lib/ai-program.mjs';
-import {planSolo,journalDashboard,journalAction,coachJournalSave,JournalError} from '../lib/journal.mjs';
+import {planSolo,journalDashboardRead,journalHistory,journalAction,coachJournalSave,JournalError} from '../lib/journal.mjs';
 import {validateInitData,miniDashboard,miniAction,limitedDashboard} from '../lib/miniapp.mjs';
 import {coachExercises} from '../lib/coach-exercises.mjs';
 import {coachAIUsage,coachDashboardRead,coachFinanceHistory,coachAction,coachClientPhoto,coachStrengthProgress,coachAthleteProgress,coachTemplateAI,coachRefineDay,coachWeeklyReport,coachReportMessage,coachInsights,coachWeekAI,CoachError} from '../lib/coachapp.mjs';
@@ -33,7 +33,8 @@ export default {async fetch(request){
   }
   if(['ai_program_generate','ai_program_delete','ai_program_append','ai_program_save_day'].includes(body.action))return json(await aiProgramAction(token,user.id,body.action,body));
   if(body.action==='coach_journal_save')return json(await coachJournalSave(token,user.id,body));
-  if(body.action==='journal_dashboard')return json({journal:await journalDashboard(token,user.id)});
+  if(body.action==='journal_dashboard')return json(await journalDashboardRead(token,user.id,body.knownRevision));
+  if(body.action==='journal_history')return json({journal:await journalHistory(token,user.id)});
   if(['journal_save','journal_delete'].includes(body.action))return json(await journalAction(token,user.id,body.action,body));
   if(body.action==='hyrox_dashboard')return json({hyrox:await hyroxDashboard(token,user.id)});
   if(['hyrox_save','hyrox_delete','hyrox_wod','hyrox_plan_save','hyrox_custom_save','hyrox_race_date'].includes(body.action))return json(await hyroxAction(token,user.id,body.action,body));

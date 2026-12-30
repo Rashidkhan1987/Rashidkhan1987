@@ -803,14 +803,15 @@ function acceptJournal(out){
 }
 function clearJournalRead(){journalAIRequestTracker=null;journalCache?.reset();journalData=null;journalDraft=null;journalAIEditing=false;journalRoot().replaceChildren()}
 function journalHasEditor(){return journalDraft||journalAIEditing||journalRoot().querySelector?.('.ai-program-form,.gs-active-workout,.workout-result')}
-function journalReadRequest(session){return appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:session,action:'journal_dashboard'}),cache:'no-store'})}
+function journalReadRequest(session,revision){return appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:session,action:'journal_dashboard',...(revision?{knownRevision:revision}:{})}),cache:'no-store'})}
 async function refreshJournal(){
- const cache=journalReadState(),session=tg.initData,day=journalReadDay();
+ const cache=journalReadState(),session=tg.initData,day=journalReadDay(),revision=journalData?.revision;
  return cache.refresh(session,day,{
-  read:()=>journalReadRequest(session),
+  read:()=>journalReadRequest(session,revision),
   active:()=>tg.initData===session&&!data?.limited&&(typeof tab==='undefined'||tab==='journal')&&!document.hidden,
   safe:()=>!journalBusy&&!journalHasEditor(),
   apply:out=>{
+   if(out.unchanged===true){if(!revision||out.revision!==revision||journalData?.revision!==revision)return false;jstatus('');return true}
    if(!out.journal||!Array.isArray(out.journal.sessions))return false;
    if(JSON.stringify(journalData)!==JSON.stringify(out.journal)){if(!acceptJournal(out))return false;renderJournal()}
    jstatus('');return true;
