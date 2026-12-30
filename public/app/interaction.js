@@ -2,6 +2,7 @@
 // The build replaces this static map with content-addressed public atlas URLs;
 // source/dev mode still works with the original files. No private photos here.
 const gsMotionAssets=/* @gsport-motion-assets */null;
+const gsMotionThumbs=/* @gsport-motion-thumbs */null;
 function createGsUI({telegram=()=>window.Telegram?.WebApp,clock=Date.now,reduced=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,visible=()=>!document.hidden}={}){
  let last=-Infinity;
  const views=new WeakMap(),animations=new WeakMap();
@@ -36,7 +37,7 @@ function createGsUI({telegram=()=>window.Telegram?.WebApp,clock=Date.now,reduced
   const selection=target.matches('[data-tab],[data-coach-tab],[data-hy-tab],[data-personal-tab],[aria-pressed],.pv-tab,.pv-choice,.pv-date,.program-day-button,.sp-section');
   feedback(selection?'selection':'light');
  }
- return {feedback,enter,onClick,imageUrl:n=>gsMotionAssets?.[n]||'/app/images/motion-'+n+'.webp'};
+ return {feedback,enter,onClick,imageUrl:(n,compact=false)=>(compact?gsMotionThumbs?.[n]:null)||gsMotionAssets?.[n]||'/app/images/motion-'+n+'.webp'};
 }
 const gsUI=createGsUI();
 document.addEventListener('click',gsUI.onClick,true);

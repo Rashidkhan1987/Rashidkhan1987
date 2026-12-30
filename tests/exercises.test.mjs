@@ -270,7 +270,8 @@ test('all five exercise images survive a detached batch render; only remove obse
  for(const pic of pics)assert.match(pic.children[0].innerHTML,/motion-\d+\.webp/);
  // Workout cards explicitly bypass asynchronous visibility detection.
  const program=readFileSync(new URL('../public/app/program.js',import.meta.url),'utf8');
- assert.match(program,/if\(e\)\{mountPicture\(picture,e,false\)\}/);
+ assert.match(program,/if\(e\)\{\s*mountPicture\(picture,e,false\);/);
+ assert.match(program,/box\.ensurePicture=\(\)=>\{if\(picture\.gsCompactPicture[^}]+mountPicture\(picture,e,false,false\)/);
 });
 test('visible lazy thumbnail has a fallback when WebView never delivers an intersection event; offscreen image stays deferred',()=>{
  const {context,run}=setup(),timers=[],observed=new Set();
@@ -300,4 +301,23 @@ test('if the hashed illustration fails, retry the original local file and show a
  image.listeners.error();assert.equal(image.attrs.href,'/app/images/motion-2.webp');assert.equal(removed,false);
  image.listeners.error();assert.equal(removed,true);assert.equal(figure.children[0].textContent,'Нет рисунка');
  assert.ok(pic.listeners.click);
+});
+
+
+test('compact exercise previews request lightweight atlases while the full technique retains original resolution',()=>{
+ const {context,run}=setup(),body=new Element('body');
+ context.document={body,addEventListener(){}};
+ context.journalData={sessions:[]};
+ context.jbutton=(label,fn)=>{const b=new Element('button',label);b.listeners.click=fn;return b};
+ context.el=(tag,text,cls)=>Object.assign(new Element(tag,text),{className:cls,showModal(){this.open=true},close(){this.open=false;this.listeners.close?.()},remove(){const i=body.children.indexOf(this);if(i>=0)body.children.splice(i,1)}});
+ const requests=[];
+ context.gsUI={imageUrl:(n,compact=false)=>{requests.push([n,compact]);return '/app-cache/motion-'+(compact?'small-':'')+n+'.abcd.webp'}};
+ vm.runInContext(readFileSync(new URL('../public/app/program.js',import.meta.url),'utf8'),context);
+ const pic=run("programView.thumbnail(resolveExercise('Жим штанги лёжа'))");
+ assert.match(pic.children[0].innerHTML,/motion-small-2\.abcd\.webp/);
+ assert.ok(requests.some(([n,small])=>n===2&&small===true));
+ pic.click();
+ const dialog=body.children.at(-1);
+ assert.ok(dialog.children[2].children.some(n=>n.className==='pv-figure'&&n.innerHTML.includes('/app-cache/motion-2.abcd.webp')));
+ assert.ok(requests.some(([n,small])=>n===2&&small===false));
 });

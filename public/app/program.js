@@ -1,14 +1,14 @@
 'use strict';
 const programView=(()=>{
- const motionImage=n=>typeof gsUI!=='undefined'?gsUI.imageUrl(n):'/app/images/motion-'+n+'.webp';
+ const motionImage=(n,compact=false)=>typeof gsUI!=='undefined'?gsUI.imageUrl(n,compact):'/app/images/motion-'+n+'.webp';
  const node=(tag,cls,txt)=>el(tag,txt,'pv-'+cls);
  const button=(label,fn,cls)=>jbutton(label,fn,'pv-'+cls);
  // Hashed atlases are cached across screens. A stale/missing hashed URL
  // falls back to the original local file, never to an external image.
- function watchAtlas(box,plate){
+ function watchAtlas(box,plate,compact=false){
   const svg=box.querySelector?.('svg'),image=svg?.querySelector?.('image');
   if(!image)return;
-  const original='/app/images/motion-'+plate+'.webp';let retried=motionImage(plate)===original,failed=false;
+  const original='/app/images/motion-'+plate+'.webp';let retried=motionImage(plate,compact)===original,failed=false;
   image.addEventListener('error',()=>{
    if(failed)return;
    if(!retried){retried=true;image.setAttribute('href',original);return}
@@ -20,7 +20,7 @@ const programView=(()=>{
   return exerciseCatalog.find(e=>normalizeExercise(e.name)===normalizeExercise(name));
  }
  // Coordinates refer to the original 1254px front/rear anatomy plate.
- function anatomy(e){
+ function anatomy(e,compact=false){
   const box=node('div','map');
   function pair(test,axis,d){
    if(!test.test(e.muscles))return '';
@@ -46,8 +46,8 @@ const programView=(()=>{
    back(/задняя поверхность|ноги/i,'M839 649 Q811 700 824 858 L874 772 876 657Z M880 657 Q882 750 880 873 Q936 735 897 654Z'),
    front(/квадрицепс|ноги/i,'M195 600 L216 532 Q240 565 205 645 L207 810 Q160 743 195 600Z M238 551 Q284 685 234 766 Q191 676 238 551Z M266 646 Q304 734 259 827 Q223 846 253 723Z')
   ].join('');
-  box.innerHTML='<svg viewBox="0 0 1254 1254" aria-hidden="true"><image href="'+motionImage(7)+'" width="1254" height="1254"/><g fill="#ef3c37" opacity=".92">'+zones+'</g></svg>';
-  watchAtlas(box,7);return box;
+  box.innerHTML='<svg viewBox="0 0 1254 1254" aria-hidden="true"><image href="'+motionImage(7,compact)+'" width="1254" height="1254"/><g fill="#ef3c37" opacity=".92">'+zones+'</g></svg>';
+  watchAtlas(box,7,compact);return box;
  }
  // Plate number, top and bottom row boundaries, preferred thumbnail column.
  const plates={
@@ -88,14 +88,14 @@ const programView=(()=>{
  motionRows.forEach((rows,index)=>rows.forEach((id,row)=>{
   plates[id]=[13+index,row*360,(row+1)*360,startPose.has(id)?0:1];
  }));
- function figure(e,steps=false,column=null){
-  if(!plates[e.id])return anatomy(e);
+ function figure(e,steps=false,column=null,compact=false){
+  if(!plates[e.id])return anatomy(e,compact);
   const box=node('div','figure'),[plate,top,end,col]=plates[e.id];
   const width=plate>=13?720:plate===8?1254:1024;
   const height=plate>=13?motionRows[plate-13].length*360:plate===12?512:plate===8?1254:1536;
-  const frame=(x,w)=>'<svg aria-hidden="true" overflow="hidden" viewBox="0 0 '+w+' '+(end-top)+'"><svg width="'+w+'" height="'+(end-top)+'" overflow="hidden"><image x="'+(-x)+'" y="'+(-top)+'" href="'+motionImage(plate)+'" width="'+width+'" height="'+height+'"/></svg></svg>';
+  const frame=(x,w)=>'<svg aria-hidden="true" overflow="hidden" viewBox="0 0 '+w+' '+(end-top)+'"><svg width="'+w+'" height="'+(end-top)+'" overflow="hidden"><image x="'+(-x)+'" y="'+(-top)+'" href="'+motionImage(plate,compact)+'" width="'+width+'" height="'+height+'"/></svg></svg>';
   box.innerHTML=steps?frame(0,width):frame(width/2*(column??col),width/2);
-  watchAtlas(box,plate);return box;
+  watchAtlas(box,plate,compact);return box;
  }
  // A short tap stays in the journal. A hold previews the two illustrated phases.
  let held=null;
@@ -226,7 +226,7 @@ const programView=(()=>{
   pendingThumbs.delete(t);thumbObserver?.unobserve(t);t.classList?.remove('pv-thumb-pending');
  }
  function showThumb(t){
-  forgetThumb(t);if(t.exercise)t.replaceChildren(figure(t.exercise));
+  forgetThumb(t);if(t.exercise)t.replaceChildren(figure(t.exercise,false,null,t.gsCompactPicture));
  }
  function sweepThumbs(){
   thumbSweep=null;
@@ -246,8 +246,8 @@ const programView=(()=>{
  globalThis.window?.addEventListener?.('scroll',scheduleThumbSweep,{passive:true,capture:true});
  globalThis.window?.addEventListener?.('resize',scheduleThumbSweep,{passive:true});
  globalThis.document?.addEventListener?.('visibilitychange',scheduleThumbSweep);
- function mountPicture(target,e,lazy=true){
-  forgetThumb(target);target.exercise=e;target.replaceChildren();
+ function mountPicture(target,e,lazy=true,compact=true){
+  forgetThumb(target);target.exercise=e;target.gsCompactPicture=compact;target.replaceChildren();
   if(!e)return;
   if(lazy&&typeof window.IntersectionObserver==='function'){
    try{
@@ -263,7 +263,7 @@ const programView=(()=>{
     target.classList.add('pv-thumb-pending');pendingThumbs.add(target);thumbObserver.observe(target);scheduleThumbSweep();return;
    }catch{forgetThumb(target)}
   }
-  target.append(figure(e));
+  target.append(figure(e,false,null,compact));
  }
  draw.thumbnail=(e,lazy=false)=>{
   const pic=node('div','thumb');
@@ -468,7 +468,11 @@ const programView=(()=>{
      picture.tabIndex=picture.exercise?0:-1;
      picture.setAttribute('role',picture.exercise?'button':'presentation');
      picture.setAttribute('aria-label',picture.exercise?'Нажми для инструкции, удерживай для быстрого просмотра: '+e.name:'');
-     if(e){mountPicture(picture,e,false)}else{forgetThumb(picture);picture.replaceChildren(node('span','num',String(i+1).padStart(2,'0')))}box.ensurePicture=null;
+     if(e){
+      mountPicture(picture,e,false);
+      // Full-resolution frames only for the currently open focused exercise.
+      box.ensurePicture=()=>{if(picture.gsCompactPicture&&picture.exercise===e)mountPicture(picture,e,false,false)};
+     }else{forgetThumb(picture);picture.replaceChildren(node('span','num',String(i+1).padStart(2,'0')));box.ensurePicture=null}
     const past=typeof previousStrengthSets==='function'?previousStrengthSets(journalData?.sessions||[],lastName):[];const prior=past.at(-1);box.previousResult=prior&&Number.isFinite(prior.weight)&&Number.isFinite(prior.reps)?'Последний подход · '+prior.weight+' кг × '+prior.reps:'';
      title.textContent=e?.id==='smith-bench'?e.name:lastName||'Новое упражнение';
      const block=typeof strengthBlockLabel==='function'?strengthBlockLabel(source.block):'';

@@ -19,13 +19,14 @@ export function cacheAppAssets(publicDir){
   if(url==='/app/interaction.js'){
    // Copy only the public exercise atlases. They are not preloaded, and each
    // filename changes only if its bytes change; no private/API data is cached.
-   const atlas={};
+   const atlas={},thumbs={};
    for(const name of readdirSync(resolve(root,'app/images')).sort()){
     const match=name.match(/^motion-(\d+)\.webp$/);if(match)atlas[match[1]]=cache('/app/images/'+name).url;
+    const small=name.match(/^motion-small-(\d+)\.webp$/);if(small)thumbs[small[1]]=cache('/app/images/'+name).url;
    }
-   const marker='/* @gsport-motion-assets */null',source=bytes.toString('utf8');
-   if(!source.includes(marker)||!Object.keys(atlas).length)throw Error('Motion asset manifest missing');
-   bytes=Buffer.from(source.replace(marker,JSON.stringify(atlas)));
+   const marker='/* @gsport-motion-assets */null',thumbMarker='/* @gsport-motion-thumbs */null',source=bytes.toString('utf8');
+   if(!source.includes(marker)||!source.includes(thumbMarker)||!Object.keys(atlas).length||Object.keys(atlas).some(n=>!thumbs[n]))throw Error('Motion asset manifest missing');
+   bytes=Buffer.from(source.replace(marker,JSON.stringify(atlas)).replace(thumbMarker,JSON.stringify(thumbs)));
   }
   const ext=extname(url),name=basename(url,ext),hash=createHash('sha256').update(bytes).digest('hex').slice(0,20),file=name+'.'+hash+ext;
   writeFileSync(resolve(outDir,file),bytes);const entry={url:'/app-cache/'+file,bytes:bytes.length};assets.set(url,entry);return entry;

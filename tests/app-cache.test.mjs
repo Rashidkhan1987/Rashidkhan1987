@@ -23,6 +23,13 @@ test('build fingerprints only public assets, preserves order, resolves CSS and c
   const manifest=JSON.parse(readFileSync(join(dir,interaction.url),'utf8').match(/const gsMotionAssets=(\{[^;]+\});/)[1]);
   assert.equal(Object.keys(manifest).length,30);
   for(const url of Object.values(manifest)){assert.ok(atlases.some(x=>x.url===url));assert.ok(!html.includes(url))}
+  const thumbs=assets.filter(x=>/^\/app-cache\/motion-small-\d+\.[a-f0-9]+\.webp$/.test(x.url));
+  const thumbManifest=JSON.parse(readFileSync(join(dir,interaction.url),'utf8').match(/const gsMotionThumbs=(\{[^;]+\});/)[1]);
+  assert.equal(thumbs.length,30);assert.deepEqual(Object.keys(thumbManifest),Object.keys(manifest));
+  assert.ok(thumbs.reduce((sum,a)=>sum+a.bytes,0)<atlases.reduce((sum,a)=>sum+a.bytes,0)*.3);
+  for(const url of Object.values(thumbManifest)){assert.ok(thumbs.some(x=>x.url===url));assert.ok(!html.includes(url))}
+  assert.match(html,/<script defer src="https:\/\/telegram\.org\/js\/telegram-web-app\.js"><\/script>/);
+
   const prior=assets.find(x=>x.url.startsWith('/app-cache/app.'));
   writeFileSync(index,original);const js=join(dir,'app/app.js');writeFileSync(js,readFileSync(js,'utf8')+'\n// updated');
   const next=cacheAppAssets(dir),after=next.find(x=>x.url.startsWith('/app-cache/app.'));
