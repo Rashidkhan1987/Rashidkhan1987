@@ -29,7 +29,7 @@
 <link rel="stylesheet" href="/app/club.css?v=rrAligned1">
 <link rel="stylesheet" href="/app/inside.css?v=1">
 <link rel="stylesheet" href="/app/gforce.css?v=8">
-<link rel="stylesheet" href="/app/navigation.css?v=runningGlyph1">
+<link rel="stylesheet" href="/app/navigation.css?v=runningTrack1">
 <script defer src="/app/gforce.js?v=13"></script>
 <link rel="stylesheet" href="/app/program.css?v=compactSession1">
 <link rel="stylesheet" href="/app/exercise-library.css?v=1">
@@ -67,6 +67,9 @@
  </section>
  <section id="run" class="screen" hidden>
   <div class="garmin-heading run-heading"><button data-tab="home" class="icon" aria-label="На главную">‹</button><h1>Бег</h1>
+   <div class="gs-run-track" aria-hidden="true">
+    <div class="gs-run-lanes"></div>
+    <div class="gs-run-traveler">
    <svg class="gs-runner" viewBox="0 0 64 52" aria-hidden="true" focusable="false">
     <g class="gs-runner-body">
      <g class="gs-runner-leg gs-runner-far"><path d="M28 29v11"/><g class="gs-runner-shin"><path d="M28 40v9h6"/></g></g>
@@ -76,7 +79,7 @@
      <g class="gs-runner-leg"><path d="M28 29v11"/><g class="gs-runner-shin"><path d="M28 40v9h6"/></g></g>
      <g class="gs-runner-arm"><path d="M34 18v10h10"/></g>
     </g>
-   </svg></div>
+   </svg></div></div></div>
   <div id="run-options"></div>
   <div class="panel"><p class="muted" id="run-date"></p><h2 id="run-title"></h2><p id="run-desc"></p>
   <button id="run-start" class="primary">Начать тренировку</button><p id="run-stage" role="status"></p><button id="run-next" class="secondary" hidden>Следующий этап</button></div>
