@@ -321,3 +321,23 @@ test('compact exercise previews request lightweight atlases while the full techn
  assert.ok(dialog.children[2].children.some(n=>n.className==='pv-figure'&&n.innerHTML.includes('/app-cache/motion-2.abcd.webp')));
  assert.ok(requests.some(([n,small])=>n===2&&small===false));
 });
+
+test('discarded search thumbnails do not load, visible geometry is read before rendering, and hidden webview defers images',()=>{
+ const {context,run}=setup(),timers=[],observed=new Set(),events={};let deliver;
+ context.setTimeout=fn=>{timers.push(fn);return timers.length};
+ context.window.innerHeight=800;context.window.innerWidth=390;
+ context.window.IntersectionObserver=class{constructor(fn){deliver=fn}observe(t){observed.add(t)}unobserve(t){observed.delete(t)}};
+ context.document={hidden:true,addEventListener:(k,f)=>events[k]=f};
+ context.el=(tag,text,cls)=>Object.assign(new Element(tag,text),{className:cls,isConnected:true,classList:{add(){},remove(){}}});
+ vm.runInContext(readFileSync(new URL('../public/app/program.js',import.meta.url),'utf8'),context);
+ const create=n=>run('programView.thumbnail(resolveExercise('+JSON.stringify(n)+'),true)');
+ const a=create('Жим штанги лёжа'),b=create('Присед со штангой'),discarded=create('Отжимания от пола');
+ discarded.isConnected=false;
+ a.getBoundingClientRect=()=>({width:60,height:60,top:100,bottom:160,left:10,right:70});
+ b.getBoundingClientRect=()=>{assert.equal(a.children.length,0);return {width:60,height:60,top:200,bottom:260,left:10,right:70}};
+ deliver([{target:a,isIntersecting:true}]);assert.equal(a.children.length,0);
+ timers.shift()();assert.equal(discarded.children.length,0);assert.equal(observed.has(discarded),false);assert.equal(a.children.length,0);
+ context.document.hidden=false;events.visibilitychange();timers.shift()();
+ assert.match(a.children[0].innerHTML,/motion-2\.webp/);assert.match(b.children[0].innerHTML,/motion-4\.webp/);
+ assert.equal(observed.size,0);
+});

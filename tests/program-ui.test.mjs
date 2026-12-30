@@ -674,3 +674,17 @@ test('same strength editor saves standalone template with rest prescription and 
  all(view,n=>n.tag==='form')[0].listeners.submit({preventDefault(){}});
  assert.equal(sent[0].op,'template_write');assert.equal(sent[0].values.templateId,'template');assert.equal(sent[0].values.revision,'previous');assert.equal(sent[0].values.code,undefined);assert.equal(sent[0].values.days[0].exercises[0].restSeconds,60);
 });
+
+test('rest clock pauses rendering away from journal and in background, preserving elapsed time and completion',()=>{
+ const {ctx,run}=setup(),form=new Node('form'),intervals=new Map();let now=0,serial=0;
+ ctx.form=form;form.isConnected=true;ctx.Date={now:()=>now};ctx.tab='journal';ctx.document={hidden:false};
+ ctx.setInterval=fn=>{intervals.set(++serial,fn);return serial};ctx.clearInterval=id=>intervals.delete(id);
+ run('restTracker(form,{})');all(form,n=>n.tag==='button')[0].click();
+ assert.equal(intervals.size,1);assert.ok(find(form,'01:30'));
+ now=10000;[...intervals.values()][0]();assert.ok(find(form,'01:20'));
+ ctx.tab='run';run('syncRestClocks()');assert.equal(intervals.size,0);
+ now=20000;ctx.tab='journal';run('syncRestClocks()');assert.equal(intervals.size,1);assert.ok(find(form,'01:10'));
+ ctx.document.hidden=true;run('syncRestClocks()');assert.equal(intervals.size,0);
+ now=100000;ctx.document.hidden=false;run('syncRestClocks()');assert.equal(intervals.size,0);assert.ok(find(form,'Отдых завершён'));assert.ok(find(form,'00:00'));
+ assert.equal(run('activeRestClocks.size'),0);
+});

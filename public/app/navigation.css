@@ -143,3 +143,6 @@ body:has(#run:not([hidden]) #run-next:not([hidden])) :is(nav,#nav,.bottom-naviga
  .gs-runner-arm{transform:rotate(48deg)}
  .gs-runner-arm.gs-runner-far{transform:rotate(-48deg)}
 }
+
+/* Keep the same gait and track; stop painting the moving parts offscreen. */
+.gs-run-track[data-motion-paused] :is(.gs-run-traveler,.gs-runner,.gs-runner-body,.gs-runner-arm,.gs-runner-leg,.gs-runner-shin){animation-play-state:paused!important}

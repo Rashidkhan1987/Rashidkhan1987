@@ -36,3 +36,18 @@ test('internal transition is short, only runs for a navigation change, cancels p
  f.reduce();assert.equal(f.ui.enter(node,'programs'),false);assert.equal(cancelled,2);assert.equal(frames.length,2);
  assert.equal(f.ui.imageUrl(7),'/app/images/motion-7.webp');
 });
+
+test('running decoration pauses offscreen and while webview is hidden; returning resumes without animation loop',()=>{
+ const docEvents={},winEvents={},attrs=new Set();let deliver;
+ const target={toggleAttribute:(name,enabled)=>enabled?attrs.add(name):attrs.delete(name)};
+ const doc={hidden:false,addEventListener:(k,f)=>docEvents[k]=f};
+ const win={addEventListener:(k,f)=>winEvents[k]=f,IntersectionObserver:class{constructor(fn){deliver=fn}observe(t){assert.equal(t,target)}}};
+ const ctx=vm.createContext({document:{addEventListener(){}},window:{},Date,console});
+ vm.runInContext(source,ctx);ctx.watchVisibleMotion(target,doc,win);
+ const paused=()=>attrs.has('data-motion-paused');
+ assert.equal(paused(),true);deliver([{target,isIntersecting:true}]);assert.equal(paused(),false);
+ deliver([{target,isIntersecting:false}]);assert.equal(paused(),true);
+ doc.hidden=true;deliver([{target,isIntersecting:true}]);assert.equal(paused(),true);
+ doc.hidden=false;docEvents.visibilitychange();assert.equal(paused(),false);
+ winEvents.pagehide();assert.equal(paused(),true);winEvents.pageshow();assert.equal(paused(),false);
+});

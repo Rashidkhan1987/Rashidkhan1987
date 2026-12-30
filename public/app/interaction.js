@@ -41,3 +41,22 @@ function createGsUI({telegram=()=>window.Telegram?.WebApp,clock=Date.now,reduced
 }
 const gsUI=createGsUI();
 document.addEventListener('click',gsUI.onClick,true);
+
+
+// Continuous decorative motion runs only while the element is on-screen and
+// the document is active. No JS animation loop or geometry polling.
+function watchVisibleMotion(target,doc=document,win=window){
+ if(!target)return;
+ let inView=true,pageHidden=false,observer;
+ const sync=()=>target.toggleAttribute('data-motion-paused',!inView||!!doc.hidden||pageHidden);
+ if(typeof win.IntersectionObserver==='function')try{
+  inView=false;
+  observer=new win.IntersectionObserver(entries=>{for(const entry of entries)if(entry.target===target)inView=entry.isIntersecting;sync()});
+  observer.observe(target);
+ }catch{inView=true;observer?.disconnect?.()}
+ doc.addEventListener?.('visibilitychange',sync);
+ win.addEventListener?.('pagehide',()=>{pageHidden=true;sync()});
+ win.addEventListener?.('pageshow',()=>{pageHidden=false;sync()});
+ sync();
+}
+watchVisibleMotion(document.querySelector?.('.gs-run-track'));

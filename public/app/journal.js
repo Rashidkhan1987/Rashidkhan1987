@@ -1377,6 +1377,11 @@ function personalRecords(sessions,exercises){
 }
 // Carry the chosen interval between workouts in this WebView. Each new dial starts on its cover.
 let restChoice=90,lastRest=90;
+const activeRestClocks=new Set();let restPageHidden=false;
+function syncRestClocks(){for(const sync of activeRestClocks)sync()}
+globalThis.document?.addEventListener?.('visibilitychange',syncRestClocks);
+globalThis.window?.addEventListener?.('pagehide',()=>{restPageHidden=true;syncRestClocks()});
+globalThis.window?.addEventListener?.('pageshow',()=>{restPageHidden=false;syncRestClocks()});
 function editRestTime(apply){
  const dialog=el('dialog',undefined,'rest-editor'),editor=el('form');
  dialog.setAttribute('aria-label','Время отдыха');
@@ -1423,12 +1428,11 @@ function restTracker(form,draft){
  edit.setAttribute('aria-label','Изменить время отдыха или включить секундомер');
  picker.append(clock,count,edit);
  dial.append(toggle,picker);
- let started=null,handle=null,current=null,duration=0;
+ let started=null,handle=null,current=null,duration=0,lastSecond=null;
  const upwards=()=>interval==='up';
  function paint(ms){
   const n=Math.max(0,upwards()?Math.floor(ms/1000):Math.ceil(ms/1000));
-  clock.textContent=format(n);
-  dial.classList.toggle('long-time',n>=6000);
+  if(lastSecond!==n){clock.textContent=format(n);dial.classList.toggle('long-time',n>=6000);lastSecond=n}
   const ratio=upwards()?(ms%60000)/60000:ms/duration;
   dial.style?.setProperty('--remaining',started!==null?Math.max(0,Math.min(100,100*ratio))+'%':'100%');
  }
@@ -1437,19 +1441,30 @@ function restTracker(form,draft){
   toggle.setAttribute('aria-label',upwards()?(running?'Остановить секундомер':'Запустить секундомер с нуля'):(running?'Остановить таймер отдыха':'Запустить таймер отдыха на '+interval+' с'));
   toggle.setAttribute('aria-pressed',String(running));
  }
+ function pausePaint(){if(handle!==null)clearInterval(handle);handle=null}
  function stop(){
-  clearInterval(handle);handle=null;current=null;started=null;note.textContent='';
+  pausePaint();activeRestClocks.delete(sync);current=null;started=null;note.textContent='';
   mode(false);paint(upwards()?0:interval*1000);
  }
  function update(){
-  if(!form.isConnected){stop();return}
+  if(form.isConnected===false){stop();return}
   if(started===null)return;
+  if(restPageHidden||globalThis.document?.hidden||typeof tab!=='undefined'&&tab!=='journal'){pausePaint();return}
   const elapsed=Math.max(0,Date.now()-started);
   if(upwards()){paint(elapsed);return}
   const ms=duration-elapsed;
   if(ms>0){paint(ms);return}
   stop();paint(0);note.textContent='Отдых завершён';
   if(typeof gsUI!=='undefined')gsUI.feedback('success');else try{tg?.HapticFeedback?.notificationOccurred('success')}catch{}
+ }
+ function sync(){
+  if(started===null)return;
+  if(form.isConnected===false){stop();return}
+  if(restPageHidden||globalThis.document?.hidden||typeof tab!=='undefined'&&tab!=='journal'){pausePaint();return}
+  // Keep the original wall-clock start time: time away from the screen still
+  // counts towards rest, but no background layout work is needed.
+  update();
+  if(started!==null&&handle===null)handle=setInterval(update,250);
  }
  function refresh(){
   if(current&&!form.contains(current)){stop();paint(0)}
@@ -1459,7 +1474,7 @@ function restTracker(form,draft){
  }
  function start(mark){
   stop();current=mark;duration=upwards()?0:interval*1000;started=Date.now();
-  mode(true);handle=setInterval(update,250);update();
+  mode(true);activeRestClocks.add(sync);sync();
  }
  toggle.addEventListener('click',()=>{
   if(started===null){start(null);return}

@@ -231,13 +231,17 @@ const programView=(()=>{
  function sweepThumbs(){
   thumbSweep=null;
   const h=window.innerHeight||document.documentElement?.clientHeight||0,w=window.innerWidth||document.documentElement?.clientWidth||0;
+  // Read all geometry before changing the DOM. A discarded catalog/search
+  // row never needs its image: all lazy callers mount their rows synchronously.
+  const discarded=[],visible=[];
   for(const t of pendingThumbs){
-   // Detached after the render turn: no need to retain observers. Render
-   // its frame as well, in case it is later attached to a reused dialog.
-   if(t.isConnected===false){showThumb(t);continue}
+   if(t.isConnected===false){discarded.push(t);continue}
+   if(document.hidden)continue;
    const r=t.getBoundingClientRect?.();
-   if(r&&r.width>0&&r.height>0&&r.bottom>=-140&&r.top<=h+140&&r.right>=-140&&r.left<=w+140)showThumb(t);
+   if(r&&r.width>0&&r.height>0&&r.bottom>=-140&&r.top<=h+140&&r.right>=-140&&r.left<=w+140)visible.push(t);
   }
+  for(const t of discarded)forgetThumb(t);
+  for(const t of visible)showThumb(t);
  }
  function scheduleThumbSweep(){
   if(thumbSweep!==null||!pendingThumbs.size||typeof setTimeout!=='function')return;
@@ -257,7 +261,7 @@ const programView=(()=>{
       // The first notification can arrive before a detached dialog is
       // mounted; leave the target registered until the deferred sweep.
       if(t.isConnected===false){scheduleThumbSweep();continue}
-      if(isIntersecting)showThumb(t);
+      if(isIntersecting&&!document.hidden)showThumb(t);
      }
     },{rootMargin:'140px'});
     target.classList.add('pv-thumb-pending');pendingThumbs.add(target);thumbObserver.observe(target);scheduleThumbSweep();return;
@@ -265,6 +269,7 @@ const programView=(()=>{
   }
   target.append(figure(e,false,null,compact));
  }
+ draw.refreshThumbnails=scheduleThumbSweep;
  draw.thumbnail=(e,lazy=false)=>{
   const pic=node('div','thumb');
   pic.tabIndex=0;pic.setAttribute('role','button');
