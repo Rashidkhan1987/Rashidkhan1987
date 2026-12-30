@@ -51,3 +51,25 @@ test('running decoration pauses offscreen and while webview is hidden; returning
  doc.hidden=false;docEvents.visibilitychange();assert.equal(paused(),false);
  winEvents.pagehide();assert.equal(paused(),true);winEvents.pageshow();assert.equal(paused(),false);
 });
+
+test('visible ticker cancels all scheduled work on hide, resumes from wall time and stops permanently after expiry or invalidation',()=>{
+ const ctx=vm.createContext({document:{addEventListener(){}},window:{},Date,console});vm.runInContext(source,ctx);
+ const events={},page={},timers=new Map(),doc={hidden:false,addEventListener:(k,f)=>events[k]=f},win={addEventListener:(k,f)=>page[k]=f};
+ let serial=0,now=0,active=true,valid=true,paint=[];
+ const tickers=ctx.createGsTickers({doc,win,schedule:(fn,ms)=>{timers.set(++serial,{fn,ms});return serial},cancel:id=>timers.delete(id)});
+ const stop=tickers.start({active:()=>active,valid:()=>valid,tick:()=>{paint.push(now);return now<10000},delay:1000});
+ assert.deepEqual(paint,[0]);assert.equal(timers.size,1);
+ now=2000;doc.hidden=true;events.visibilitychange();assert.equal(timers.size,0);assert.deepEqual(paint,[0]);
+ now=5000;doc.hidden=false;events.visibilitychange();assert.deepEqual(paint,[0,5000]);assert.equal(timers.size,1);
+ active=false;tickers.sync();assert.equal(timers.size,0);active=true;tickers.sync();assert.equal(timers.size,1);
+ page.pagehide();assert.equal(timers.size,0);now=12000;page.pageshow();assert.equal(paint.at(-1),12000);assert.equal(timers.size,0);
+ tickers.sync();assert.equal(paint.at(-1),12000);assert.equal(timers.size,0);stop();
+ const other=tickers.start({tick:()=>paint.push(20),delay:1000,valid:()=>valid});assert.equal(timers.size,1);valid=false;tickers.sync();assert.equal(timers.size,0);other();
+});
+
+test('day countdown wakes at Sakhalin midnight, including new year, or once an hour at most',()=>{
+ const ctx=vm.createContext({document:{addEventListener(){}},window:{},Date});vm.runInContext(source,ctx);
+ const at=Date.parse('2026-12-31T12:59:45Z');assert.equal(ctx.gsNextClubDayCheck(at,'2026-12-31'),15000);
+ assert.equal(ctx.gsNextClubDayCheck(Date.parse('2026-12-31T13:00:00Z'),'2027-01-01'),3600000);
+ assert.equal(ctx.gsNextClubDayCheck(Date.parse('2026-12-31T04:00:00Z'),'2026-12-31'),3600000);
+});

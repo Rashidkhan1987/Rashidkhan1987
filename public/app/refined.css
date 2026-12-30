@@ -41,7 +41,7 @@
 #exercises .exercise-detail summary{min-height:36px;display:list-item;padding:8px 2px;color:#d0d1d3}
 #exercises .exercise-list>.secondary,.exercise-batch-list>.secondary{min-height:44px}
 .pv-thumb-pending{background:#292a2c!important;border:1px solid #414245;color:transparent}
-.pv-thumb-pending::after{content:'';width:20px;height:20px;margin:auto;display:block;border:2px solid #555;border-top-color:#ffd500;border-radius:50%;animation:ui-thumb-spin .9s linear infinite}
+.pv-thumb-pending::after{content:'';width:20px;height:20px;margin:auto;display:block;border:2px solid #555;border-top-color:#ffd500;border-radius:50%;animation:ui-thumb-spin .9s linear 2}
 @keyframes ui-thumb-spin{to{transform:rotate(360deg)}}
 /* One compact switch between four distinct kinds of progress. */
 :is(#strength-progress,.coach-strength-progress) .sp-sections{display:flex;gap:4px;padding:4px;background:#202123;border:1px solid #38393c;border-radius:12px;margin:0 0 9px}

@@ -3,9 +3,10 @@
  const panel=document.getElementById('gf-panel');
  if(!panel)return;
  const body=document.getElementById('gf-body'),note=document.getElementById('gf-note');
- let pending=false,opened=false,timer;
+ let pending=false,opened=false,stopRemaining=null;
+ const clearRemaining=()=>{stopRemaining?.();stopRemaining=null};
  let page='clients',focusReturn,filter='all',query='',readThrough=0;
- let followUp,watchClient=false,checks=0;
+ let followUp,watchClient=false,checks=0,lastResumeAt=0;
  const recentPeer=(d,v)=>!!(v.online&&d.stats?.seen&&Math.abs(v.now-d.stats.seen)<180000);
  function stopCheck(){
   clearTimeout(followUp);checks=0;
@@ -14,12 +15,12 @@
  function schedule(v){
   const devices=v.mine?.devices.filter(d=>d.configured)||[];
   watchClient=!v.admin&&v.allowed&&v.mine?.granted&&devices.length>0;
-  if(!watchClient||!checks||document.hidden||!v.online||devices.every(d=>recentPeer(d,v)))return;
+  if(!watchClient||!checks||document.hidden||typeof gsTickers!=='undefined'&&!gsTickers.visible()||!v.online||devices.every(d=>recentPeer(d,v)))return;
   const delay=Math.min(70000,Math.max(15000,70000-(v.now-v.at||0)));
   note.dataset.check='1';
   note.textContent='Ждём отчёт сервера. Проверим связь автоматически.';
   followUp=setTimeout(()=>{
-   if(panel.open&&!document.hidden&&!pending&&checks)return send('view',{},checks-1);
+   if(panel.open&&!document.hidden&&(typeof gsTickers==='undefined'||gsTickers.visible())&&!pending&&checks)return send('view',{},checks-1);
   },delay);
  }
  body.addEventListener('pointerdown',stopCheck);
@@ -37,7 +38,7 @@
  refresh.onclick=()=>send();
  panel.addEventListener('close',()=>{
   document.documentElement.classList.remove('gf-modal');
-  stopCheck();watchClient=false;clearInterval(timer);opened=false;body.replaceChildren();note.textContent='';
+  stopCheck();watchClient=false;clearRemaining();opened=false;lastResumeAt=0;body.replaceChildren();note.textContent='';
   focusReturn?.focus({preventScroll:true});
  });
  const ios=tg?.platform==='ios'||/iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -47,9 +48,9 @@
   function tick(){
    const left=r.until-(v.now||start)-(Date.now()-start),mins=Math.ceil(left/60000);
    line.textContent=left<=0?'Срок истёк. Обнови раздел.':(left<=86400000?'Срок истекает · осталось ':'Осталось ')+Math.floor(mins/60)+' ч '+mins%60+' мин';
-   if(left<=0){clearInterval(timer);if(!pending)send()}
+   if(left<=0){if(!pending)send();return false}
   }
-  timer=setInterval(tick,30000);tick();
+  if(typeof gsTickers!=='undefined')stopRemaining=gsTickers.start({tick,delay:30000,valid:()=>panel.open&&line.isConnected!==false});else tick();
  }
  function add(box,tag,text='',cls=''){
   const el=document.createElement(tag);el.className=cls;el.textContent=text;box.append(el);return el;
@@ -495,7 +496,7 @@
   },'gf-danger');
  }
  function render(v){
-  clearInterval(timer);body.replaceChildren();
+  clearRemaining();body.replaceChildren();
   const r=v.mine;
   const recent=r?.devices?.some(d=>recentPeer(d,v));
   const hero=add(body,'div','','gf-city');
@@ -534,7 +535,7 @@
      if(!panel.open)return;
      if(status==='paid'||status==='pending'){
       note.textContent='Ждём подтверждения Telegram. Если статус не изменится, обнови экран.';
-      setTimeout(()=>{if(panel.open)send()},1800);
+      setTimeout(()=>{if(!panel.open)return;if(document.hidden||typeof gsTickers!=='undefined'&&!gsTickers.visible())opened=true;else send()},1800);
      }else note.textContent=status==='cancelled'?'Оплата отменена.':'Проверь статус оплаты в Telegram.';
     });return;
    }
@@ -545,9 +546,12 @@
   }catch(e){note.textContent=op==='sber_confirm'?'Не удалось подтвердить результат. Обнови список и проверь журнал перед повтором. '+(e instanceof TypeError?'':e.message):e instanceof TypeError?'Не удалось получить статус. Если интернет пропал, выключи GForce в WireGuard и повтори проверку.':e.message;if(!body.childElementCount)button(body,'Повторить',()=>send())}
   finally{pending=false;refresh.disabled=false;for(const b of body.querySelectorAll('button'))b.disabled=false}
  }
- document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){stopCheck();return}
-  if((opened||watchClient)&&panel.open&&!pending){opened=false;send()}
- });
+ function resumeVPN(){
+  if(document.hidden||typeof gsTickers!=='undefined'&&!gsTickers.visible()){stopCheck();return}
+  if((opened||watchClient)&&panel.open&&!pending&&(opened||Date.now()-lastResumeAt>=3000)){lastResumeAt=Date.now();opened=false;send()}
+ }
+ document.addEventListener('visibilitychange',resumeVPN);
+ window.addEventListener?.('pagehide',stopCheck);
+ window.addEventListener?.('pageshow',resumeVPN);
 
 })();

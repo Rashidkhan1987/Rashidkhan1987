@@ -800,3 +800,17 @@ test('coach AI retry trackers survive screen recreation, ignore late responses a
  assert.equal(run('coachAITrackers.size'),1);
  run('clearCoach()');assert.equal(run('coachAITrackers.size'),0);
 });
+
+test('trainer live clock stops on hidden page and leaving editor, catches up accurately without creating a second timer',()=>{
+ const {ctx,run,root}=liveStorageFixture(),timers=new Map(),events={},page={};let serial=0,now=Date.parse('2026-12-28T04:00:00Z');
+ ctx.Date=class extends Date{static now(){return now}};ctx.document.hidden=false;ctx.tab='coach';
+ const lifecycle=vm.createContext({document:{addEventListener(){}},window:{},Date});vm.runInContext(readFileSync(new URL('../public/app/interaction.js',import.meta.url),'utf8'),lifecycle);
+ ctx.gsTickers=lifecycle.createGsTickers({doc:{get hidden(){return ctx.document.hidden},addEventListener:(k,f)=>events[k]=f},win:{addEventListener:(k,f)=>page[k]=f},schedule:(fn,ms)=>{assert.equal(ms,1000);timers.set(++serial,fn);return serial},cancel:id=>timers.delete(id)});
+ find(root,'Провести тренировку').click();find(root,'Начать тренировку').click();assert.equal(timers.size,1);
+ const time=()=>all(root,n=>n.className==='cl-time')[0]?.textContent;assert.equal(time(),'0:00');
+ now+=10000;ctx.document.hidden=true;events.visibilitychange();assert.equal(timers.size,0);assert.equal(time(),'0:00');
+ now+=60000;ctx.document.hidden=false;events.visibilitychange();assert.equal(time(),'1:10');assert.equal(timers.size,1);
+ run('renderCoach()');assert.equal(timers.size,1);assert.equal(time(),'1:10');
+ run('leaveCoachProgress()');assert.equal(timers.size,0);now+=5000;run('renderCoach()');assert.equal(time(),'1:15');assert.equal(timers.size,1);
+ run("coachOpenTab('today')");assert.equal(timers.size,0);
+});

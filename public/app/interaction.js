@@ -60,3 +60,41 @@ function watchVisibleMotion(target,doc=document,win=window){
  sync();
 }
 watchVisibleMotion(document.querySelector?.('.gs-run-track'));
+
+// A visible-only scheduler with no polling when the WebView sleeps. Time is
+// always recomputed by the caller from wall-clock timestamps, not tick counts.
+function createGsTickers({doc=document,win=window,schedule=(fn,ms)=>setTimeout(fn,ms),cancel=id=>clearTimeout(id)}={}){
+ const jobs=new Set();let pageHidden=false;
+ const visible=()=>!doc.hidden&&!pageHidden;
+ function sync(){for(const job of [...jobs])job.sync()}
+ function page(active){pageHidden=!active;sync()}
+ doc.addEventListener?.('visibilitychange',sync);
+ win.addEventListener?.('pagehide',()=>page(false));
+ win.addEventListener?.('pageshow',()=>page(true));
+ function start({tick,delay,active=()=>true,valid=()=>true}){
+  let handle=null,stopped=false;
+  const clear=()=>{if(handle!==null)cancel(handle);handle=null};
+  const stop=()=>{stopped=true;clear();jobs.delete(job)};
+  function update(){
+   clear();
+   if(stopped)return;
+   if(!valid()){stop();return}
+   if(!visible()||!active())return;
+   // A false result means the timer reached its terminal state.
+   if(tick()===false){stop();return}
+   if(stopped||!visible()||!active())return;
+   if(!valid()){stop();return}
+   const ms=typeof delay==='function'?delay():delay;
+   if(Number.isFinite(ms)&&ms>0)handle=schedule(()=>{handle=null;update()},ms);
+  }
+  const job={sync:update};jobs.add(job);update();return stop;
+ }
+ return {start,sync,visible};
+}
+const gsTickers=createGsTickers();
+// The club calendar follows Sakhalin (+11). Wake for midnight, with a sparse
+// hourly safety check in case the device clock changes while the app is open.
+function gsNextClubDayCheck(now,key){
+ const next=Date.parse(key+'T00:00:00+11:00')+86400000;
+ return Math.max(100,Math.min(3600000,next-now));
+}

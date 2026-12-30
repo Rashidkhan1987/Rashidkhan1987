@@ -3,6 +3,8 @@ let coachData=null,coachBusy=false,coachTab='today',coachClient=null,coachClient
 let coachFinanceMonth=null,coachFinancePeriod='month',coachFinanceFilter='attention',coachFinanceQuery='';
 // Memory-only snapshot for the signed owner. Never persist client records to disk.
 const COACH_FRESH_MS=20000;
+let coachLiveClockStop=null;
+const stopCoachLiveClock=()=>{coachLiveClockStop?.();coachLiveClockStop=null};
 let coachDataAt=0,coachDataSession=null,coachReadEpoch=0,coachBackground=null,coachDeckGestureActive=false;
 const coachVisible=()=>typeof tab==='undefined'||tab==='coach';
 const coachRefreshSafe=()=>!coachEditor&&!['progress','report','insights','weekfact'].includes(coachClientTab)&&coachTab!=='ai-usage';
@@ -41,7 +43,7 @@ const empty=text=>el('div',text,'empty');
 const nonce=()=>{if(crypto.randomUUID)return crypto.randomUUID();return Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5')};
 const cdate=at=>date(at,{day:'numeric',month:'short',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const clientName=code=>coachData?.clients.find(c=>c.code===code)?.name||'Клиент';
-function clearCoach(){clearCoachAITrackers();if(typeof clearCoachExerciseLibrary==='function')clearCoachExerciseLibrary();coachDeckGestureActive=false;coachReadEpoch++;coachBackground=null;coachDataAt=0;coachDataSession=null;coachFinanceMonth=null;coachFinancePeriod='month';coachFinanceFilter='attention';coachFinanceQuery='';clearCoachPhotos();coachProgressGeneration++;coachPhotoGeneration++;coachDeckCode=null;coachDeckMode='cards';coachData=null;coachClient=null;coachClientTab='overview';coachEditor=null;coachTab='today';coachScheduleDay=null;coachClientReturn=null;coachPendingOpen=false;coachClientSort='default';coachTemplatesOpen=false;rootCoach().replaceChildren()}
+function clearCoach(){stopCoachLiveClock();clearCoachAITrackers();if(typeof clearCoachExerciseLibrary==='function')clearCoachExerciseLibrary();coachDeckGestureActive=false;coachReadEpoch++;coachBackground=null;coachDataAt=0;coachDataSession=null;coachFinanceMonth=null;coachFinancePeriod='month';coachFinanceFilter='attention';coachFinanceQuery='';clearCoachPhotos();coachProgressGeneration++;coachPhotoGeneration++;coachDeckCode=null;coachDeckMode='cards';coachData=null;coachClient=null;coachClientTab='overview';coachEditor=null;coachTab='today';coachScheduleDay=null;coachClientReturn=null;coachPendingOpen=false;coachClientSort='default';coachTemplatesOpen=false;rootCoach().replaceChildren()}
 function coachAccessLost(message){
  clearCoach();data.isOwner=false;$('coach-nav').hidden=true;if(typeof renderProfileRole==='function')renderProfileRole(false);selectTab('home');status(message);
 }
@@ -624,7 +626,8 @@ function coachLiveEditor(c){
  const list=el('div',undefined,'cl-list'),count=el('strong'),bar=el('div',undefined,'cl-bar-fill'),timer=el('strong',undefined,'cl-time'),metrics=el('div',undefined,'cl-metrics'),progress=el('div',undefined,'cl-bar');
  progress.append(bar);metrics.append(el('div',undefined,'cl-time-wrap'),el('div',undefined,'cl-count-wrap'));metrics.children[0].append(el('small','Время тренировки'),timer);metrics.children[1].append(el('small','Упражнения'),count);
  const tick=()=>{const n=Math.max(0,Math.floor((Date.now()-st.started)/1000));timer.textContent=Math.floor(n/60)+':'+String(n%60).padStart(2,'0')};tick();
- st.stopTimer?.();if(typeof setInterval==='function'){const interval=setInterval(()=>{if(!current()){clearInterval(interval);return}tick()},1000);st.stopTimer=()=>clearInterval(interval)}
+ st.stopTimer?.();stopCoachLiveClock();
+ if(typeof gsTickers!=='undefined'){coachLiveClockStop=gsTickers.start({tick,delay:1000,valid:current});st.stopTimer=coachLiveClockStop}
  const draftStatus=el('p',undefined,'muted cl-draft-status');
  function persist(){draftStatus.textContent=clPersist(st)?(st.pending?'✓ Результат в очереди на устройстве':'✓ Черновик сохранён на устройстве'):'Автосохранение недоступно. Не закрывай приложение.'}
  const title=el('input');title.value=st.title;title.maxLength=80;title.setAttribute('aria-label','Название тренировки');title.addEventListener('input',()=>{if(current()&&!st.pending){st.title=title.value;persist()}});
@@ -1270,7 +1273,7 @@ function renderClientReport(c,root){
  root.append(filters,result);load(period);
 }
 function leaveCoachProgress(){
- coachDeckGestureActive=false;clearCoachPhotos();coachProgressGeneration++;coachPhotoGeneration++;for(const img of rootCoach().querySelectorAll?.('.coach-player-photo img')||[])img.remove();coachEditor?.clearHistory?.();
+ stopCoachLiveClock();coachDeckGestureActive=false;clearCoachPhotos();coachProgressGeneration++;coachPhotoGeneration++;for(const img of rootCoach().querySelectorAll?.('.coach-player-photo img')||[])img.remove();coachEditor?.clearHistory?.();
  if(['progress','report','insights','weekfact'].includes(coachClientTab)||coachTab==='today'&&!coachEditor){coachClientTab='overview';rootCoach().replaceChildren()}
 }
 function removeCoachClient(c){
@@ -1979,6 +1982,7 @@ function renderCoachAIUsage(root){
  controls.append(period,btn('Обновить',load),el('p','Учёт с момента обновления. Сумма включает только стоимость, сообщённую AI Gateway; не банковская выписка. Пропуски не считаются нулевым расходом.','muted'));period.addEventListener('change',load);root.append(controls,content);load();
 }
 function renderCoach(){
+ stopCoachLiveClock();
  if(!coachData||!data?.isOwner)return;
  if(coachTab!=='clients'&&(coachPhotoCache.size||coachPhotoPending.size))clearCoachPhotos();
  if(coachClient||coachEditor)cancelCoachPhotoRequests();
@@ -1996,10 +2000,10 @@ document.getElementById?.('coach-settings-button')?.addEventListener('click',()=
 
 document.addEventListener?.('visibilitychange',()=>{
  if(document.hidden){clearCoachPhotos();coachPhotoGeneration++;for(const img of rootCoach().querySelectorAll?.('.coach-player-photo img')||[])img.remove();return}
- if(data?.isOwner&&coachVisible()&&coachData)coachLiveSyncPending();
+ if(data?.isOwner&&coachData&&(typeof gsTickers==='undefined'||gsTickers.visible()))coachLiveSyncPending();
  if(!data?.isOwner||!coachVisible()||coachBusy||!coachData||!coachRefreshSafe())return;
  if(coachTab==='clients'&&!coachClient&&coachDeckMode==='cards')renderCoach();
  refreshCoachInBackground();
 });
 
-if(typeof window!=='undefined')window.addEventListener?.('online',()=>coachLiveSyncPending());
+if(typeof window!=='undefined')window.addEventListener?.('online',()=>{if(!document.hidden&&(typeof gsTickers==='undefined'||gsTickers.visible()))coachLiveSyncPending()});
