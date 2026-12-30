@@ -1567,6 +1567,18 @@ function renderPendingStrength(root,draft){
  }),'text-button'));
  root.append(box);
 }
+// Also recover a confirmed local queue after restarting on the home screen.
+// Ordinary unsaved drafts stay untouched until the athlete opens the journal.
+async function resumeQueuedStrength(){
+ const key=typeof verifiedDraftKey==='function'?verifiedDraftKey():null,session=tg?.initData;
+ if(!key||journalBusy||typeof navigator!=='undefined'&&navigator.onLine===false)return false;
+ let stored;try{stored=JSON.parse(localStorage.getItem('gsport:strength:'+key)||'null')}catch{return false}
+ if(!validPendingStrength(stored)||!Number.isFinite(stored.until)||stored.until<=Date.now())return false;
+ if(!journalData||journalData.draftKey!==key||!journalReadState().same(session))return loadJournal();
+ if(!journalDraft)journalDraft=restoreStrengthDraft();
+ if(journalDraft?.id===stored.id&&journalDraft.pendingSave)return syncPendingStrength();
+ return false;
+}
 async function syncPendingStrength(manual=false){
  const d=journalDraft,p=d?.pendingSave,session=typeof tg!=='undefined'?tg?.initData:null,key=draftKey();
  if(!p||!key||!session||journalBusy||journalData?.limited||typeof data!=='undefined'&&data?.limited||!journalData?.member||!journalReadState().same(session)||typeof document!=='undefined'&&document.hidden)return false;

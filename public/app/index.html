@@ -12,14 +12,15 @@
 <script defer src="https://telegram.org/js/telegram-web-app.js"></script>
 <script defer src="/app/network.js?v=dbOpt2"></script>
 <script defer src="/app/interaction.js?v=energy1"></script>
-<script defer src="/app/app.js?v=energy1"></script>
+<script defer src="/app/app.js?v=offline1"></script>
 <script defer src="/app/coach.js?v=energy1"></script>
 <script defer src="/app/coach-report-pdf.js?v=1"></script>
-<script defer src="/app/hyrox.js?v=stationGlyphs1"></script>
+<script defer src="/app/hyrox.js?v=offline1"></script>
+<script defer src="/app/hyrox-queue.js?v=1"></script>
 <script defer src="/app/garmin.js"></script>
 <script defer src="/app/exercises.js?v=equipment3"></script>
-<script defer src="/app/journal.js?v=dbOpt2"></script>
-<script defer src="/app/hyrox-plan.js?v=club7"></script>
+<script defer src="/app/journal.js?v=offline1"></script>
+<script defer src="/app/hyrox-plan.js?v=offline1"></script>
 <script defer src="/app/hyrox-live.js?v=club7"></script>
 <script defer src="/app/personal.js?v=deck1"></script>
 <script defer src="/app/social.js?v=clients6"></script>
@@ -118,6 +119,7 @@
    </div>
   </div>
   <p id="hy-status" class="status" role="status"></p>
+  <div id="hy-pending" class="panel" hidden role="region" aria-label="Ожидающий результат HYROX"></div>
   <div id="hy-hub">
    <div class="hy-race-photo"><img src="/app/images/hyrox-race.webp" width="1000" height="750" alt="" loading="lazy" decoding="async"><strong>RACE<br>READY</strong></div>
    <div class="hy-race-title"><strong id="hy-race-title">Тренировка дня</strong><small id="hy-race-caption"></small></div>
@@ -135,7 +137,7 @@
     <label>Выполнение<select id="wod-completion"><option value="complete">Завершено</option><option value="partial">Частично</option></select></label>
     <div class="hy-form-grid"><label>Минуты<input id="wod-min" type="number" min="0" max="600" step="1" required></label><label>Секунды<input id="wod-sec" type="number" min="0" max="59" step="1" required value="0"></label></div>
     <label>Результат (необязательно)<input id="wod-detail" type="text" maxlength="100" placeholder="Например: 3 круга, гири 12 кг"></label><p class="muted">Не указывай личные или медицинские сведения.</p>
-    <label class="check"><input id="wod-consent" type="checkbox" required> Согласен сохранять личный результат клуба до 90 дней после активности.</label>
+    <label class="check"><input id="wod-consent" type="checkbox" required> Согласен сохранить результат до 90 дней; при сбое связи — на этом устройстве до 24 часов для отправки.</label>
     <button type="submit" class="primary">Сохранить</button><button type="button" id="wod-cancel" class="secondary">Отмена</button>
    </form>
   </div><div id="hy-journal" hidden><div id="hy-join" class="panel" hidden><h2>Твой журнал HYROX</h2><p>Подключи участие в клубе, чтобы сохранять результаты.</p><button data-tab="schedule" class="primary">Подключиться</button></div>
@@ -147,7 +149,7 @@
     <label>Дата<input id="hy-date" type="date" required></label><div class="hy-form-grid"><label>Минуты<input id="hy-min" type="number" min="0" max="600" step="1" required placeholder="0"></label><label>Секунды<input id="hy-sec" type="number" min="0" max="59" step="1" required placeholder="00"></label></div>
     <label id="hy-load-label" hidden>Вес, кг<input id="hy-load" type="number" min="0" max="600" step="0.1" placeholder="Фактический вес"></label>
     <p id="hy-load-hint" class="muted" hidden></p><label id="hy-format-label" hidden>Формат<select id="hy-format"></select></label>
-    <label class="check"><input id="hy-consent" type="checkbox" required> Согласен сохранять личные результаты клуба до 90 дней после активности. Они не видны другим клиентам и тренеру.</label>
+    <label class="check"><input id="hy-consent" type="checkbox" required> Согласен сохранить результат до 90 дней; при сбое связи — на этом устройстве до 24 часов для отправки.</label>
     <p class="muted">Результаты вносятся самостоятельно и не являются официальным протоколом. До 60 записей.</p>
     <button type="submit" class="primary">Сохранить результат</button><button type="button" id="hy-cancel" class="secondary">Отмена</button>
    </form>

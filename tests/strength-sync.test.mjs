@@ -81,3 +81,9 @@ test('late acknowledgement after account change does not replace current data or
  const pending=run('syncPendingStrength(true)');ctx.tg.initData='signed-b';
  reply(0,{journal:saved()});assert.equal(await pending,false);assert.equal(store.size,1);assert.equal(run('journalData.sessions.length'),0);
 });
+test('home recovery opens signed journal for a persisted queue without an in-memory draft',async()=>{
+ const {ctx,run,store,queue}=setup();queue();ctx.verifiedDraftKey=()=> 'signed-key-a';ctx.tab='home';ctx.loadStub=()=>{ctx.loaded=true;return true};
+ run('journalData=null;journalDraft=null;loadJournal=loadStub');
+ assert.equal(await run('resumeQueuedStrength()'),true);assert.equal(ctx.loaded,true);assert.equal(store.size,1);
+ ctx.verifiedDraftKey=()=> 'signed-key-b';ctx.loaded=false;assert.equal(await run('resumeQueuedStrength()'),false);assert.equal(ctx.loaded,false);
+});

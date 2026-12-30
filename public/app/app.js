@@ -1,7 +1,15 @@
 'use strict';
 const tg=window.Telegram?.WebApp;
 const $=id=>document.getElementById(id);
-let lastDashboardAt=0;
+let lastDashboardAt=0,dashboardSession=null;
+// Only a server-confirmed dashboard for the current signed Telegram session
+// can unlock a device-scoped workout queue. Never store the signed payload.
+function verifiedDraftKey(){return tg?.initData&&dashboardSession===tg.initData&&(data?.member||data?.isOwner)&&!data.limited?data.draftKey||null:null}
+function resumeWorkoutQueues(){
+ if(document.hidden||typeof gsTickers!=='undefined'&&!gsTickers.visible()||!verifiedDraftKey())return;
+ if(typeof resumeQueuedStrength==='function')resumeQueuedStrength();
+ if(typeof syncPendingHyrox==='function')syncPendingHyrox();
+}
 let data=null,busy=false,week=0,tab=(new URLSearchParams(location.search).get('tab')==='hyrox'||location.hash==='#hyrox')?'hyrox':'home';
 let coachContactEntry=null;
 const initialCoachParams=new URLSearchParams(location.search);
@@ -148,7 +156,7 @@ function renderHomeWorkout(){
  const now=Date.now(),draft=homeDraftHint(data,now),choice=homeWorkoutChoice(data,now,draft,typeof runIndex!=='undefined'&&runIndex>=0);
  const strength=$('strength-summary'),hyrox=$('hyrox-summary');
  const strengthStatus=draft?choice.button:choice.kind==='journal'&&choice.label.startsWith('Сегодня')?choice.title:'';
- const hyroxStatus=choice.kind==='hyrox'?'Сегодня по плану':'';
+ const hyroxStatus=typeof pendingHyroxHint==='function'&&pendingHyroxHint()?'Ожидает сохранения':choice.kind==='hyrox'?'Сегодня по плану':'';
  for(const [node,label] of [[strength,strengthStatus],[hyrox,hyroxStatus]])if(node){node.textContent=label;node.hidden=!label}
 }
 function renderHomeProgress(progress){
@@ -201,13 +209,13 @@ function render(){
  $('join').disabled=busy||!$('consent').checked;$('refresh').disabled=busy;$('slots').hidden=data.isOwner===true;$('cal-alert').hidden=data.isOwner===true||!data.member;if(tab==='schedule')buildSlots();
 }
 async function request(action,extra={}){
- if(busy)return;const previous=data;let navigate=false;busy=true;status('Загружаем…');$('refresh').disabled=true;if(action!=='dashboard')render();
- try{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...extra}),cache:'no-store'});const out=await r.json();if(!r.ok)throw Error(action==='dashboard'&&r.status===503?'Кабинет временно недоступен. Попробуй открыть «Силовые» напрямую или нажми ↻.':out.error||'Ошибка соединения');if(out.dashboard?.limited&&data&&!data.limited)throw Error('Обновление недоступно. Показаны предыдущие данные.');
- data=out.dashboard;lastDashboardAt=Date.now();navigate=!previous||!!previous.limited!==!!data.limited||previous.isOwner!==data.isOwner;if(!data.isOwner)coachContactEntry=null;if(typeof syncRunner==='function')syncRunner();if(typeof updateClubRun==='function')updateClubRun();$('refresh').hidden=!data.financeUnavailable;status(data.financeUnavailable?'Абонемент временно недоступен. Остальные разделы открыты.':action==='dashboard'?'':out.message||'Сохранено')}
+ if(busy)return;const previous=data,session=tg?.initData;let navigate=false,accepted=false;busy=true;status('Загружаем…');$('refresh').disabled=true;if(action!=='dashboard')render();
+ try{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:session,action,...extra}),cache:'no-store'});const out=await r.json();if(tg?.initData!==session)return;if(!r.ok)throw Error(action==='dashboard'&&r.status===503?'Кабинет временно недоступен. Попробуй открыть «Силовые» напрямую или нажми ↻.':out.error||'Ошибка соединения');if(out.dashboard?.limited&&data&&!data.limited)throw Error('Обновление недоступно. Показаны предыдущие данные.');
+ data=out.dashboard;dashboardSession=session;accepted=true;lastDashboardAt=Date.now();navigate=!previous||!!previous.limited!==!!data.limited||previous.isOwner!==data.isOwner;if(!data.isOwner)coachContactEntry=null;if(typeof syncRunner==='function')syncRunner();if(typeof updateClubRun==='function')updateClubRun();$('refresh').hidden=!data.financeUnavailable;status(data.financeUnavailable?'Абонемент временно недоступен. Остальные разделы открыты.':action==='dashboard'?'':out.message||'Сохранено')}
  catch(e){
   if(action==='dashboard'&&!data&&tg?.initData&&tab==='home')$('home').hidden=false;
   status(e.message||'Не удалось подключиться.');$('refresh').hidden=false
- }finally{busy=false;$('refresh').disabled=false;render();if(navigate)selectTab(tab)}
+ }finally{busy=false;$('refresh').disabled=false;render();if(navigate)selectTab(tab);if(accepted)resumeWorkoutQueues()}
 }
 // Only automatic navigation/focus refreshes are throttled; explicit refresh
 // and every mutation always go to the server.
@@ -223,9 +231,9 @@ if(!tg?.initData){$('outside').hidden=false;status('');$('refresh').hidden=true}
 else{tg.ready();try{tg.expand();tg.setHeaderColor('#0d0d0d');tg.setBackgroundColor('#0d0d0d')}catch{}request('dashboard')}
 
 
-window.addEventListener?.('online',()=>{if(!document.hidden&&(typeof gsTickers==='undefined'||gsTickers.visible())&&typeof syncPendingStrength==='function')syncPendingStrength()});
+window.addEventListener?.('online',()=>{if(document.hidden||typeof gsTickers!=='undefined'&&!gsTickers.visible())return;if(!verifiedDraftKey())refreshDashboardIfStale(0);else resumeWorkoutQueues()});
 document.addEventListener?.('visibilitychange',()=>{
- if(!document.hidden&&(typeof gsTickers==='undefined'||gsTickers.visible())){if(tab!=='journal'&&typeof syncPendingStrength==='function')syncPendingStrength();if(['home','schedule'].includes(tab)||tab==='run'&&runIndex<0)refreshDashboardIfStale(tab==='run'?20000:5000);else if(tab==='journal'&&typeof loadJournal==='function')loadJournal();else if(tab==='hyrox'&&typeof loadHyrox==='function'&&!data?.limited)loadHyrox();else if(tab==='personal'&&typeof loadPersonal==='function')loadPersonal()}
+ if(!document.hidden&&(typeof gsTickers==='undefined'||gsTickers.visible())){resumeWorkoutQueues();if(['home','schedule'].includes(tab)||tab==='run'&&runIndex<0)refreshDashboardIfStale(tab==='run'?20000:5000);else if(tab==='journal'&&typeof loadJournal==='function')loadJournal();else if(tab==='hyrox'&&typeof loadHyrox==='function'&&!data?.limited)loadHyrox();else if(tab==='personal'&&typeof loadPersonal==='function')loadPersonal()}
 });
 function dailyRun(at){
  const day=Date.parse(dayKey(at))/dayms;

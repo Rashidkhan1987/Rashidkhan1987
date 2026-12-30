@@ -109,7 +109,7 @@ function renderHyroxPlan(){
   const draft=hyPlanDraft,d=plan.days[draft.dayIndex],form=el('form',undefined,'panel hy-form');form.id='hy-plan-result';form.append(el('h2','Результат · '+d.title));
   const dateInput=jfield('Дата','date',dayKey(Date.now()),{max:dayKey(Date.now()),min:dayKey(Date.now()-365*dayms)}),minutes=jfield('Минуты','number','',{min:0,max:600,step:1}),seconds=jfield('Секунды','number',0,{min:0,max:59,step:1}),complete=hyPlanSelect('Выполнение',[['complete','Завершено'],['partial','Частично']],'complete');
   const grid=el('div',undefined,'hy-form-grid');grid.append(minutes.wrap,seconds.wrap);form.append(dateInput.wrap,grid,complete.wrap);
-  const consent=el('input');consent.type='checkbox';consent.required=true;const c=el('label',undefined,'check');c.append(consent,document.createTextNode('Согласен сохранить личный результат HYROX до 90 дней после активности.'));form.append(c);
+  const consent=el('input');consent.type='checkbox';consent.required=true;const c=el('label',undefined,'check');c.append(consent,document.createTextNode('Согласен сохранить результат до 90 дней; при сбое связи — на этом устройстве до 24 часов для отправки.'));form.append(c);
   const submit=el('button','Сохранить результат','primary');submit.type='submit';form.append(submit,jbutton('Отмена',()=>{closeHyroxPlanForm();renderHyroxPlan()}));
   form.addEventListener('submit',async e=>{e.preventDefault();if(hyBusy)return;const total=Number(minutes.input.value)*60+Number(seconds.input.value);if(!Number.isInteger(total)||total<1||total>36000){hyStatus('Укажи время от 1 секунды до 600 минут.');return}submit.disabled=true;try{await hyRequest('hyrox_plan_save',{...draft,date:dateInput.input.value,seconds:total,completion:complete.input.value,confirm:consent.checked})}finally{submit.disabled=false}});
   root.append(form);
@@ -136,7 +136,7 @@ function buildHyroxCustomForm(seed=null){
  const completion=hyPlanSelect('Выполнение',[['complete','Завершено'],['partial','Частично']],'complete');
  form.append(el('h3','Общее время (необязательно)'),grid,completion.wrap);
  const consent=el('input');consent.type='checkbox';consent.required=true;const label=el('label',undefined,'check');
- label.append(consent,document.createTextNode('Согласен сохранить личную тренировку до 90 дней после активности.'));form.append(label);
+ label.append(consent,document.createTextNode('Согласен сохранить результат до 90 дней; при сбое связи — на этом устройстве до 24 часов для отправки.'));form.append(label);
  const error=el('p',undefined,'status');error.setAttribute('role','status');form.append(error);
  const submit=el('button','Сохранить тренировку','primary');submit.type='submit';form.append(submit,jbutton('Отмена',()=>{if(hyBusy)return;closeHyroxCustomForm();renderHyroxPlan()}));
  form.addEventListener('submit',async e=>{

@@ -51,9 +51,10 @@ function renderHyRaceHub(){
  $('hy-race-min').textContent=m.minutes;$('hy-race-blocks').textContent=m.steps;$('hy-race-km').textContent=m.km;
  const start=$('hy-race-start');start.disabled=!m.ready;start.textContent=m.race?'Открыть подготовку':'START WORKOUT';
 }
-function clearHyrox(){hyCache?.reset();hyData=null;hySelectTab('hub');renderHyRaceHub();if(typeof clearHyroxPlan==='function')clearHyroxPlan();if(typeof clearHyroxLive==='function')clearHyroxLive();$('wod-content').replaceChildren();closeWodForm();$('hy-results').hidden=true;$('hy-form').hidden=true;$('hy-join').hidden=false;$('hy-history').replaceChildren();$('hy-records').replaceChildren()}
+function clearHyrox(){const pending=$('hy-pending');if(pending){pending.hidden=true;pending.replaceChildren()}hyCache?.reset();hyData=null;hySelectTab('hub');renderHyRaceHub();if(typeof clearHyroxPlan==='function')clearHyroxPlan();if(typeof clearHyroxLive==='function')clearHyroxLive();$('wod-content').replaceChildren();closeWodForm();$('hy-results').hidden=true;$('hy-form').hidden=true;$('hy-join').hidden=false;$('hy-history').replaceChildren();$('hy-records').replaceChildren()}
 function hyRender(){
  hyCache?.rendered();
+ if(typeof renderHyroxPending==='function')renderHyroxPending();
  renderHyRaceHub();renderWod();if(typeof renderHyroxLive==='function')renderHyroxLive();if(typeof renderHyroxPlan==='function')renderHyroxPlan();
  if(!hyData){$('hy-join').hidden=!!data?.member;$('hy-results').hidden=true;return}
  $('hy-join').hidden=hyData.member||!!hyData.limited;$('hy-results').hidden=!hyData.member||!$('hy-form').hidden;
@@ -81,25 +82,30 @@ function hyRender(){
  }
 }
 async function hyRequest(action,extra={}){
- if(hyBusy||!tg?.initData)return false;const cache=hyReadState(),session=tg.initData,day=hyReadDay();cache.invalidate();hyBusy=true;hyStatus('Загрузка…');for(const e of [...$('hy-form').elements,...$('wod-form').elements])e.disabled=true;$('hy-add').disabled=true;
+ if(hyBusy||!tg?.initData)return false;
+ if(typeof hyroxQueueFlight!=='undefined'&&hyroxQueueFlight){hyStatus('Синхронизируем предыдущий результат.');return false}
+ if(typeof queueHyroxResult==='function'&&hyroxQueueActions.has(action)&&extra.confirm===true){const queued=queueHyroxResult(action,extra);if(queued!==null)return queued}
+ const cache=hyReadState(),session=tg.initData,day=hyReadDay();cache.invalidate();hyBusy=true;hyStatus('Загрузка…');for(const e of [...$('hy-form').elements,...$('wod-form').elements])e.disabled=true;$('hy-add').disabled=true;
  try{const response=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:session,action,...extra}),cache:'no-store'});const out=await response.json();
   if(tg.initData!==session||data?.limited)return false;
   if(!response.ok){if(response.status===401){clearHyrox();$('hy-join').hidden=true}throw Error(out.error||'Не удалось загрузить результаты.')}
   if(!out.hyrox||!Array.isArray(out.hyrox.results))throw Error('Не удалось получить HYROX.');hyData=out.hyrox;cache.mark(session,day);if(typeof syncClubRace==="function")syncClubRace(hyData);hyStatus(out.message||'');if(action==='hyrox_save'){$('hy-filter').value=extra.benchmark;hySelected=true;closeHyForm()}if(action==='hyrox_wod')closeWodForm();if(action==='hyrox_plan_save'&&typeof closeHyroxPlanForm==='function')closeHyroxPlanForm();if(action==='hyrox_custom_save'){closeHyroxCustomForm();hySelectTab('journal')}hyRender();if(['hyrox_save','hyrox_wod','hyrox_plan_save','hyrox_custom_save'].includes(action)&&typeof gsUI!=='undefined')gsUI.feedback('success');if(action==='hyrox_custom_save')$('hy-history').scrollIntoView?.({block:'start'});return true;
  }catch(e){hyStatus(e.message||'Ошибка соединения.');return false}
- finally{hyBusy=false;for(const e of [...$('hy-form').elements,...$('wod-form').elements])e.disabled=false;$('hy-add').disabled=false;for(const b of $('hy-history').querySelectorAll('button'))b.disabled=false;hyUpdateForm()}
+ finally{hyBusy=false;for(const e of [...$('hy-form').elements,...$('wod-form').elements])e.disabled=false;$('hy-add').disabled=false;for(const b of $('hy-history').querySelectorAll('button'))b.disabled=false;hyUpdateForm();if(typeof renderHyroxPending==='function')renderHyroxPending()}
 }
 function hyHasEditor(){return hyNonce||wodNonce||(typeof hyPlanDraft!=='undefined'&&hyPlanDraft)||(typeof hyCustomForm!=='undefined'&&hyCustomForm)}
 async function loadHyrox(){
  if(hyBusy||!tg?.initData)return;
  const cache=hyReadState(),session=tg.initData,day=hyReadDay();
  if(hyData&&(hyData.limited||!cache.same(session)))clearHyrox();
+ if(typeof renderHyroxPending==='function')renderHyroxPending();
+ if(typeof syncPendingHyrox==='function'){if(hyroxQueueFlight)return;await syncPendingHyrox();if(tg.initData!==session||hyBusy||hyroxQueueFlight)return;}
  if(!hyData)return hyRequest('hyrox_dashboard');
  if(hyHasEditor())return;
  return cache.refresh(session,day,{
   read:()=>appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:session,action:'hyrox_dashboard'}),cache:'no-store'}),
   active:()=>tg.initData===session&&!data?.limited&&(typeof tab==='undefined'||tab==='hyrox')&&!document.hidden,
-  safe:()=>!hyBusy&&!hyHasEditor(),
+  safe:()=>!hyBusy&&!hyHasEditor()&&(typeof hyroxQueueFlight==='undefined'||!hyroxQueueFlight),
   apply:out=>{if(!out.hyrox||!Array.isArray(out.hyrox.results))return false;
    if(JSON.stringify(hyData)!==JSON.stringify(out.hyrox)){hyData=out.hyrox;if(typeof syncClubRace==='function')syncClubRace(hyData);hyRender()}
    hyStatus('');return true;
