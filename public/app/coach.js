@@ -16,11 +16,61 @@ const coachSameSnapshot=(a,b)=>{
  if(Number.isFinite(oldTime)&&Number.isFinite(newTime)&&(dayKey(oldTime)!==dayKey(newTime)||a.slots.some(s=>s.at>oldTime&&s.at<=newTime)))return false;
  return JSON.stringify(old)===JSON.stringify(fresh);
 };
+// Attendance is the owner's operational record (not a client's consented diary).
+// Keep at most six short-lived reads in RAM, scoped to the signed owner and
+// snapshot. Shared weights are only versioned within the current visible view.
+const coachAttendanceCache=new Map(),coachAttendancePending=new Map();
+let coachHistoryEpoch=0,coachAttendanceSession=null,coachClearStrengthRead=null,coachProgressLifecycle=null;
+const COACH_ATTENDANCE_MS=15000;
+function clearCoachHistoryReads(){
+ coachHistoryEpoch++;coachAttendanceSession=null;coachAttendanceCache.clear();coachAttendancePending.clear();coachClearStrengthRead?.();
+}
+function coachHistoryCurrent(session){return !!session&&tg?.initData===session&&data?.isOwner&&!data.limited&&(!coachDataSession||coachDataSession===session)&&coachVisible()&&!document.hidden}
+function coachAttendanceRead(code,force=false){
+ const session=typeof tg!=='undefined'?tg?.initData:null;
+ if(!coachHistoryCurrent(session)||!coachData?.clients.some(c=>c.code===code))return Promise.reject(Error('Карточка недоступна.'));
+ if(coachAttendanceSession!==session){clearCoachHistoryReads();coachAttendanceSession=session}
+ const now=Date.now(),entry=coachAttendanceCache.get(code),snapshot=coachData,epoch=coachHistoryEpoch;
+ const valid=()=>coachHistoryCurrent(session)&&epoch===coachHistoryEpoch&&coachData===snapshot&&snapshot.clients.some(c=>c.code===code);
+ if(!force&&entry&&entry.snapshot===snapshot&&now>=entry.at&&now<entry.until&&entry.day===dayKey(now)){
+  coachAttendanceCache.delete(code);coachAttendanceCache.set(code,entry);return Promise.resolve(entry.value);
+ }
+ coachAttendanceCache.delete(code);
+ if(coachAttendancePending.has(code))return coachAttendancePending.get(code);
+ const pending=(async()=>{
+  const r=await coachDashboardFetch(session,'coach_athlete_progress',{code,mode:'attendance'}),out=await r.json();
+  if(!valid())throw Error('Карточка изменилась. Обнови данные.');
+  if(!r.ok)throw Error(out.error||'Не удалось загрузить посещения.');
+  if(!Array.isArray(out.visits)||!Array.isArray(out.slots))throw Error('Не удалось загрузить посещения.');
+  // A future booking becoming due must not retain yesterday's/pending state.
+  const next=snapshot.slots.filter(s=>s.client===code&&s.at>now).reduce((min,s)=>Math.min(min,s.at),Infinity);
+  const until=Math.min(now+COACH_ATTENDANCE_MS,next);
+  if(Date.now()<until&&dayKey(Date.now())===dayKey(now)){
+   coachAttendanceCache.set(code,{snapshot,value:out,until,at:now,day:dayKey(now)});
+   while(coachAttendanceCache.size>6)coachAttendanceCache.delete(coachAttendanceCache.keys().next().value);
+  }
+  return out;
+ })();
+ coachAttendancePending.set(code,pending);
+ const cleanup=()=>{if(coachAttendancePending.get(code)===pending)coachAttendancePending.delete(code)};
+ pending.then(cleanup,cleanup);return pending;
+}
 const coachPhotoCache=new Map(),coachPhotoPending=new Map();let coachPhotoEpoch=0;
 function cancelCoachPhotoRequests(keep=new Set()){
  for(const [code,job] of coachPhotoPending)if(!keep.has(code)){coachPhotoPending.delete(code);job.controller?.abort()}
 }
 function clearCoachPhotos(){coachPhotoEpoch++;coachPhotoCache.clear();cancelCoachPhotoRequests()}
+function retainCoachPhotos(next,session){
+ if(coachDataSession!==session||!coachData){clearCoachPhotos();return}
+ // Reuse bytes, never authorization. Any new display still calls the server,
+ // which checks consent and returns the current photo version.
+ coachPhotoEpoch++;cancelCoachPhotoRequests();
+ const old=new Map(coachData.clients.map(c=>[c.code,c])),fresh=new Map(next.clients.map(c=>[c.code,c]));
+ for(const [code] of coachPhotoCache){
+  const a=old.get(code),b=fresh.get(code);
+  if(!a||!b||!coachPhotoEnabled(b)||a.customPhoto!==b.customPhoto||a.photoShared!==b.photoShared||a.manual!==b.manual)coachPhotoCache.delete(code);
+ }
+}
 // Preserve uncertain attempts across reopening a coach screen, but never
 // across signed Telegram sessions. No persistence or new client data storage.
 const coachAITrackers=new Map();let coachAITrackerSession=null;
@@ -43,7 +93,7 @@ const empty=text=>el('div',text,'empty');
 const nonce=()=>{if(crypto.randomUUID)return crypto.randomUUID();return Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5')};
 const cdate=at=>date(at,{day:'numeric',month:'short',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const clientName=code=>coachData?.clients.find(c=>c.code===code)?.name||'Клиент';
-function clearCoach(){stopCoachLiveClock();clearCoachAITrackers();if(typeof clearCoachExerciseLibrary==='function')clearCoachExerciseLibrary();coachDeckGestureActive=false;coachReadEpoch++;coachBackground=null;coachDataAt=0;coachDataSession=null;coachFinanceMonth=null;coachFinancePeriod='month';coachFinanceFilter='attention';coachFinanceQuery='';clearCoachPhotos();coachProgressGeneration++;coachPhotoGeneration++;coachDeckCode=null;coachDeckMode='cards';coachData=null;coachClient=null;coachClientTab='overview';coachEditor=null;coachTab='today';coachScheduleDay=null;coachClientReturn=null;coachPendingOpen=false;coachClientSort='default';coachTemplatesOpen=false;rootCoach().replaceChildren()}
+function clearCoach(){stopCoachLiveClock();clearCoachHistoryReads();coachClearStrengthRead=null;coachProgressLifecycle=null;clearCoachAITrackers();if(typeof clearCoachExerciseLibrary==='function')clearCoachExerciseLibrary();coachDeckGestureActive=false;coachReadEpoch++;coachBackground=null;coachDataAt=0;coachDataSession=null;coachFinanceMonth=null;coachFinancePeriod='month';coachFinanceFilter='attention';coachFinanceQuery='';clearCoachPhotos();coachProgressGeneration++;coachPhotoGeneration++;coachDeckCode=null;coachDeckMode='cards';coachData=null;coachClient=null;coachClientTab='overview';coachEditor=null;coachTab='today';coachScheduleDay=null;coachClientReturn=null;coachPendingOpen=false;coachClientSort='default';coachTemplatesOpen=false;rootCoach().replaceChildren()}
 function coachAccessLost(message){
  clearCoach();data.isOwner=false;$('coach-nav').hidden=true;if(typeof renderProfileRole==='function')renderProfileRole(false);selectTab('home');status(message);
 }
@@ -52,13 +102,13 @@ function coachDashboardFetch(session,action='coach_dashboard',extra={}){
 }
 function coachValidSnapshot(out){return out?.coach&&Array.isArray(out.coach.clients)&&Array.isArray(out.coach.slots)&&out.coach.summary}
 function acceptCoachSnapshot(out,session){
- clearCoachPhotos();coachData=out.coach;coachDataAt=Date.now();coachDataSession=session;
+ clearCoachHistoryReads();retainCoachPhotos(out.coach,session);coachData=out.coach;coachDataAt=Date.now();coachDataSession=session;
  Promise.resolve().then(coachLiveSyncPending);
 }
 async function coachRequest(action,extra={}){
  if(coachBusy||!data?.isOwner||!tg?.initData)return false;
  const session=tg.initData,epoch=++coachReadEpoch,current=()=>epoch===coachReadEpoch&&data?.isOwner&&tg.initData===session;
- coachBackground=null;if(action!=='coach_dashboard')coachDataAt=0;
+ coachBackground=null;clearCoachHistoryReads();if(action!=='coach_dashboard')coachDataAt=0;
  coachBusy=true;cs('Загрузка…');const controls=[...$('coach').querySelectorAll('button,input,select,textarea')].map(b=>[b,b.disabled]);for(const [b] of controls)b.disabled=true;
  try{
   const r=await coachDashboardFetch(session,action,extra),out=await r.json();
@@ -579,7 +629,7 @@ async function clSend(st){
  if(!data?.isOwner||!session||!c||c.journalGrant!==st.grant||!st.pending||st.saved||st.saveBusy||st.draftKey&&clKey(c)!==st.draftKey)return;
  const key=st.draftKey;if(key&&clFlights.has(key))return;
  if(!clOnline()){st.syncError='Нет сети. '+(st.localSafe?'Результат в очереди на устройстве.':'Не закрывай приложение: локальное сохранение недоступно.');return}
- st.saveBusy=true;st.syncError='';if(key)clFlights.set(key,st);
+ st.saveBusy=true;st.syncError='';clearCoachHistoryReads();if(key)clFlights.set(key,st);
  try{
   const payload=st.pending,r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:session,action:'coach_journal_save',...payload})}),out=await r.json();
   if(!r.ok){if(r.status===400)st.pending=null;throw Error(out.error||'Не удалось сохранить.')}
@@ -1128,15 +1178,34 @@ function renderClientProgress(c,root){
  const summary=card();summary.append(el('h3','Сводка активности'));
  if(c.progress)summary.append(el('p','Неделя с '+c.progress.week+' · силовые: '+c.progress.strength+' дн. · HYROX: '+c.progress.hyrox+' дн.'),el('p','Обновлено: '+cdate(c.progress.at)));
  else summary.append(el('p','Сводка активности не предоставлена.'));
- const nav=el('div',undefined,'coach-athlete-tabs'),content=el('div',undefined,'coach-strength-progress'),generation=coachProgressGeneration;
- let mode='overview',serial=0;
- const current=()=>data?.isOwner&&generation===coachProgressGeneration&&coachClient===c.code&&coachClientTab==='progress'&&(typeof tab==='undefined'||tab==='coach');
- const request=async action=>{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,code:c.code,...action})});const out=await r.json();if(!r.ok)throw Error(out.error||'Не удалось загрузить данные.');return out};
+ const nav=el('div',undefined,'coach-athlete-tabs'),content=el('div',undefined,'coach-strength-progress'),generation=coachProgressGeneration,session=typeof tg!=='undefined'?tg?.initData:null;
+ let mode='overview',serial=0,strengthCache=null,strengthEpoch=0,strengthSerial=0;
+ const current=()=>coachHistoryCurrent(session)&&generation===coachProgressGeneration&&coachClient===c.code&&coachClientTab==='progress';
+ const clear=()=>{strengthCache=null;strengthEpoch++;strengthSerial++};coachClearStrengthRead=clear;
+ const request=async (action,force=false)=>{
+  if(action.mode==='attendance')return coachAttendanceRead(c.code,force);
+  const strength=action.action==='coach_strength_progress',previous=strength&&!force?strengthCache:null,epoch=strengthEpoch,ticket=strength?++strengthSerial:0;
+  // Even with a local revision, the server must freshly verify the client's
+  // permission. Never display cached weights without its explicit response.
+  try{
+   const r=await coachDashboardFetch(session,action.action,{code:c.code,...action,...(strength?{versioned:true,...(previous?{knownRevision:previous.revision}:{})}:{})}),out=await r.json();
+   if(!current()||epoch!==strengthEpoch)throw Error('Карточка изменилась. Обнови данные.');
+   if(!r.ok)throw Error(out.error||'Не удалось загрузить данные.');
+   if(!strength)return out;
+   if(out.unchanged===true){
+    if(!previous||out.revision!==previous.revision||strengthCache!==previous)throw Error('История изменилась. Повтори запрос.');
+    return {sessions:previous.sessions};
+   }
+   if(!Array.isArray(out.sessions))throw Error('Нет данных.');
+   if(ticket===strengthSerial)strengthCache=typeof out.revision==='string'&&/^[a-f0-9]{64}$/.test(out.revision)?{revision:out.revision,sessions:out.sessions}:null;
+   return out;
+  }catch(e){if(strength&&current()&&ticket===strengthSerial)clear();throw e}
+ };
  const load=async(kind,force=false)=>{
   if(!current())return;const ticket=++serial;content.replaceChildren(el('p','Загружаем данные…','muted'));
   const valid=()=>current()&&mode===kind&&ticket===serial;
   try{
-   const out=await request(kind==='strength'?{action:'coach_strength_progress'}:{action:'coach_athlete_progress',mode:kind});
+   const out=await request(kind==='strength'?{action:'coach_strength_progress'}:{action:'coach_athlete_progress',mode:kind},force);
    if(!valid())return;
    if(kind==='strength'){if(!Array.isArray(out.sessions))throw Error('Нет данных.');renderStrengthProgress(content,out.sessions,{coachView:true});return}
    if(kind==='attendance'){athletePeriod(content,(view,first,today)=>{
@@ -1157,7 +1226,7 @@ function renderClientProgress(c,root){
   const ticket=++serial,valid=()=>current()&&mode==='overview'&&ticket===serial;
   content.replaceChildren(el('p','Загружаем прогресс…','muted'));
   const canRead=!c.manual&&(c.strengthShared||force);
-  const results=await Promise.allSettled([request({action:'coach_athlete_progress',mode:'attendance'}),canRead?request({action:'coach_strength_progress'}):Promise.resolve(null)]);
+  const results=await Promise.allSettled([request({action:'coach_athlete_progress',mode:'attendance'},force),canRead?request({action:'coach_strength_progress'},force):Promise.resolve(null)]);
   if(!valid())return;
   const a=results[0],s=results[1],attendance=a.status==='fulfilled'&&Array.isArray(a.value?.visits)&&Array.isArray(a.value?.slots)?a.value:null;
   const sessions=s.status==='fulfilled'&&Array.isArray(s.value?.sessions)?s.value.sessions:null;
@@ -1175,6 +1244,7 @@ function renderClientProgress(c,root){
  };
  for(const [kind,label] of [['overview','Обзор'],['strength','Strength'],['running','Running'],['hyrox','HYROX'],['attendance','Посещения'],['body','Замеры']]){const b=btn(label,()=>{choose(kind);content.scrollIntoView?.({block:'start',behavior:'smooth'})},'sp-section');nav.append(b);buttons.set(kind,b)}
  const details=el('details',undefined,'cp-details');details.append(el('summary','Все показатели'),nav,summary);root.append(content,details);choose('overview');
+ coachProgressLifecycle={suspend(){serial++;content.replaceChildren(el('p','Обновим при возвращении…','muted'))},resume(){if(current())choose(mode)}};
  const m=card(),out=el('p','Профиль показывается только с согласия клиента.','muted');
  m.append(el('h3','Спортивная память'),btn('Посмотреть профиль',async()=>{out.textContent='Загрузка…';try{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action:'coach_memory',code:c.code}),cache:'no-store'});const x=await r.json();if(!r.ok)throw Error(x.error);if(current())out.textContent=x.shared?Object.entries(x.attrs).map(([k,v])=>(sportMemoryLabels[k]||k)+': '+v).join(' · ')||'Профиль пока пуст.':'Клиент не предоставил доступ.'}catch(e){if(current())out.textContent=e.message||'Недоступно.'}}),out);root.append(m);
 }
@@ -1273,7 +1343,7 @@ function renderClientReport(c,root){
  root.append(filters,result);load(period);
 }
 function leaveCoachProgress(){
- stopCoachLiveClock();coachDeckGestureActive=false;clearCoachPhotos();coachProgressGeneration++;coachPhotoGeneration++;for(const img of rootCoach().querySelectorAll?.('.coach-player-photo img')||[])img.remove();coachEditor?.clearHistory?.();
+ stopCoachLiveClock();clearCoachHistoryReads();coachClearStrengthRead=null;coachProgressLifecycle=null;coachDeckGestureActive=false;clearCoachPhotos();coachProgressGeneration++;coachPhotoGeneration++;for(const img of rootCoach().querySelectorAll?.('.coach-player-photo img')||[])img.remove();coachEditor?.clearHistory?.();
  if(['progress','report','insights','weekfact'].includes(coachClientTab)||coachTab==='today'&&!coachEditor){coachClientTab='overview';rootCoach().replaceChildren()}
 }
 function removeCoachClient(c){
@@ -1544,6 +1614,8 @@ async function coachDeckPhoto(c,host,generation,photoStatus){
 function renderCoachDeck(list,items){
  const deck=el('div',undefined,'coach-player-deck'),viewport=el('div',undefined,'coach-player-viewport'),nav=el('div',undefined,'coach-player-navigation');
  const indicator=el('span','','coach-player-index'),jump=el('select',undefined,'coach-player-jump');
+ const bookedByClient=new Map();for(const slot of coachData.slots){if(!slot.client)continue;if(!bookedByClient.has(slot.client))bookedByClient.set(slot.client,[]);bookedByClient.get(slot.client).push(slot)}
+ for(const slots of bookedByClient.values())slots.sort((a,b)=>a.at-b.at);
  jump.setAttribute('aria-label','Выбрать клиента из карточек');
  for(const c of items){const option=el('option',c.name);option.value=c.code;jump.append(option)}
  jump.addEventListener('change',()=>{const next=items.findIndex(c=>c.code===jump.value);if(!coachBusy&&next>=0&&next!==index){const direction=Math.sign(next-index);index=next;paint(direction);if(typeof gsUI!=='undefined')gsUI.feedback('selection')}});indicator.setAttribute('aria-live','polite');
@@ -1576,7 +1648,7 @@ function renderCoachDeck(list,items){
   membership.append(el('strong',String(c.units)),el('span','Осталось занятий'));visits.append(el('strong',String(c.monthVisits??'—')),el('span','За месяц'));balance.append(membership,visits);item.append(balance);
   const plans=[c.trainingPlan?'Силовые':null,c.hyroxPlan?'HYROX':null,c.runWorkouts?.length?'Бег':null].filter(Boolean);
   const info=el('div',undefined,'coach-player-info');info.append(el('span',plans.join(' · ')||'Нет программы'));
-  const next=clientUpcoming(c)[0];info.append(el('small',next?'Ближайшая · '+cdate(next.at):visitLabel(c)));
+  const next=bookedByClient.get(c.code)?.find(slot=>slot.at>Date.now());info.append(el('small',next?'Ближайшая · '+cdate(next.at):visitLabel(c)));
   if(c.debt>0)info.append(el('small','К оплате '+rub(c.debt),'coach-player-debt'));item.append(info);
   viewport.replaceChildren(item);indicator.textContent=(index+1)+' / '+items.length;
   const neighbour=items[index+(direction<0?-1:1)]||items[index+(direction<0?1:-1)];
@@ -1982,7 +2054,7 @@ function renderCoachAIUsage(root){
  controls.append(period,btn('Обновить',load),el('p','Учёт с момента обновления. Сумма включает только стоимость, сообщённую AI Gateway; не банковская выписка. Пропуски не считаются нулевым расходом.','muted'));period.addEventListener('change',load);root.append(controls,content);load();
 }
 function renderCoach(){
- stopCoachLiveClock();
+ stopCoachLiveClock();coachClearStrengthRead?.();coachClearStrengthRead=null;coachProgressLifecycle=null;
  if(!coachData||!data?.isOwner)return;
  if(coachTab!=='clients'&&(coachPhotoCache.size||coachPhotoPending.size))clearCoachPhotos();
  if(coachClient||coachEditor)cancelCoachPhotoRequests();
@@ -1999,9 +2071,11 @@ for(const b of document.querySelectorAll('[data-coach-tab]'))b.addEventListener(
 document.getElementById?.('coach-settings-button')?.addEventListener('click',()=>{if(coachBusy)return;coachCloseEditor(()=>coachOpenTab('settings'))});
 
 document.addEventListener?.('visibilitychange',()=>{
- if(document.hidden){clearCoachPhotos();coachPhotoGeneration++;for(const img of rootCoach().querySelectorAll?.('.coach-player-photo img')||[])img.remove();return}
+ if(document.hidden){clearCoachHistoryReads();coachProgressLifecycle?.suspend();clearCoachPhotos();coachPhotoGeneration++;for(const img of rootCoach().querySelectorAll?.('.coach-player-photo img')||[])img.remove();return}
  if(data?.isOwner&&coachData&&(typeof gsTickers==='undefined'||gsTickers.visible()))coachLiveSyncPending();
- if(!data?.isOwner||!coachVisible()||coachBusy||!coachData||!coachRefreshSafe())return;
+ if(!data?.isOwner||!coachVisible()||coachBusy||!coachData)return;
+ if(coachClientTab==='progress'&&coachProgressLifecycle){coachProgressLifecycle.resume();return}
+ if(!coachRefreshSafe())return;
  if(coachTab==='clients'&&!coachClient&&coachDeckMode==='cards')renderCoach();
  refreshCoachInBackground();
 });

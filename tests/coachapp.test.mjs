@@ -74,7 +74,16 @@ test('client must separately authorize read-only weights; summary consent is not
  assert.equal((await coachDashboard(token,99,db,now)).clients.find(c=>c.code===code(1)).strengthShared,true);
  const out=await read();assert.deepEqual(out,{sessions:[{date:day,exercises:[{name:'Жим',sets:[{weight:60,reps:8}]}]}]});
  await assert.rejects(read(2),{status:403});await assert.rejects(read(99,code(2)),{status:403});await assert.rejects(read(99,'unknown'),{status:403});
+ const versioned=await coachStrengthProgress(token,99,code(1),db,now,{versioned:true});
+ assert.match(versioned.revision,/^[a-f0-9]{64}$/);assert.deepEqual(versioned.sessions,out.sessions);
+ const options={versioned:true,knownRevision:versioned.revision};
+ assert.deepEqual(await coachStrengthProgress(token,99,code(1),db,now,options),{unchanged:true,revision:versioned.revision});
+ await assert.rejects(coachStrengthProgress(token,99,code(2),db,now,options),{status:403});
+ await db.write(journalPath(token,1),{version:1,sessions:[{...session,exercises:[{name:'Жим',sets:[{weight:65,reps:8}]}]}]},(await db.read(journalPath(token,1))).etag);
+ const changed=await coachStrengthProgress(token,99,code(1),db,now,options);assert.notEqual(changed.revision,versioned.revision);assert.equal(changed.sessions[0].exercises[0].sets[0].weight,65);
+ await db.write(journalPath(token,1),{version:1,sessions:[session],planned:[{date:day,kind:'personal'}]},(await db.read(journalPath(token,1))).etag);
  await opt('community_coach_strength',false);await assert.rejects(read(),{status:403});
+ await assert.rejects(coachStrengthProgress(token,99,code(1),db,now,options),{status:403});
  assert.deepEqual((await db.read(journalPath(token,1))).profile.sessions,[session]);
  assert.equal((await opt('community_coach',true)).community.coachOptIn,true);
  assert.equal((await coachDashboard(token,99,db,now)).clients.find(c=>c.code===code(1)).strengthShared,false);

@@ -45,7 +45,7 @@ export default {async fetch(request){
   if(body.action==='coach_refine_day')return json(await coachRefineDay(token,user.id,body));
   if(body.action==='coach_client_photo')return json(await coachClientPhoto(token,user.id,body.code,{checkOnly:body.checkOnly===true,versioned:body.versioned===true,knownRevision:typeof body.knownRevision==='string'?body.knownRevision:null}));
   if(body.action==='coach_athlete_progress')return json(await coachAthleteProgress(token,user.id,body));
-  if(body.action==='coach_strength_progress')return json(await coachStrengthProgress(token,user.id,body.code));
+  if(body.action==='coach_strength_progress')return json(await coachStrengthProgress(token,user.id,body.code,storage,Date.now(),{versioned:body.versioned===true,knownRevision:typeof body.knownRevision==='string'?body.knownRevision:null}));
   if(body.action==='coach_report_message')return json(await coachReportMessage(token,user.id,body));
   if(body.action==='coach_weekly_report')return json(await coachWeeklyReport(token,user.id,body.code,body.period));
   if(body.action==='coach_week_ai')return json(await coachWeekAI(token,user.id,body));

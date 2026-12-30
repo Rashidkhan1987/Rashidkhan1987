@@ -814,3 +814,66 @@ test('trainer live clock stops on hidden page and leaving editor, catches up acc
  run('leaveCoachProgress()');assert.equal(timers.size,0);now+=5000;run('renderCoach()');assert.equal(time(),'1:15');assert.equal(timers.size,1);
  run("coachOpenTab('today')");assert.equal(timers.size,0);
 });
+
+test('attendance read is reused briefly per client, never reused across account, expiry or invalidation',async()=>{
+ const {ctx,run}=fixture(),calls=[];ctx.tg={initData:'signed'};ctx.tab='coach';
+ const base=ctx.Date.now();let now=base;ctx.Date=class extends Date{static now(){return now}};
+ ctx.appFetch=async(_,opts)=>{const b=JSON.parse(opts.body);calls.push(b);return {ok:true,json:async()=>({visits:[{date:b.code.startsWith('a')?'2026-12-28':'2026-12-27'}],slots:[],slotHistoryFrom:'2026-11-29'})}};
+ run("coachDataSession='signed';coachDataAt=Date.now();coachOpenTab('clients')");
+ const a=()=>run("coachAttendanceRead(model.clients[0].code)"),b=()=>run("coachAttendanceRead(model.clients[1].code)");
+ assert.equal((await a()).visits[0].date,'2026-12-28');assert.equal((await b()).visits[0].date,'2026-12-27');await a();assert.equal(calls.length,2);
+ now+=15001;await a();assert.equal(calls.length,3);
+ await run("coachAttendanceRead(model.clients[0].code,true)");assert.equal(calls.length,4);
+ run('clearCoachHistoryReads()');await a();assert.equal(calls.length,5);
+ ctx.tg.initData='other';await assert.rejects(a(),/Карточка недоступна/);assert.equal(calls.length,5);
+ run("coachDataSession='other'");await a();assert.equal(calls.length,6);assert.equal(calls[5].initData,'other');
+ run('leaveCoachProgress()');assert.equal(run('coachAttendanceCache.size'),0);
+});
+test('attendance coalesces in-flight reads for one code and rejects a result invalidated by mutation',async()=>{
+ const {ctx,run}=fixture(),calls=[],waiting=[];ctx.tg={initData:'signed'};ctx.tab='coach';
+ run("coachDataSession='signed'");
+ ctx.appFetch=async(_,opts)=>{calls.push(JSON.parse(opts.body));return new Promise(resolve=>waiting.push(resolve))};
+ const a=()=>run("coachAttendanceRead(model.clients[0].code)");
+ const one=a(),two=a();assert.equal(calls.length,1);assert.equal(one,two);
+ run('clearCoachHistoryReads()');const three=a();assert.equal(calls.length,2);
+ const response={ok:true,json:async()=>({visits:[],slots:[]})};
+ waiting[0](response);await assert.rejects(one,/Карточка изменилась/);assert.equal(run('coachAttendanceCache.size'),0);
+ waiting[1](response);await three;assert.equal(run('coachAttendanceCache.size'),1);
+});
+test('strength progress rechecks server before using revision, clears on denial and never carries revision to a different client',async()=>{
+ const {ctx,run,root}=fixture(),calls=[],drawn=[],waiting=[];ctx.tg={initData:'signed'};ctx.tab='coach';
+ const revision='a'.repeat(64),sessions=[{date:'2026-12-28',exercises:[{name:'Жим',sets:[{weight:60,reps:8}]}]}];
+ ctx.renderStrengthProgress=(root,s)=>drawn.push(s);
+ ctx.appFetch=async(_,opts)=>{const b=JSON.parse(opts.body);calls.push(b);if(b.mode==='attendance')return {ok:true,json:async()=>({visits:[],slots:[]})};return new Promise(resolve=>waiting.push(resolve))};
+ run("coachDataSession='signed';model.clients[0].strengthShared=true;model.clients[1].strengthShared=true;openCoachClient(model.clients[0].code,'progress')");
+ waiting[0]({ok:true,json:async()=>({revision,sessions})});await new Promise(r=>setImmediate(r));
+ find(root,'Strength').click();assert.equal(calls.at(-1).knownRevision,revision);assert.equal(drawn.length,0);
+ waiting[1]({ok:true,json:async()=>({unchanged:true,revision})});await new Promise(r=>setImmediate(r));assert.equal(drawn.length,1);
+ find(root,'Strength').click();waiting[2]({ok:false,status:403,json:async()=>({error:'Доступ закрыт'})});await new Promise(r=>setImmediate(r));
+ assert.equal(drawn.length,1);assert.ok(has(root,'Доступ закрыт'));
+ find(root,'Повторить').click();assert.equal(calls.at(-1).knownRevision,undefined);waiting[3]({ok:true,json:async()=>({revision,sessions})});await new Promise(r=>setImmediate(r));
+ run("openCoachClient(model.clients[1].code,'progress')");assert.equal(calls.at(-1).code,'b000000000000002');assert.equal(calls.at(-1).knownRevision,undefined);waiting[4]({ok:true,json:async()=>({revision:'b'.repeat(64),sessions:[]})});await new Promise(r=>setImmediate(r));
+});
+test('unchanged photo bytes survive unrelated owner snapshot but new authorization is required and revoked photos are purged',async()=>{
+ const {ctx,run,root}=fixture(),calls=[],waiting=[];ctx.tg={initData:'signed'};ctx.tab='coach';
+ ctx.appFetch=async(_,opts)=>{calls.push(JSON.parse(opts.body));return new Promise(resolve=>waiting.push(resolve))};
+ run("coachDataSession='signed';coachDataAt=Date.now();model.clients[0].customPhoto=true;coachOpenTab('clients')");
+ const rev='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+ waiting[0]({ok:true,json:async()=>({revision:rev,photo:'/9j/2Q=='})});await new Promise(r=>setImmediate(r));
+ assert.equal(run('coachPhotoCache.size'),1);
+ run("acceptCoachSnapshot({coach:{...model,summary:{...model.summary,receipts:100}}},'signed');renderCoach()");
+ assert.equal(calls.at(-1).knownRevision,rev);assert.equal(all(root,n=>n.tag==='img').length,0);
+ waiting[1]({ok:true,json:async()=>({revision:rev,unchanged:true})});await new Promise(r=>setImmediate(r));assert.equal(all(root,n=>n.tag==='img').length,1);
+ run("acceptCoachSnapshot({coach:{...model,clients:model.clients.map(c=>({...c,customPhoto:false}))}},'signed');renderCoach()");
+ assert.equal(run('coachPhotoCache.size'),0);assert.equal(all(root,n=>n.tag==='img').length,0);
+});
+test('returning from hidden screen reauthorizes the selected progress mode without reusing weights',async()=>{
+ const {ctx,run,root}=fixture(),calls=[],drawn=[];
+ ctx.tg={initData:'signed'};ctx.tab='coach';ctx.renderStrengthProgress=(r,s)=>drawn.push(s);
+ ctx.appFetch=async(_,opts)=>{const b=JSON.parse(opts.body);calls.push(b);return {ok:true,json:async()=>b.mode==='attendance'?{visits:[],slots:[]}:{revision:'a'.repeat(64),sessions:[]}}};
+ run("coachDataSession='signed';model.clients[0].strengthShared=true;openCoachClient(model.clients[0].code,'progress')");await new Promise(r=>setImmediate(r));
+ find(root,'Strength').click();await new Promise(r=>setImmediate(r));assert.equal(drawn.length,1);assert.equal(calls.at(-1).knownRevision,'a'.repeat(64));
+ ctx.document.hidden=true;run('clearCoachHistoryReads();coachProgressLifecycle.suspend()');
+ assert.ok(has(root,'Обновим при возвращении…'));
+ ctx.document.hidden=false;run('coachProgressLifecycle.resume()');await new Promise(r=>setImmediate(r));assert.equal(calls.at(-1).action,'coach_strength_progress');assert.equal(calls.at(-1).knownRevision,undefined);assert.equal(drawn.length,2);
+});
