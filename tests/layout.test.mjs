@@ -244,6 +244,9 @@ test('HYROX heading includes eight ordered accessible station drawings without a
  assert.doesNotMatch(hy,/id="hy-race-format"/);
  const css=readFileSync(new URL('../public/app/navigation.css',import.meta.url),'utf8');
  assert.match(css,/\.hy-station-icons\{display:grid;grid-template-columns:repeat\(8,minmax\(0,1fr\)\)/);
+ assert.match(css,/#hyrox>\.hy-hero\{[^}]*grid-template-columns:44px auto minmax\(0,1fr\)[^}]*grid-template-rows:44px[^}]*height:52px;min-height:52px/);
+ assert.match(css,/\.hy-station-icons\{[^}]*grid-column:3;grid-row:1;min-width:0/);
+
 });
 
 test('running heading has a compact animated decorative athlete without changing workout controls',()=>{
