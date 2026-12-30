@@ -19,6 +19,19 @@ function cancelCoachPhotoRequests(keep=new Set()){
  for(const [code,job] of coachPhotoPending)if(!keep.has(code)){coachPhotoPending.delete(code);job.controller?.abort()}
 }
 function clearCoachPhotos(){coachPhotoEpoch++;coachPhotoCache.clear();cancelCoachPhotoRequests()}
+// Preserve uncertain attempts across reopening a coach screen, but never
+// across signed Telegram sessions. No persistence or new client data storage.
+const coachAITrackers=new Map();let coachAITrackerSession=null;
+function clearCoachAITrackers(){coachAITrackers.clear();coachAITrackerSession=null}
+function coachAITracker(scope){
+ if(typeof createAIRequestTracker!=='function'||typeof tg==='undefined'||!tg?.initData)return null;
+ if(coachAITrackerSession!==tg.initData){clearCoachAITrackers();coachAITrackerSession=tg.initData}
+ let tracker=coachAITrackers.get(scope);
+ if(!tracker)tracker=createAIRequestTracker();
+ coachAITrackers.delete(scope);coachAITrackers.set(scope,tracker);
+ while(coachAITrackers.size>8)coachAITrackers.delete(coachAITrackers.keys().next().value);
+ return tracker;
+}
 const rootCoach=()=>$('coach-content');
 const cs=t=>{$('coach-status').textContent=t||''};
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
@@ -28,7 +41,7 @@ const empty=text=>el('div',text,'empty');
 const nonce=()=>{if(crypto.randomUUID)return crypto.randomUUID();return Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5')};
 const cdate=at=>date(at,{day:'numeric',month:'short',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const clientName=code=>coachData?.clients.find(c=>c.code===code)?.name||'Клиент';
-function clearCoach(){if(typeof clearCoachExerciseLibrary==='function')clearCoachExerciseLibrary();coachDeckGestureActive=false;coachReadEpoch++;coachBackground=null;coachDataAt=0;coachDataSession=null;coachFinanceMonth=null;coachFinancePeriod='month';coachFinanceFilter='attention';coachFinanceQuery='';clearCoachPhotos();coachProgressGeneration++;coachPhotoGeneration++;coachDeckCode=null;coachDeckMode='cards';coachData=null;coachClient=null;coachClientTab='overview';coachEditor=null;coachTab='today';coachScheduleDay=null;coachClientReturn=null;coachPendingOpen=false;coachClientSort='default';coachTemplatesOpen=false;rootCoach().replaceChildren()}
+function clearCoach(){clearCoachAITrackers();if(typeof clearCoachExerciseLibrary==='function')clearCoachExerciseLibrary();coachDeckGestureActive=false;coachReadEpoch++;coachBackground=null;coachDataAt=0;coachDataSession=null;coachFinanceMonth=null;coachFinancePeriod='month';coachFinanceFilter='attention';coachFinanceQuery='';clearCoachPhotos();coachProgressGeneration++;coachPhotoGeneration++;coachDeckCode=null;coachDeckMode='cards';coachData=null;coachClient=null;coachClientTab='overview';coachEditor=null;coachTab='today';coachScheduleDay=null;coachClientReturn=null;coachPendingOpen=false;coachClientSort='default';coachTemplatesOpen=false;rootCoach().replaceChildren()}
 function coachAccessLost(message){
  clearCoach();data.isOwner=false;$('coach-nav').hidden=true;if(typeof renderProfileRole==='function')renderProfileRole(false);selectTab('home');status(message);
 }
@@ -301,7 +314,7 @@ const gsReviewLabels={
  schedule:'Согласовать следующий тренировочный цикл и удобные дни.'
 };
 function renderClientInsights(c,root){
- const generation=coachProgressGeneration,box=el('div',undefined,'gs-ai-insights');let serial=0,inFlight=false;
+ const generation=coachProgressGeneration,box=el('div',undefined,'gs-ai-insights'),tracker=coachAITracker('insights:'+c.code);let serial=0,inFlight=false;
  const current=()=>data?.isOwner&&generation===coachProgressGeneration&&coachClient===c.code&&coachClientTab==='insights'&&(typeof tab==='undefined'||tab==='coach');
  const fmt=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:2});
  const metric=(label,prev,cur)=>{const row=el('div',undefined,'gs-ai-metric');row.append(el('span',label),el('strong',prev==null?'—':fmt(prev)),el('strong',cur==null?'—':fmt(cur)));return row};
@@ -335,7 +348,9 @@ function renderClientInsights(c,root){
   // Replace the pending panel to prevent accidental double paid requests.
   if(ai)box.replaceChildren(el('p','ИИ анализирует статистику…','muted'));
   try{
-   const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'coach_insights',code:c.code,ai,confirm:ai})}),out=await r.json();
+   const base={code:c.code,ai,confirm:ai},payload=ai&&tracker?tracker.prepare(base):base;
+   const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'coach_insights',...payload})}),out=await r.json();
+   if(ai)tracker?.received(r.status,out.error,payload.requestId);
    if(!current()||n!==serial)return;if(!r.ok||!out.current?.booking||!out.previous?.booking)throw Error(out.error||'Не удалось загрузить анализ.');paint(out);
   }catch(e){if(current()&&n===serial)box.replaceChildren(el('p',e.message||'Анализ недоступен.','muted'),btn('Вернуться к статистике',()=>load(false)))}finally{inFlight=false}
  }
@@ -751,7 +766,7 @@ function cwDraft(c,start){
 function cwOpen(c,start=cwMonday(dayKey(Date.now()))){coachEditor={op:'weekplan',start,days:cwDraft(c,start),dirty:false};renderCoach()}
 function coachWeekEditor(c){
  const st=coachEditor,wrap=el('div',undefined,'cw-editor'),today=dayKey(Date.now()),monday=cwMonday(today),status=el('p',undefined,'muted'),list=el('div',undefined,'cw-list'),navigation=el('div',undefined,'cw-nav');
- const S=planDays(c.trainingPlan),H=c.hyroxPlan?.days||[];
+ const S=planDays(c.trainingPlan),H=c.hyroxPlan?.days||[],tracker=coachAITracker('week:'+c.code+':'+st.start);
  const current=()=>data?.isOwner&&coachEditor===st&&coachClient===c.code&&coachVisible();
  const dirty=()=>{st.dirty=true;status.textContent='Черновик · клиент пока не видит изменений.'};
  const changeWeek=n=>{const next=cwShift(st.start,n*7);if(Math.abs(Date.parse(next)-Date.parse(monday))>84*dayms)return;const go=()=>cwOpen(c,next);if(st.dirty)confirmCoach('Перейти без сохранения черновика недели?',go);else go()};
@@ -806,7 +821,8 @@ function coachWeekEditor(c){
  }),'secondary');
  const ai=btn('✦ Составить неделю с ИИ',()=>confirmCoach('ИИ распределит только уже созданные силовые и HYROX-дни, не меняя бег, упражнения и веса. Отправляются только обезличенные варианты. Используется общий лимит ИИ.',async()=>{
   if(!current()||st.aiBusy)return;st.aiBusy=true;ai.disabled=true;status.textContent='ИИ готовит черновик…';const snapshot=JSON.stringify(st.days);
-  try{const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'coach_week_ai',code:c.code,start:st.start,days:st.days.map(x=>({run:!!x.run})),requestId:nonce(),confirm:true})}),out=await r.json();if(!current())return;if(!r.ok||!Array.isArray(out.days)||out.days.length!==7)throw Error(out.error||'ИИ недоступен.');if(snapshot!==JSON.stringify(st.days))throw Error('Черновик изменился. Повтори запрос.');
+  try{const base={code:c.code,start:st.start,days:st.days.map(x=>({run:!!x.run})),confirm:true},payload=tracker?tracker.prepare(base):{...base,requestId:nonce()};
+   const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'coach_week_ai',...payload})}),out=await r.json();tracker?.received(r.status,out.error,payload.requestId);if(!current())return;if(!r.ok||!Array.isArray(out.days)||out.days.length!==7)throw Error(out.error||'ИИ недоступен.');if(snapshot!==JSON.stringify(st.days))throw Error('Черновик изменился. Повтори запрос.');
    out.days.forEach((key,i)=>{if(st.days[i].run)return;const [kind,index]=key.split(':');st.days[i]={kind,day:Number(index)||0,run:null,unavailable:false}});dirty();paint();status.textContent='Предложение ИИ · проверь и назначь программу.';
   }catch(e){if(current())status.textContent=e.message||'ИИ временно недоступен.'}finally{st.aiBusy=false;if(current())ai.disabled=false}
  }),'secondary');ai.disabled=!S.length&&!H.length||st.aiBusy===true;
@@ -1266,7 +1282,7 @@ function removeCoachClient(c){
  });
 }
 function coachRefineEditor(c){
- const tracker=typeof createAIRequestTracker==='function'?createAIRequestTracker():null;
+ const tracker=coachAITracker('refine:'+c.code);
  const wrap=card(),form=el('form',undefined,'coach-form'),days=planDays(c.trainingPlan),withInsights=coachEditor?.withInsights===true;
  const day=aiSelect('Тренировочный день',days.map((d,i)=>[i,d.title]),coachEditor?.day??0),
   level=aiSelect('Опыт клиента',[['beginner','Новичок'],['intermediate','Средний'],['advanced','Опытный']],'intermediate'),
@@ -1284,8 +1300,9 @@ function coachRefineEditor(c){
   submit.disabled=true;notice.textContent='ИИ дорабатывает день…';
   try{
    const payload={withInsights,code:c.code,expectedPlanVersion:c.trainingPlanVersion,day:index,goal:goal.value.replace(/\s+/g,' ').trim(),level:level.input.value,equipment:equipment.input.value,adult:consent.checked,consent:consent.checked};
-   const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'coach_refine_day',...(tracker?tracker.prepare(payload):payload)})});
-   const out=await r.json();tracker?.received(r.status,out.error);if(!current())return;if(!r.ok||!Array.isArray(out.workout?.exercises)||out.expectedPlanVersion!==c.trainingPlanVersion)throw Error(out.error||'Нет предложения ИИ.');
+   const request=tracker?tracker.prepare(payload):payload;
+   const r=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({initData:tg.initData,action:'coach_refine_day',...request})});
+   const out=await r.json();tracker?.received(r.status,out.error,request.requestId);if(!current())return;if(!r.ok||!Array.isArray(out.workout?.exercises)||out.expectedPlanVersion!==c.trainingPlanVersion)throw Error(out.error||'Нет предложения ИИ.');
    const preview=card();preview.append(el('h2',days[index].title),el('p','Предложение ИИ · '+out.workout.exercises.length+' упражнений'));
    out.workout.exercises.forEach((x,i)=>{const old=days[index].exercises[i],changed=old&&(old.sets!==x.sets||old.reps!==x.reps);preview.append(el('p',(!old?'＋ Новое · ':'')+x.name+' · '+(changed?old.sets+' × '+old.reps+' → ':'')+x.sets+' × '+x.reps,changed||!old?'accent':'muted'))});
    const next=days.map((d,i)=>i===index?{title:d.title,exercises:out.workout.exercises}:d);
@@ -1639,6 +1656,7 @@ function coachRunningTemplateEditor(t){
  form.addEventListener('submit',e=>{e.preventDefault();const workouts=rows.filter(r=>r.kind.value).map(r=>({offset:r.offset,type:r.kind.value,...Object.fromEntries(r.fields.map(([k,v])=>[k,v.disabled?'':v.value]))}));if(!workouts.length){notice.textContent='Выбери хотя бы один день.';return}confirmCoach('Сохранить шаблон бега без назначения?',()=>mutate('template_write',{kind:'running',name:title.value,workouts,...(t.id?{templateId:t.id,revision:t.revision}:{})}))});wrap.append(form);return wrap;
 }
 function coachTemplatePrompt(mode,plan,day,onApply){
+ const tracker=coachAITracker('template');
  const session=tg.initData,state=coachEditor,dialog=el('dialog',undefined,'exercise-batch-dialog'),form=el('form',undefined,'coach-form'),status=el('p','','status'),goal=el('textarea');
  const current=()=>data?.isOwner&&tg.initData===session&&coachEditor===state&&dialog.isConnected!==false&&dialog.open;
  goal.placeholder=mode==='create'?'Например, 3 дня на всё тело':'Например, добавь упражнение на плечи';goal.required=true;goal.minLength=3;goal.maxLength=500;
@@ -1649,8 +1667,9 @@ function coachTemplatePrompt(mode,plan,day,onApply){
  form.addEventListener('submit',async e=>{
   e.preventDefault();if(submit.disabled||!current())return;submit.disabled=true;status.textContent='ИИ составляет предложение…';
   try{
-   const payload={mode,goal:goal.value.replace(/\s+/g,' ').trim(),days:Number(days.input.value),level:level.input.value,equipment:equipment.input.value,consent:consent.checked,adult:consent.checked,requestId:nonce(),...(mode==='refine'?{title:plan.title,planDays:plan.days,day}:{})};
-   const r=await coachDashboardFetch(session,'coach_template_ai',payload),out=await r.json();if(!current())return;if(!r.ok)throw Error(out.error||'ИИ недоступен.');
+   const payload={mode,goal:goal.value.replace(/\s+/g,' ').trim(),days:Number(days.input.value),level:level.input.value,equipment:equipment.input.value,consent:consent.checked,adult:consent.checked,...(mode==='refine'?{title:plan.title,planDays:plan.days,day}:{})};
+   const request=tracker?tracker.prepare(payload):{...payload,requestId:nonce()};
+   const r=await coachDashboardFetch(session,'coach_template_ai',request),out=await r.json();tracker?.received(r.status,out.error,request.requestId);if(!current())return;if(!r.ok)throw Error(out.error||'ИИ недоступен.');
    const result=mode==='create'?out.plan?.days:[out.workout];if(!Array.isArray(result)||!result.length||result.some(d=>!Array.isArray(d?.exercises)))throw Error('Нет предложения.');
    const view=el('div');view.append(el('h2','Предложение ИИ'));for(const d of result){view.append(el('strong',d.title));for(const x of d.exercises)view.append(el('p',x.name+' · '+x.sets+' × '+x.reps))}view.append(el('p','Это черновик: ни один клиент не получит программу автоматически.','muted'),btn('Применить в черновик',()=>{if(current()){onApply(out);dialog.close()}},'primary'),btn('Уточнить запрос',()=>dialog.replaceChildren(form)),close);dialog.replaceChildren(view);
   }catch(e){if(current())status.textContent=e.message||'Не удалось получить программу.'}finally{submit.disabled=false}

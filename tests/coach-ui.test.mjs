@@ -781,3 +781,22 @@ test('fast client jumps cancel obsolete photo requests, retain two nearest jobs 
  run("coachOpenTab('today')");assert.equal(calls[3].signal.aborted,true);assert.equal(run('coachPhotoPending.size'),0);
  respond(3);await new Promise(r=>setImmediate(r));assert.equal(run('coachPhotoCache.size'),0);
 });
+
+test('coach AI retry trackers survive screen recreation, ignore late responses and isolate signed sessions',()=>{
+ const {ctx,run}=fixture();ctx.tg={initData:'signed'};
+ vm.runInContext(readFileSync(new URL('../public/app/network.js',import.meta.url),'utf8'),ctx);
+ for(const scope of ['week:a:2026-12-28','template','refine:a','insights:a']){
+  ctx.scope=scope;
+  const id=run("coachAITracker(scope).prepare({goal:'Общая форма'}).requestId");
+  ctx.req=id;
+  run("coachAITracker(scope).received(503,'',req)");
+  assert.equal(run("coachAITracker(scope).prepare({goal:'Общая форма'}).requestId"),id);
+  const next=run("coachAITracker(scope).prepare({goal:'Сила'}).requestId");assert.notEqual(next,id);
+  run("coachAITracker(scope).received(200,'',req)");
+  assert.equal(run("coachAITracker(scope).prepare({goal:'Сила'}).requestId"),next);
+ }
+ const old=run("coachAITracker('template').prepare({goal:'Сила'}).requestId");
+ ctx.tg.initData='other';assert.notEqual(run("coachAITracker('template').prepare({goal:'Сила'}).requestId"),old);
+ assert.equal(run('coachAITrackers.size'),1);
+ run('clearCoach()');assert.equal(run('coachAITrackers.size'),0);
+});

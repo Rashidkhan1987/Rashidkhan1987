@@ -176,7 +176,14 @@ test('GS AI COACH uses only separately consented, aggregate data, validates prio
  await communityAction(token,1,'community_coach_ai',{confirm:true,enabled:true},{db,now});
  await assert.rejects(run(true,{confirm:false}),{status:400});
  const before=structuredClone(await db.read(clubPath(token)));
- const yes=await run(true);assert.deepEqual(yes.priorities,['load','diary']);assert.equal(calls,1);assert.equal(quotaCalls,1);assert.deepEqual(await db.read(clubPath(token)),before);
+ const requestId=randomUUID();let enter,release;const started=new Promise(r=>enter=r),wait=new Promise(r=>release=r);
+ const first=run(true,{requestId},{...opts,generate:async input=>{enter();await wait;return generate(input)}});
+ await started;
+ await assert.rejects(run(true,{requestId}),{status:409});
+ await assert.rejects(run(true,{requestId:randomUUID()}),{status:409});
+ assert.equal(quotaCalls,1);
+ release();const yes=await first;assert.deepEqual(yes.priorities,['load','diary']);assert.equal(calls,1);assert.equal(quotaCalls,1);assert.deepEqual(await db.read(clubPath(token)),before);
+ await assert.rejects(run(true,{requestId}),{status:409});assert.equal(quotaCalls,1);
  await assert.rejects(run(true,{}, {...opts,generate:async()=>({priorities:['invented', 'load']})}),{status:422});
  await assert.rejects(run(true,{}, {...opts,generate:async()=>{await communityAction(token,1,'community_coach_strength',{confirm:true,enabled:false},{db,now});return {priorities:['load']}}}),{status:409});
  await communityAction(token,1,'community_coach_recovery',{confirm:true,enabled:false},{db,now});

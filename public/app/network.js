@@ -59,7 +59,8 @@ function createAIRequestTracker(createId=()=>nonce(),clock=Date.now){
    if(!pending||pending.signature!==signature||now-pending.at>=15*60*1000)pending={signature,id:createId(),at:now};
    return {...payload,requestId:pending.id};
   },
-  received(status,message=''){
+  received(status,message='',requestId){
+   if(requestId!==undefined&&pending?.id!==requestId)return;
    if(status===409&&/уже составляет|уже обрабатывает/.test(message))return;
    if(status===503)return; // an uncertain server response might have saved the plan
    pending=null;

@@ -200,3 +200,19 @@ test('preview retries do not repeat a paid call, and model budget depends on day
  assert.ok(JSON.stringify(content.week).length<JSON.stringify(edit.week).length);
  assert.match(last.messages[0].content,/\[id,sets,reps\]/);
 });
+
+test('compact model prompt and weekly history preserve facts, safety constraints, catalog and output budget',async()=>{
+ const input={goal:'Общая форма и сила',days:3,level:'intermediate',equipment:'gym',weeks:Array.from({length:4},()=>({sessions:3,sets:35,reps:300,volumeKg:3500}))};
+ const captures=[];
+ const transport=async(url,opts)=>{captures.push({raw:opts.body,body:JSON.parse(opts.body)});return Response.json({choices:[{message:{content:JSON.stringify(sample(3))}}]})};
+ const result=await generateWeeklyProgram(input,'test',transport);
+ assert.equal(validateAIProgram(result,input).days.length,3);
+ const {raw,body}=captures[0],system=body.messages[0].content,data=JSON.parse(body.messages[1].content);
+ assert.ok(Buffer.byteLength(raw)<3300);assert.equal(body.model,'openai/gpt-4.1-mini');assert.equal(body.max_tokens,1120);
+ assert.deepEqual(data.weeks,Array.from({length:4},()=>[3,35,300,3500]));
+ assert.equal(data.goal,input.goal);assert.equal(data.trainingDays,3);
+ for(const phrase of ['minors','injuries','personal data','No training to failure'.toLowerCase(),'max 12 sets/day','max 20 sets/day','5–6 distinct exercises','no repeats within a day','squat'])assert.ok(system.toLowerCase().includes(phrase.toLowerCase()),phrase);
+ const edit={day:0,week:Array.from({length:3},()=>['squat','bench','lat','row','triceps'].map(id=>({id,sets:2,reps:8}))),maxCount:8,maxSets:20,perMove:4};
+ await generateWeeklyProgram({...input,days:1,single:true,edit},'test',transport);
+ assert.ok(Buffer.byteLength(captures[1].raw)<3000);assert.match(captures[1].body.messages[0].content,/Never modify unknown custom movements/);
+});

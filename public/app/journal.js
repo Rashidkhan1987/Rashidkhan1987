@@ -801,7 +801,7 @@ function acceptJournal(out){
  if(data&&journalData.progress){data.progress=journalData.progress;renderHomeProgress(data.progress)}
  return true;
 }
-function clearJournalRead(){journalCache?.reset();journalData=null;journalDraft=null;journalAIEditing=false;journalRoot().replaceChildren()}
+function clearJournalRead(){journalAIRequestTracker=null;journalCache?.reset();journalData=null;journalDraft=null;journalAIEditing=false;journalRoot().replaceChildren()}
 function journalHasEditor(){return journalDraft||journalAIEditing||journalRoot().querySelector?.('.ai-program-form,.gs-active-workout,.workout-result')}
 function journalReadRequest(session){return appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:session,action:'journal_dashboard'}),cache:'no-store'})}
 async function refreshJournal(){
@@ -826,7 +826,7 @@ async function journalRequest(action,extra={},onResponse){
  journalBusy=true;jstatus(action==='ai_program_generate'?'ИИ составляет программу…':'Загружаем…');const inputs=[...journalRoot().querySelectorAll('button,input,select,textarea')].map(x=>[x,x.disabled]);inputs.forEach(([x])=>x.disabled=true);
  try{
   const res=await appFetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:session,action,...payload}),cache:'no-store'}),out=await res.json();
-  tracker?.received(res.status,out.error);
+  tracker?.received(res.status,out.error,payload.requestId);
   if(tg.initData!==session||data?.limited)return false;
   onResponse?.(res.status);
   if(!res.ok){if(res.status===401){clearJournalRead()}throw Error(out.error||'Ошибка соединения')}

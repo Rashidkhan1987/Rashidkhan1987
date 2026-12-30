@@ -26,3 +26,10 @@ test('storage unavailable does not break generation and owner authorization is e
  assert.deepEqual(await r.json(),{ok:true});
  await assert.rejects(coachAIUsage('t',-1,'week',db),e=>e.status===403);
 });
+
+test('week distribution model calls are included in actual AI expense statistics',async()=>{
+ const db=store(),context={token:'t',db,kind:'coach_week'};
+ await meteredGatewayFetch(async()=>Response.json({usage:{prompt_tokens:20,completion_tokens:9},providerMetadata:{gateway:{cost:'0.0001'}}}),context)(url);
+ const r=await aiUsageReport('t','month',db);
+ assert.equal(r.totals.requests,1);assert.equal(r.totals.inputTokens,20);assert.equal(r.byKind[0].kind,'coach_week');assert.equal(r.byKind[0].label,'Распределение недели');
+});
