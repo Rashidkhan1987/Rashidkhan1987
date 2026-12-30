@@ -264,7 +264,8 @@ test('running athlete traverses a marked track entirely inside the yellow headin
  assert.match(run,/<div class="gs-run-track" aria-hidden="true">\s*<div class="gs-run-lanes"><\/div>\s*<div class="gs-run-traveler">\s*<svg class="gs-runner"/);
  assert.match(run,/<\/svg><\/div><\/div><\/div>\s*<div id="run-options">/);
  const css=readFileSync(new URL('../public/app/navigation.css',import.meta.url),'utf8');
- assert.match(css,/animation:gs-run-track-travel 7s linear infinite/);
+ assert.match(css,/animation:gs-run-track-travel 5s linear infinite/);
+ assert.match(css,/\.run-heading\{[^}]*grid-template-columns:44px auto minmax\(0,1fr\)[^}]*height:52px;min-height:52px/);
  assert.match(css,/@keyframes gs-run-track-travel[^\n]*translateX\(100%\)/);
  assert.match(css,/@keyframes gs-run-track-turn[^\n]*scaleX\(-1\)/);
  assert.match(css,/\.gs-run-lanes:after[^}]*border-top:1px dashed/);
