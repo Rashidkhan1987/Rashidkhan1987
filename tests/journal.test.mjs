@@ -198,3 +198,12 @@ test('trainer write consent revoked after reading journal prevents append; permi
   await assert.rejects(coachJournalSave(token,99,{...workout(),code:code(1),grant,confirm:true},{db:race,now}),{status:403});assert.equal(rows.has(journalPath(token,1)),false);
  }finally{if(old===undefined)delete process.env.ADMIN_TELEGRAM_CHAT_ID;else process.env.ADMIN_TELEGRAM_CHAT_ID=old}
 });
+
+test('journal dashboard reads registry, journal and AI program in one batch without changing response or write path',async()=>{
+ const {db}=fixture(),{aiProgramPath}=await import('../lib/journal.mjs');
+ await journalAction(token,1,'journal_save',workout(),{db,now});
+ const expected=await journalDashboard(token,1,db,now),calls=[];
+ const batched={readMany:async paths=>{calls.push(paths);return Promise.all(paths.map(db.read))},read:async p=>{throw Error('Unexpected individual read '+p)}};
+ assert.deepEqual(await journalDashboard(token,1,batched,now),expected);
+ assert.deepEqual(calls,[[clubPath(token),journalPath(token,1),aiProgramPath(token,1)]]);
+});

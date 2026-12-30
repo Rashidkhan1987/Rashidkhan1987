@@ -77,3 +77,17 @@ test('dashboard starts independent storage reads before registry resolves and ne
  release(null);const result=await pending;
  assert.equal(calls.length,4);assert.equal(result.member,false);assert.equal(result.account,null);assert.deepEqual(result.activity.aiDates,[]);
 });
+
+test('home dashboard batches four independent reads and only reads AI plan for a verified member; fallback keeps partial sections',async()=>{
+ const {financePath}=await import('../lib/finance.mjs'),{journalPath,aiProgramPath}=await import('../lib/journal.mjs'),{fitnessPath}=await import('../lib/fitness.mjs');
+ const id=123,now=Date.now(),code=createHmac('sha256',token).update('club-member/v1:'+id).digest('hex').slice(0,16),keys=[clubPath(token),financePath(token),journalPath(token,id),fitnessPath(token,id)];
+ const rows=new Map([[keys[0],{profile:{version:1,members:{[code]:{id,until:now+10000}},slots:[]},etag:'club'}]]);
+ const calls=[],db={read:async p=>{calls.push(p);return rows.get(p)||null},readMany:async paths=>{calls.push(paths);return paths.map(p=>rows.get(p)||null)}};
+ const expected=await miniDashboard(token,id,{read:async p=>rows.get(p)||null},now);
+ assert.deepEqual(await miniDashboard(token,id,db,now),expected);
+ assert.deepEqual(calls,[keys,aiProgramPath(token,id)]);
+ rows.delete(keys[0]);calls.length=0;assert.equal((await miniDashboard(token,id,db,now)).member,false);assert.deepEqual(calls,[keys]);
+ db.readMany=async()=>{throw Error('unavailable')};db.read=async p=>{if(p===financePath(token))throw Error('offline');return rows.get(p)||null};
+ rows.set(keys[0],{profile:{members:{[code]:{id,until:now+10000}},slots:[]},etag:'club'});
+ const fallback=await miniDashboard(token,id,db,now);assert.equal(fallback.member,true);assert.equal(fallback.financeUnavailable,true);assert.equal(fallback.account,null);
+});

@@ -648,3 +648,15 @@ test('conditional cabinet read returns a small authorized response only for unch
  assert.notEqual(changed.coach.revision,due.coach.revision);
  assert.ok((await coachDashboardRead(token,99,'bad',db,now)).coach);
 }));
+
+test('coach dashboard batches four independent records only after owner check, with identical finance and schedule data',()=>withOwner(async()=>{
+ const {db,run}=fake(),now=Date.now(),{destinationPath}=await import('../lib/daily.mjs');
+ await run('new_client',{name:'Тест пакетного чтения',nonce:randomUUID()});
+ const code=(await coachDashboard(token,99,db,now)).clients[0].code;
+ await run('pack',{code,nonce:randomUUID(),units:'5',price:'5000',paid:'3000'});
+ const expected=await coachDashboard(token,99,db,now),calls=[];
+ const batched={readMany:async paths=>{calls.push(paths);return Promise.all(paths.map(db.read))},read:async p=>{throw Error('Unexpected individual read '+p)}};
+ await assert.rejects(coachDashboard(token,1,batched,now),{status:403});assert.equal(calls.length,0);
+ assert.deepEqual(await coachDashboard(token,99,batched,now),expected);
+ assert.deepEqual(calls,[[clubPath(token),financePath(token),'fitness-quota/v1/'+new Date(now).toISOString().slice(0,7)+'/total.json',destinationPath(token)]]);
+}));

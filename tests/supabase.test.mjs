@@ -47,3 +47,20 @@ test('migration preserves expiry and stops on conflicts or unknown retention',as
  await assert.rejects(migrate(source,target,async()=>({etag:'1'})),/lifetime/);
  assert.equal(writes,1);
 });
+
+test('batch read uses one service RPC, ordered nullable rows and preserves write CAS; rejects malformed batches',async()=>{
+ const calls=[],rows=[{profile:{v:1},etag:'a'},null,{profile:{v:2},etag:'b'}];
+ const db=createSupabaseStorage(env,async(url,opts)=>{
+  calls.push({url,body:JSON.parse(opts.body)});
+  return Response.json(url.endsWith('/gsport_read_many_v1')?rows:{etag:'next'});
+ });
+ assert.deepEqual(await db.readMany(['a','missing','b']),rows);
+ assert.equal(calls.length,1);assert.equal(calls[0].url,env.SUPABASE_URL+'/rest/v1/rpc/gsport_read_many_v1');
+ assert.deepEqual(calls[0].body,{paths:['a','missing','b']});
+ await db.write('a',{v:3},rows[0].etag);assert.equal(calls[1].body.expected,'a');
+ await assert.rejects(db.readMany([]),/invalid_paths/);await assert.rejects(db.readMany(Array(9).fill('a')),/invalid_paths/);
+ for(const bad of [null,[null],[null,null,{}],[null,null,{etag:'x'}]]){
+  const broken=createSupabaseStorage(env,async()=>Response.json(bad));
+  await assert.rejects(broken.readMany(['a','b','c']),/invalid_response/);
+ }
+});
