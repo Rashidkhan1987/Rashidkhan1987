@@ -91,3 +91,20 @@ test('home dashboard batches four independent reads and only reads AI plan for a
  rows.set(keys[0],{profile:{members:{[code]:{id,until:now+10000}},slots:[]},etag:'club'});
  const fallback=await miniDashboard(token,id,db,now);assert.equal(fallback.member,true);assert.equal(fallback.financeUnavailable,true);assert.equal(fallback.account,null);
 });
+
+test('successful booking reads only the club before mutation, then loads one full fresh dashboard',async()=>{
+ const {financePath}=await import('../lib/finance.mjs'),{journalPath,aiProgramPath}=await import('../lib/journal.mjs'),{fitnessPath}=await import('../lib/fitness.mjs');
+ const now=Date.now(),id=123,code=createHmac('sha256',token).update('club-member/v1:'+id).digest('hex').slice(0,16),club=clubPath(token),calls=[];
+ const rows=new Map([[club,{profile:{version:1,members:{[code]:{id,until:now+86400000}},slots:[{id:'slot-a',at:now+3600000,booked:null,attended:false}],notified:{}},etag:'1'}]]);
+ const db={read:async p=>{calls.push(['read',p]);return structuredClone(rows.get(p)||null)},readMany:async paths=>{calls.push(['batch',...paths]);return paths.map(p=>structuredClone(rows.get(p)||null))},write:async(p,profile,etag)=>{calls.push(['write',p]);assert.equal(rows.get(p)?.etag,etag);rows.set(p,{profile:structuredClone(profile),etag:'2'})}};
+ const out=await miniAction(token,id,'book','slot-a',{db,send:async()=>({})});
+ assert.equal(out.dashboard.member,true);assert.equal(out.dashboard.slots[0].mine,true);
+ assert.deepEqual(calls,[['read',club],['read',club],['write',club],['batch',club,financePath(token),journalPath(token,id),fitnessPath(token,id)],['read',aiProgramPath(token,id)]]);
+});
+test('booking precheck cannot override a concurrent reservation in the fresh booking engine',async()=>{
+ const now=Date.now(),id=123,other=456,codeFor=id=>createHmac('sha256',token).update('club-member/v1:'+id).digest('hex').slice(0,16),club=clubPath(token),a=codeFor(id),b=codeFor(other);
+ let reads=0,writes=0;const r={version:1,members:{[a]:{id,until:now+86400000},[b]:{id:other,until:now+86400000}},slots:[{id:'slot-a',at:now+3600000,booked:null,attended:false}],notified:{}};
+ const db={read:async p=>{if(p!==club)return null;if(++reads===2)r.slots[0].booked=b;return {profile:structuredClone(r),etag:String(reads)}},write:async()=>{writes++}};
+ const out=await miniAction(token,id,'book','slot-a',{db,send:async()=>({})});
+ assert.equal(writes,0);assert.equal(r.slots[0].booked,b);assert.equal(out.dashboard.slots.length,0);assert.match(out.message,/занято|недоступно/);
+});

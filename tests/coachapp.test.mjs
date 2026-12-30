@@ -687,7 +687,25 @@ test('two-week coach analysis reads diary and ledger once, batches initial data 
  await assert.rejects(coachInsights(token,1,{code:c},{db:batched,now}),{status:403});assert.deepEqual(calls,[]);
  assert.deepEqual(await coachInsights(token,99,{code:c},{db:batched,now}),expected);
  assert.equal(expected.current.strength.sets,1);assert.equal(expected.previous.strength.sets,1);
- assert.equal(calls.filter(p=>p===diary).length,1);assert.equal(calls.filter(p=>Array.isArray(p)).length,1);assert.deepEqual(calls.find(Array.isArray),[club,finance]);assert.equal(calls.length,7);
+ assert.equal(calls.filter(p=>p===diary).length,1);assert.equal(calls.filter(p=>Array.isArray(p)).length,1);assert.deepEqual(calls.find(Array.isArray),[club,finance]);assert.equal(calls.length,6);
  const revoking={...batched,read:async p=>{if(p===diary){const r=await db.read(club);await db.write(club,{...r.profile,members:{[c]:{...r.profile.members[c],coachStrengthOptIn:false}}},r.etag)}return db.read(p)}};
  const denied=await coachInsights(token,99,{code:c},{db:revoking,now});assert.equal(denied.current.strength,null);assert.equal(denied.previous.strength,null);
+ // The batched snapshot still allowed the read, but permission changes before
+ // the fresh pre-read check. Never fetch the private diary.
+ const r=await db.read(club);await db.write(club,{...r.profile,members:{[c]:{...r.profile.members[c],coachStrengthOptIn:true}}},r.etag);
+ let diaryReads=0;
+ const beforeRevoked={...batched,readMany:async paths=>{const result=await Promise.all(paths.map(db.read));const fresh=await db.read(club);await db.write(club,{...fresh.profile,members:{[c]:{...fresh.profile.members[c],coachStrengthOptIn:false}}},fresh.etag);return result},read:async p=>{if(p===diary)diaryReads++;return db.read(p)}};
+ const unavailable=await coachInsights(token,99,{code:c},{db:beforeRevoked,now});assert.equal(unavailable.current.strength,null);assert.equal(diaryReads,0);
+}));
+
+test('attendance batches club and finance reads but verifies client still exists against live storage',()=>withOwner(async()=>{
+ const {db}=fake(),now=Date.now(),code=createHmac('sha256',token).update('club-member/v1:1').digest('hex').slice(0,16),club=clubPath(token),finance=financePath(token);
+ await db.write(club,{version:1,members:{[code]:{id:1,until:now+86400000}},slots:[{id:'slot-a',booked:code,at:now-60000,attended:false}],notified:{}});
+ await db.write(finance,{version:1,events:[{id:'visit:slot-a',slot:'slot-a',kind:'visit',code,date:new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Sakhalin',year:'numeric',month:'2-digit',day:'2-digit'}).format(now),units:0,price:0,paid:0}]});
+ const expected=await coachAthleteProgress(token,99,{code,mode:'attendance'},db,now),calls=[];
+ const batch={...db,read:async p=>{calls.push(p);return db.read(p)},readMany:async paths=>{calls.push(paths);return Promise.all(paths.map(db.read))}};
+ await assert.rejects(coachAthleteProgress(token,1,{code,mode:'attendance'},batch,now),{status:403});assert.deepEqual(calls,[]);
+ assert.deepEqual(await coachAthleteProgress(token,99,{code,mode:'attendance'},batch,now),expected);assert.deepEqual(calls,[[club,finance],club]);assert.equal(expected.visits.length,1);assert.equal(expected.slots[0].state,'attended');
+ const deleted={...batch,readMany:async paths=>{const result=await Promise.all(paths.map(db.read));const r=await db.read(club);await db.write(club,{...r.profile,members:{}},r.etag);return result}};
+ await assert.rejects(coachAthleteProgress(token,99,{code,mode:'attendance'},deleted,now),{status:409});
 }));
