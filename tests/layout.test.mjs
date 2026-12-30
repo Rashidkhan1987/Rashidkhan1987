@@ -245,3 +245,15 @@ test('HYROX heading includes eight ordered accessible station drawings without a
  const css=readFileSync(new URL('../public/app/navigation.css',import.meta.url),'utf8');
  assert.match(css,/\.hy-station-icons\{display:grid;grid-template-columns:repeat\(8,minmax\(0,1fr\)\)/);
 });
+
+test('running heading has a compact animated decorative athlete without changing workout controls',()=>{
+ const run=section('run');
+ assert.match(run,/<div class="garmin-heading run-heading"><button data-tab="home" class="icon" aria-label="На главную">‹<\/button><h1>Бег<\/h1>/);
+ assert.match(run,/<svg class="gs-runner" viewBox="0 0 64 52" aria-hidden="true" focusable="false">/);
+ assert.equal((run.match(/id="run-start"/g)||[]).length,1);
+ assert.equal((run.match(/id="run-next"/g)||[]).length,1);
+ assert.doesNotMatch(section('home'),/class="gs-runner"/);
+ const css=readFileSync(new URL('../public/app/navigation.css',import.meta.url),'utf8');
+ assert.match(css,/animation:gs-runner-stride/);assert.match(css,/animation:gs-runner-knee/);
+ assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\s*\.gs-runner-body[^}]+animation:none!important/);
+});

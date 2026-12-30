@@ -112,3 +112,25 @@ body:has(#run:not([hidden]) #run-next:not([hidden])) :is(nav,#nav,.bottom-naviga
 .hy-station-icons{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;align-items:center;justify-items:center;padding:3px 0 1px}
 .hy-station-icons>svg{display:block;width:100%;max-width:42px;height:auto;aspect-ratio:1;fill:none;stroke:#17150d;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 .hy-station-icons .hy-glyph-head{fill:#17150d;stroke:none}
+
+/* Animated running pictogram; no images, video, timers or workout state needed. */
+.shell #run>.run-heading .gs-runner{width:54px;height:44px;flex:0 0 54px;margin-left:auto;display:block;overflow:hidden;fill:none;stroke:#17150d;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.gs-runner-head{fill:#17150d;stroke:none}
+.gs-runner-torso{stroke-width:5}
+.gs-runner-far{opacity:.67;--gs-run-phase:-.38s}
+.gs-runner-body{animation:gs-runner-bob .38s ease-in-out infinite}
+.gs-runner-leg{transform-box:view-box;transform-origin:28px 29px;animation:gs-runner-stride .76s ease-in-out infinite;animation-delay:var(--gs-run-phase,0s)}
+.gs-runner-shin{transform-box:view-box;transform-origin:28px 40px;animation:gs-runner-knee .76s ease-in-out infinite;animation-delay:var(--gs-run-phase,0s)}
+.gs-runner-arm{transform-box:view-box;transform-origin:34px 18px;animation:gs-runner-arm .76s ease-in-out infinite;animation-delay:var(--gs-run-phase,0s)}
+@keyframes gs-runner-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@keyframes gs-runner-stride{0%,100%{transform:rotate(-58deg)}50%{transform:rotate(45deg)}}
+@keyframes gs-runner-knee{0%,100%{transform:rotate(38deg)}28%{transform:rotate(6deg)}55%{transform:rotate(65deg)}76%{transform:rotate(100deg)}}
+@keyframes gs-runner-arm{0%,100%{transform:rotate(56deg)}50%{transform:rotate(-55deg)}}
+@media(prefers-reduced-motion:reduce){
+ .gs-runner-body,.gs-runner-arm,.gs-runner-leg,.gs-runner-shin{animation:none!important}
+ .gs-runner-leg{transform:rotate(-46deg)}
+ .gs-runner-leg.gs-runner-far{transform:rotate(42deg)}
+ .gs-runner-shin{transform:rotate(35deg)}
+ .gs-runner-arm{transform:rotate(48deg)}
+ .gs-runner-arm.gs-runner-far{transform:rotate(-48deg)}
+}
