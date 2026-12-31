@@ -8,7 +8,7 @@
 <title>GForce VPN · Gsport Fitness</title>
 <link rel="stylesheet" href="/app/wireguard.css?v=4">
 <script defer src="/app/gforce-qr.js"></script>
-<script defer src="/app/wireguard.js?v=regions1"></script>
+<script defer src="/app/wireguard.js?v=sakhvpn1"></script>
 </head>
 <body>
 <main>
@@ -21,27 +21,31 @@
 <a hidden id="save" download="GForce.conf">Скачать профиль (.conf)</a>
 <div id="qr-area" hidden>
 <canvas id="qr" aria-label="Личный профиль WireGuard"></canvas>
-<p>На другом устройстве открой WireGuard → «+» → сканирование QR-кода. Код содержит личный ключ. Не пересылай его и не используй один профиль на двух устройствах.</p>
+<p>На другом устройстве открой SakhVPN или WireGuard → «+» → сканирование QR-кода. Код содержит личный ключ. Не пересылай его и не используй один профиль на двух устройствах.</p>
 </div>
 </section>
 <div id="steps" hidden>
 <h2>Как подключиться</h2>
 <div class="example" aria-label="Пример импорта профиля">
-<div><strong>WireGuard</strong><b>＋</b></div>
+<div><strong id="client-name">VPN</strong><b>＋</b></div>
 <div>Импорт из файла <span>→</span></div>
 <div><span id="filename-example">GForce.conf</span> <span>✓</span></div>
 <div>GForce <i></i></div>
 </div>
 <ol>
 <li id="platform-step">На iPhone нажми «Поделиться» → «Сохранить в Файлы». На Android найди файл в загрузках.</li>
-<li>В WireGuard нажми <strong>＋</strong>, выбери импорт из файла и открой <strong id="filename">GForce.conf</strong>.</li>
-<li>Включи последний импортированный профиль GF и разреши VPN. Подключение может занять до двух минут.</li>
+<li>В SakhVPN или WireGuard нажми <strong>＋</strong>, выбери импорт из файла и открой <strong id="filename">GForce.conf</strong>.</li>
+<li>Подключи последний импортированный профиль GF и разреши VPN. Подключение может занять до двух минут.</li>
 </ol>
 <p>При повторном скачивании имя файла меняется автоматически, но ключ остаётся тем же. Если создал новый профиль через Gsport, старый больше не работает.</p>
 <p>Файл содержит личный ключ. Не пересылай его. После импорта удали файл из загрузок.</p>
 <a href="https://www.wireguard.com/install/" rel="noreferrer" target="_blank">Другие платформы ↗</a>
 </div>
-<h2>Скачать WireGuard</h2>
+<h2>Скачать VPN-клиент</h2>
+<nav class="gf-stores" aria-label="Скачать SakhVPN" id="sakhvpn-download">
+<a href="/downloads/SakhVPN-0.1.0-beta.apk" download="SakhVPN-0.1.0-beta.apk">Скачать SakhVPN APK <span>Android · 0.1.0 beta · 15,4 МБ</span></a>
+</nav>
+<p>WireGuard — альтернативный клиент для Android и основной для iPhone.</p>
 <nav class="gf-stores" aria-label="Скачать WireGuard">
 <a href="https://apps.apple.com/app/wireguard/id1441195209" target="_blank" rel="noopener noreferrer">App Store <span>iPhone и iPad ↗</span></a>
 <a href="https://play.google.com/store/apps/details?id=com.wireguard.android" target="_blank" rel="noopener noreferrer">Google Play <span>Android ↗</span></a>

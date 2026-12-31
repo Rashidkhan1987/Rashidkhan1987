@@ -1,6 +1,9 @@
 'use strict';
 (async()=>{
  const el=id=>document.getElementById(id);
+ const ios=/iPhone|iPad|iPod/i.test(globalThis.navigator?.userAgent||'');
+ const clientName=ios?'WireGuard':'SakhVPN или WireGuard';
+ if(el('client-name'))el('client-name').textContent=ios?'WireGuard':'SakhVPN';
  const ticket=location.hash.slice(1);
  const opts=location.search?new URLSearchParams(location.search):null;
  const region=opts?.get('region'),qrMode=opts?.get('method')==='qr';
@@ -40,10 +43,10 @@
   link.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'application/octet-stream'}));
   link.hidden=false;
   el('steps').hidden=false;
-  el('title').textContent='Открой профиль в WireGuard';
-  el('status').textContent='Файл скачивается. В WireGuard нажми «+», выбери импорт из файла и включи профиль.';
+  el('title').textContent='Открой профиль в '+clientName;
+  el('status').textContent='Файл скачивается. В '+clientName+' нажми «+», выбери импорт из файла и подключи профиль.';
   if(!qrMode)link.click();
-  else el('status').textContent='Отсканируй личный QR в WireGuard с другого устройства или скачай файл на этом.';
+  else el('status').textContent='Отсканируй личный QR в '+clientName+' с другого устройства или скачай файл на этом.';
   const toggle=el('qr-toggle');
   if(!toggle)return;
   const hint=el('platform-step');

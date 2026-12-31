@@ -109,3 +109,6 @@ html.gf-modal,html.gf-modal body{overflow:hidden}
 #gf-panel .gf-ping-fast{color:#77e3a7}
 #gf-panel .gf-ping-mid{color:#ffd500}
 #gf-panel .gf-ping-slow{color:#ffad99}
+
+#gf-panel .gf-stores a.gf-apk{background:#ffd500;color:#121212;font-size:16px;padding:14px 10px;border-radius:14px;outline:none}
+#gf-panel .gf-stores a.gf-apk span{color:#29230c}

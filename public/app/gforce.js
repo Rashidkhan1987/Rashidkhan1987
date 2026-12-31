@@ -480,7 +480,7 @@
   if(method==='qr')url.searchParams.set('method','qr');
   try{
    tg.openLink(url.href);opened=true;
-   note.textContent='После импорта включи профиль в WireGuard.';
+   note.textContent='После импорта включи профиль в SakhVPN или WireGuard.';
    return true;
   }catch{note.textContent='Открой Gsport заново в Telegram.';return false}
  }
@@ -552,9 +552,10 @@
   if(r.granted&&used.length)installLinks();
  }
  function guide(){
-  const box=card('3 · Включи WireGuard');
+  const box=card('3 · Подключи VPN');
   add(box,'p',ios?'В окне файла нажми «Поделиться» → «Сохранить в Файлы».':android?'Файл профиля появится в «Загрузках».':'Сохрани файл или отсканируй QR-код с другого экрана.');
-  add(box,'p','WireGuard → «+» → импорт из файла или сканирование QR → включи GForce. Разреши VPN при первом запуске.');
+  add(box,'p',ios?'WireGuard → «+» → импорт файла или QR → включи GForce.': 'SakhVPN → «Добавить профиль» → импорт .conf или сканирование QR → «Подключить». WireGuard также поддерживается.');
+  add(box,'p','Разреши VPN при первом запуске. Используй профиль только на одном устройстве.');
  }
  function deviceCard(r,d,v){
   const n=d.slot+1;
@@ -563,11 +564,11 @@
   if(d.configured){
    const recent=d.stats?.seen&&v.now-d.stats.seen<180000;
    if(recent)add(box,'span','● Недавнее соединение','gf-recent');
-   const hint=!(d.online??v.online)?'Нет свежих данных сервера. Повтори проверку позже.':!d.stats?'Профиль создан. Если прошло больше двух минут, обнови данные.':!d.stats.seen?'Включи GForce в WireGuard. Если профиль уже включён, попробуй другую сеть.':!recent?'Давно не было связи. Открой сайт с включённым VPN и обнови данные через минуту.':'Сервер недавно получил сигнал от устройства. Доступ к сайтам проверяется на самом устройстве.';
+   const hint=!(d.online??v.online)?'Нет свежих данных сервера. Повтори проверку позже.':!d.stats?'Профиль создан. Если прошло больше двух минут, обнови данные.':!d.stats.seen?'Включи профиль в SakhVPN или WireGuard. Если он уже включён, попробуй другую сеть.':!recent?'Давно не было связи. Открой сайт с включённым VPN и обнови данные через минуту.':'Сервер недавно получил сигнал от устройства. Доступ к сайтам проверяется на самом устройстве.';
    add(box,'p',hint);
    button(box,'Обновить статус',()=>send());
    const help=fold('VPN включён, но интернет не работает',box);
-   add(help,'p','1. Выключи GForce в WireGuard и открой сайт. Если сайт не загружается, проверь саму сеть.');
+   add(help,'p','1. Отключи VPN и открой сайт. Если сайт не загружается, проверь саму сеть.');
    add(help,'p','2. Снова включи GForce. Проверь сайт сначала по Wi-Fi, затем через мобильную сеть.');
    add(help,'p','3. Через минуту обнови статус. Если связи нет, сообщи тренеру время проверки и тип сети. Файл профиля и ключи оставь у себя.');
   }else add(box,'p','Открой этот раздел на нужном устройстве или отсканируй QR-код с другого экрана. Один профиль на одно устройство.');
@@ -600,10 +601,22 @@
   const status=!v.online?'Сервер недоступен':v.admin?'Сервер на связи':recent?'Недавнее соединение':r?.granted&&r.devices.some(d=>d.configured)?'Нет недавней связи':r?.granted?'Доступ выдан':r?.pending?'Заявка отправлена':r?'Срок истёк':v.auto?'3 дня бесплатно':'По заявке';
   add(hero,'span',status,'gf-badge'+(v.online&&(v.admin||recent)?' live':''));
   if(!v.online)add(body,'p','Нет свежих данных. Новые подключения временно приостановлены.');
+  if(!ios)downloadSakhVPN();
   if(v.admin)admin(v);else{regions(v);client(v);shop(v)}
  }
+ function downloadSakhVPN(){
+  const box=card('SakhVPN · Android');
+  add(box,'p','Пинг серверов, выбор страны, импорт профиля по QR или из файла.');
+  const row=add(box,'div','','gf-stores');
+  const a=add(row,'a','Скачать SakhVPN APK','gf-choice gf-apk');
+  const url=new URL('/downloads/SakhVPN-0.1.0-beta.apk',location.origin).href;
+  a.href=url;a.download='SakhVPN-0.1.0-beta.apk';a.target='_blank';a.rel='noopener noreferrer';
+  add(a,'span','0.1.0 beta · 15,4 МБ · Android 8+');
+  a.onclick=e=>{if(typeof tg?.openLink==='function'){try{tg.openLink(url);e.preventDefault()}catch{}}};
+  add(box,'p','Тестовая версия. После установки отключи старый WireGuard и импортируй свой профиль GForce. Приложение пока не выдаёт новые подписки.','gf-fine');
+ }
  function installLinks(step=false,parent=body){
-  const box=(step?card:fold)(step?'1 · Установи WireGuard':'Скачать WireGuard',parent);
+  const box=(step?card:fold)(step?(ios?'1 · Установи WireGuard':'1 · Выбери VPN-клиент'):'Скачать WireGuard',parent);
   const row=add(box,'div','','gf-stores');
   for(const [name,device,url] of [['App Store','iPhone и iPad','https://apps.apple.com/app/wireguard/id1441195209'],['Google Play','Android','https://play.google.com/store/apps/details?id=com.wireguard.android']]){
    if(step&&((ios&&name!=='App Store')||(android&&name!=='Google Play')))continue;
