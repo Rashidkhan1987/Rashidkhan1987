@@ -8,7 +8,7 @@
 <title>GForce VPN · Gsport Fitness</title>
 <link rel="stylesheet" href="/app/wireguard.css?v=3">
 <script defer src="/app/gforce-qr.js"></script>
-<script defer src="/app/wireguard.js?v=5"></script>
+<script defer src="/app/wireguard.js?v=6"></script>
 </head>
 <body>
 <main>
@@ -17,8 +17,8 @@
 <small>АМСТЕРДАМ · WIREGUARD</small>
 <h1 id="title">Готовим профиль…</h1>
 <p id="status" role="status">Ключ создаётся на этом устройстве.</p>
-<a hidden id="save" download="GForce.conf">Скачать GForce.conf ещё раз</a>
 <button id="qr-toggle" hidden>Показать QR-код</button>
+<a hidden id="save" download="GForce.conf">Скачать профиль ещё раз</a>
 <div id="qr-area" hidden>
 <canvas id="qr" aria-label="Личный профиль WireGuard"></canvas>
 <p>На другом устройстве открой WireGuard → «+» → сканирование QR-кода. Код содержит личный ключ. Не пересылай его и не используй один профиль на двух устройствах.</p>
@@ -29,14 +29,15 @@
 <div class="example" aria-label="Пример импорта профиля">
 <div><strong>WireGuard</strong><b>＋</b></div>
 <div>Импорт из файла <span>→</span></div>
-<div>GForce.conf <span>✓</span></div>
+<div><span id="filename-example">GForce.conf</span> <span>✓</span></div>
 <div>GForce <i></i></div>
 </div>
 <ol>
 <li id="platform-step">На iPhone нажми «Поделиться» → «Сохранить в Файлы». На Android найди файл в загрузках.</li>
-<li>В WireGuard нажми <strong>＋</strong>, выбери импорт из файла и открой <strong>GForce.conf</strong>.</li>
-<li>Включи GForce и разреши VPN. Подключение может занять до двух минут.</li>
+<li>В WireGuard нажми <strong>＋</strong>, выбери импорт из файла и открой <strong id="filename">GForce.conf</strong>.</li>
+<li>Включи последний импортированный профиль GF и разреши VPN. Подключение может занять до двух минут.</li>
 </ol>
+<p>При повторном скачивании имя файла меняется автоматически, но ключ остаётся тем же. Если создал новый профиль через Gsport, старый больше не работает.</p>
 <p>Файл содержит личный ключ. Не пересылай его. После импорта удали файл из загрузок.</p>
 <a href="https://www.wireguard.com/install/" rel="noreferrer" target="_blank">Другие платформы ↗</a>
 </div>
@@ -48,3 +49,4 @@
 </main>
 </body>
 </html>
+

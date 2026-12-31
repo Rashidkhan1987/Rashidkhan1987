@@ -95,6 +95,12 @@ test('one-click without club registration: request and browser export bind only 
   }
  });
  assert.ok(elements.save.clicked);
+ const firstName=elements.save.download;
+ assert.match(firstName,/^[a-zA-Z0-9_=+.-]{1,15}\.conf$/);
+ elements.save.onclick();
+ assert.match(elements.save.download,/^[a-zA-Z0-9_=+.-]{1,15}\.conf$/);
+ assert.notEqual(elements.save.download,firstName);
+ assert.equal(elements.save.href,'blob:local');
  const file=await blob.text();
  assert.ok(file.includes('Endpoint = 192.0.2.1:51821'));
  const secret=file.match(/PrivateKey = (.+)/)[1];

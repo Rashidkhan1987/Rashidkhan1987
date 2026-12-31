@@ -20,10 +20,19 @@
   if(!/^10\.78\.0\.\d{1,3}\/32$/.test(data.ip)||!/^([0-9]{1,3}\.){3}[0-9]{1,3}:51821$/.test(data.endpoint)||!/^[a-zA-Z0-9+/]{43}=$/.test(data.pub))throw Error();
   const lines=['[Interface]','PrivateKey = '+priv,'Address = '+data.ip,'DNS = 1.1.1.1, 8.8.8.8','MTU = 1280','','[Peer]','PublicKey = '+data.pub,'Endpoint = '+data.endpoint,'AllowedIPs = 0.0.0.0/0, ::/0','PersistentKeepalive = 25',''];
   const link=el('save');
-  if(data.slot===1||data.slot===2){
-   link.download='GForce'+(data.slot+1)+'.conf';
-   for(const node of document.querySelectorAll('#save,#steps strong'))node.textContent=node.textContent.replace('GForce.conf',link.download);
+  // Android WireGuard accepts only 1–15 ASCII name characters; browsers add
+  // invalid parentheses to duplicate download names. Pick a fresh valid name
+  // on every download, without replacing the key registered on the server.
+  const slot=[0,1,2].includes(data.slot)?data.slot+1:1;
+  function downloadName(){
+   const suffix=Array.from(crypto.getRandomValues(new Uint8Array(5)),x=>x.toString(16).padStart(2,'0')).join('');
+   link.download='GF'+slot+'-'+suffix+'.conf';
+   const filename=el('filename'),example=el('filename-example');
+   if(filename)filename.textContent=link.download;
+   if(example)example.textContent=link.download;
   }
+  downloadName();
+  link.onclick=downloadName;
   link.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'application/octet-stream'}));
   link.hidden=false;
   el('steps').hidden=false;
@@ -34,7 +43,7 @@
   if(!toggle)return;
   const hint=el('platform-step');
   if(/iPhone|iPad|iPod/i.test(navigator.userAgent))hint.textContent='В окне файла нажми «Поделиться» → «Сохранить в Файлы».';
-  else if(/Android/i.test(navigator.userAgent))hint.textContent='Открой папку «Загрузки» и найди '+link.download+'.';
+  else if(/Android/i.test(navigator.userAgent))hint.textContent='Открой папку «Загрузки» и выбери последний файл GF с расширением .conf.';
   if(/iPhone|iPad|iPod/i.test(navigator.userAgent)){
    el('status').textContent='Нажми «Поделиться» → «Сохранить в Файлы». В WireGuard нажми «+» → импорт из файла и включи профиль.';
   }
@@ -58,3 +67,4 @@
   document.addEventListener('visibilitychange',()=>{if(document.hidden)hide()});
  }catch{fail('Не удалось получить настройки. Вернись в Gsport и обнови раздел GForce VPN.')}
 })();
+
