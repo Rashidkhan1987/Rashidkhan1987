@@ -1,5 +1,5 @@
 """Gsport Fitness WireGuard connector. Only wgclub is managed."""
-import os,sys,subprocess as sp,secrets,json,time,base64,urllib.request,urllib.error
+import os,sys,subprocess as sp,secrets,json,time,base64,ipaddress,urllib.request,urllib.error
 from pathlib import Path
 
 ROOT=Path('/var/lib/gforce-club')
@@ -17,10 +17,14 @@ class RedirectOff(urllib.request.HTTPRedirectHandler):
 def sync():
     peer=read('wgclub','allowed-ips')
     stat=counters('wgclub')
-    phone=next((k for k,v in read('wgpilot','allowed-ips').items() if v==['10.77.0.2/32']),None)
+    personal=None
+    if 'wgpilot' in cmd('wg','show','interfaces').split():
+        phone=next((k for k,v in read('wgpilot','allowed-ips').items() if v==['10.77.0.2/32']),None)
+        personal=counters('wgpilot').get(phone)
     devices=[dict(key=k,ip=int(v[0].split('.')[3].split('/')[0]),**stat[k]) for k,v in peer.items() if k in stat]
     ip=json.loads(cmd('ip','-j','-4','route','get','1.1.1.1'))[0]['prefsrc']
-    msg=dict(ip=ip,action='vpn_node',pub=cmd('wg','show','wgclub','public-key'),personal=counters('wgpilot').get(phone),stats=devices)
+    if (ROOT/'public-ip').exists():ip=str(ipaddress.IPv4Address((ROOT/'public-ip').read_text().strip()))
+    msg=dict(ip=ip,action='vpn_node',pub=cmd('wg','show','wgclub','public-key'),personal=personal,stats=devices)
     token=(ROOT/'token').read_text().strip()
     req=urllib.request.Request(API,json.dumps(msg).encode(),{'Content-Type':'application/json','Authorization':'Bearer '+token})
     try:
@@ -42,12 +46,13 @@ def sync():
         addr=f'10.78.0.{i}/32'
         if peer.get(k)!=[addr]:cmd('wg','set','wgclub','peer',k,'allowed-ips',addr)
 
-def install():
+def install(region=False):
     unit=Path('/etc/systemd/system/gforce-club.service')
     config=Path('/etc/wireguard/wgclub.conf')
     if 'wgclub' in cmd('wg','show','interfaces').split() or ROOT.exists() or unit.exists() or config.exists():sys.exit('Already installed. No changes.')
-    cmd('wg','show','wgpilot','public-key')
-    if 'eth0' not in cmd('ip','route','show','default').split() or cmd('sysctl','-n','net.ipv4.ip_forward')!='1':sys.exit('Check routing.')
+    if not region:cmd('wg','show','wgpilot','public-key')
+    wan=json.loads(cmd('ip','-j','-4','route','get','1.1.1.1'))[0]['dev'] if region else 'eth0'
+    if wan not in cmd('ip','route','show','default').split() or not all(c.isalnum() or c in '_-.' for c in wan) or cmd('sysctl','-n','net.ipv4.ip_forward')!='1':sys.exit('Check routing and IPv4 forwarding.')
     if '10.78.0.' in cmd('ip','route') or ':51821 ' in cmd('ss','-lun'):sys.exit('Network occupied')
     os.umask(0o077)
     ROOT.mkdir()
@@ -60,6 +65,7 @@ def install():
     '-t nat -A POSTROUTING -s 10.78.0.0/24 -o eth0 -j MASQUERADE']
     for net in ('0.0.0.0/8','10.0.0.0/8','100.64.0.0/10','127.0.0.0/8','169.254.0.0/16','172.16.0.0/12','192.168.0.0/16','198.18.0.0/15','224.0.0.0/3'):
         rules.append('-I FORWARD -i %i -d '+net+' -j DROP')
+    rules=[s.replace('eth0',wan) for s in rules]
     lines=['[Interface]','Address = 10.78.0.1/24','ListenPort = 51821','PrivateKey = '+cmd('wg','genkey')]
     lines+=['PostUp = iptables -w 5 '+s for s in rules]
     lines+=['PostDown = iptables -w 5 '+s.replace('-I ','-D ').replace('-A ','-D ') for s in reversed(rules)]
@@ -80,7 +86,7 @@ ProtectHome=true
 PrivateTmp=true
 [Install]
 WantedBy=multi-user.target
-""")
+""".replace(' wg-quick@wgpilot.service','' if region else ' wg-quick@wgpilot.service'))
     cmd('systemctl','daemon-reload')
     cmd('systemctl','enable','--now','gforce-club.service')
     print('Private code for Gsport profile. Do not share or screenshot.')
@@ -88,7 +94,9 @@ WantedBy=multi-user.target
 
 if __name__=='__main__':
     if sys.argv[1:]==['install']:install()
+    elif sys.argv[1:]==['install-region']:install(region=True)
     elif sys.argv[1:]==['serve']:
         while True:
             sync()
             time.sleep(60)
+

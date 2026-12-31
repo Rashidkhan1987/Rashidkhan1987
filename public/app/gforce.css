@@ -94,3 +94,18 @@ html.gf-modal,html.gf-modal body{overflow:hidden}
 #gf-panel .gf-filters{display:flex;gap:7px;flex-wrap:wrap}
 #gf-panel .gf-filters button{width:auto;min-height:40px;padding:9px 12px;font-size:13px;border-radius:22px;background:#25262a;color:#eee}
 #gf-panel .gf-filters button[aria-pressed=true]{background:#ffd500;color:#111}
+
+
+#gf-panel .gf-regions{display:grid;gap:6px}
+#gf-panel button.gf-region{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:10px;background:#242529;border:1px solid #36373a;border-radius:13px;padding:10px;text-align:left;min-height:64px}
+#gf-panel button.gf-region[aria-pressed=true]{border-color:#ffd500;background:#332d1b}
+#gf-panel button.gf-region[aria-disabled=true]{cursor:default}
+#gf-panel .gf-flag{font-size:25px;text-align:center}
+#gf-panel .gf-region-label,#gf-panel .gf-region-meta{display:grid;gap:4px}
+#gf-panel .gf-region-meta{text-align:right}
+#gf-panel .gf-region strong{font-size:14px;line-height:1.2;letter-spacing:0}
+#gf-panel .gf-region small{color:#c5c5c5;font-size:11px;font-weight:500;line-height:1.2}
+#gf-panel .gf-ping{font-variant-numeric:tabular-nums;color:#ddd}
+#gf-panel .gf-ping-fast{color:#77e3a7}
+#gf-panel .gf-ping-mid{color:#ffd500}
+#gf-panel .gf-ping-slow{color:#ffad99}

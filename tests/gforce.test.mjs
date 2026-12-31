@@ -352,3 +352,70 @@ test('owner deletion removes only the selected VPN client, invalidates links and
  await assert.rejects(call(1,'delete_client',other),VPNError);
  assert.equal((await report()).devices.length,1);
 });
+
+
+test('regional nodes use separate credentials and peer lists; legacy Netherlands profiles remain valid',async()=>{
+ const records=new Map(),token='regional-test',now=Date.now(),pins={nl:'a'.repeat(32),jp:'b'.repeat(32)};
+ const key=n=>Buffer.alloc(32,n).toString('base64');
+ const db={read:async p=>structuredClone(records.get(p)),write:async(p,profile,etag)=>{
+  assert.equal(records.get(p)?.etag,etag);records.set(p,{profile:structuredClone(profile),etag:(etag||0)+1});
+ }};
+ const call=(id,op,args={},secret)=>vpnAction({token,id,owner:1,db,clubPath:'club',body:{action:'vpn',op,...args},secret,now});
+ const report=(region,stats=[])=>call(null,null,{action:'vpn_node',ip:region==='nl'?'192.0.2.1':'192.0.2.2',pub:key(region==='nl'?1:2),stats},'Bearer '+pins[region]);
+ await call(1,'pair',{pin:pins.nl});await report('nl');
+ await assert.rejects(call(2,'pair_region',{region:'jp',pin:pins.jp}),VPNError);
+ await assert.rejects(call(1,'pair_region',{region:'jp',pin:pins.nl}),VPNError);
+ await call(1,'pair_region',{region:'jp',pin:pins.jp});
+ assert.equal((await call(2)).regions.find(r=>r.region==='jp').online,false);
+ let trial=await call(2);
+ await assert.rejects(call(null,null,{action:'vpn_claim',ticket:trial.firstTicket,consent:true,key:key(3),region:'jp'}),VPNError);
+ await report('jp');
+ trial=await call(2);
+ const jp=await call(null,null,{action:'vpn_claim',ticket:trial.firstTicket,consent:true,key:key(3),region:'jp'});
+ assert.equal(jp.endpoint,'192.0.2.2:51821');assert.equal(jp.region,'jp');
+ assert.equal((await report('nl')).devices.length,0);
+ assert.equal((await report('jp')).devices[0].key,key(3));
+ const mine=(await call(2)).mine;
+ const nl=await call(null,null,{action:'vpn_claim',ticket:mine.devices[1].ticket,key:key(4)});
+ assert.equal(nl.endpoint,'192.0.2.1:51821');
+ assert.equal((await report('nl')).devices[0].key,key(4));
+ assert.equal((await report('jp')).devices[0].key,key(3));
+ await report('jp',[{ip:2,key:key(3),rx:3,tx:4,seen:now}]);
+ assert.equal((await call(2)).mine.devices[0].stats.rx,3);
+ assert.equal((await call(2)).mine.devices[1].stats,null);
+ await assert.rejects(call(2,'probe',{region:'jp',probe:'https://vpn.example.com/gforce-ping'}),VPNError);
+ await assert.rejects(call(1,'probe',{region:'jp',probe:'http://vpn.example.com/gforce-ping'}),VPNError);
+ await call(1,'probe',{region:'jp',probe:'https://vpn.example.com/gforce-ping'});
+ assert.equal((await call(2)).regions.find(r=>r.region==='jp').probe,'https://vpn.example.com/gforce-ping');
+ assert.ok(!(await call(2)).regions.some(r=>'hash' in r||'rev' in r));
+ const r=(await call(2)).mine;await call(2,'remove_device',{slot:0,rev:r.rev});
+ assert.equal((await report('jp')).devices.length,0);
+ assert.equal((await report('nl')).devices.length,1);
+});
+
+test('QR-first profile opens QR locally without automatically downloading its private key',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {runInNewContext}=await import('node:vm');
+ const {webcrypto}=await import('node:crypto');
+ const elements={save:{click(){this.clicked=true}},title:{},steps:{},status:{},region:{},'qr-toggle':{},'qr-area':{hidden:true},qr:{getContext(){return {fillRect(){}}}},'platform-step':{}};
+ const w={};let encoded,request,handler;
+ w.GForceQR=class{addData(s){encoded=s}make(){}getModuleCount(){return 21}isDark(){return false}};
+ w.top=w.self=w;
+ await runInNewContext(readFileSync(new URL('../public/app/wireguard.js',import.meta.url),'utf8'),{
+  document:{getElementById:k=>elements[k],addEventListener:(name,fn)=>{handler=fn},hidden:false},
+  window:w,location:{hash:'#test-ticket',search:'?region=jp&method=qr',pathname:'/app/wireguard.html'},URLSearchParams,
+  history:{replaceState(){}},navigator:{userAgent:'Android'},crypto:webcrypto,Blob,
+  URL:{createObjectURL:()=>'blob:local'},atob,btoa,
+  fetch:async(url,opts)=>{request=JSON.parse(opts.body);return {ok:true,json:async()=>({slot:0,region:'jp',ip:'10.78.0.2/32',pub:Buffer.alloc(32,7).toString('base64'),endpoint:'192.0.2.2:51821'})}}
+ });
+ assert.equal(request.region,'jp');
+ assert.equal(elements.save.clicked,undefined);
+ assert.equal(elements['qr-area'].hidden,false);
+ assert.match(encoded,/PrivateKey = /);
+ assert.match(encoded,/Endpoint = 192\.0\.2\.2:51821/);
+ assert.ok(!JSON.stringify(request).includes(encoded.match(/PrivateKey = (.+)/)[1]));
+ elements['qr-toggle'].onclick();
+ assert.equal(elements['qr-area'].hidden,true);
+ assert.equal(elements.qr.width,0);
+ assert.equal(typeof handler,'function');
+});

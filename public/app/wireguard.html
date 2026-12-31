@@ -6,19 +6,19 @@
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark">
 <title>GForce VPN · Gsport Fitness</title>
-<link rel="stylesheet" href="/app/wireguard.css?v=3">
+<link rel="stylesheet" href="/app/wireguard.css?v=4">
 <script defer src="/app/gforce-qr.js"></script>
-<script defer src="/app/wireguard.js?v=6"></script>
+<script defer src="/app/wireguard.js?v=regions1"></script>
 </head>
 <body>
 <main>
 <header><b>GF</b> GForce VPN</header>
 <section>
-<small>АМСТЕРДАМ · WIREGUARD</small>
+<small id="region">GFORCE · WIREGUARD</small>
 <h1 id="title">Готовим профиль…</h1>
 <p id="status" role="status">Ключ создаётся на этом устройстве.</p>
 <button id="qr-toggle" hidden>Показать QR-код</button>
-<a hidden id="save" download="GForce.conf">Скачать профиль ещё раз</a>
+<a hidden id="save" download="GForce.conf">Скачать профиль (.conf)</a>
 <div id="qr-area" hidden>
 <canvas id="qr" aria-label="Личный профиль WireGuard"></canvas>
 <p>На другом устройстве открой WireGuard → «+» → сканирование QR-кода. Код содержит личный ключ. Не пересылай его и не используй один профиль на двух устройствах.</p>
@@ -49,4 +49,5 @@
 </main>
 </body>
 </html>
+
 

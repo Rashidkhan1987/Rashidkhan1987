@@ -5,7 +5,76 @@
  const body=document.getElementById('gf-body'),note=document.getElementById('gf-note');
  let pending=false,opened=false,stopRemaining=null;
  const clearRemaining=()=>{stopRemaining?.();stopRemaining=null};
- let page='clients',focusReturn,filter='all',query='',readThrough=0;
+ let page='clients',focusReturn,filter='all',query='',readThrough=0,selectedRegion=null;
+ const places={jp:['🇯🇵','Япония','Токио'],nl:['🇳🇱','Нидерланды','Амстердам'],sg:['🇸🇬','Сингапур','Сингапур'],de:['🇩🇪','Германия','Франкфурт']};
+ const country=region=>places[region]?.[1]||places.nl[1];
+ const usable=v=>(v.regions||[{region:'nl',online:v.online}]).find(r=>r.region===selectedRegion&&r.online);
+ function measure(box,region){
+  if(!region.online){box.textContent='—';return}
+  if(!region.probe){box.textContent='Пинг —';box.title='HTTPS-проверка ещё не настроена';return}
+  box.textContent='…';
+  const run=async()=>{
+   const start=performance.now(),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3500);
+   try{
+    const response=await fetch(region.probe,{mode:'cors',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal});
+    if(!response.ok||await response.text()!=='GForce')throw Error();
+    const ms=Math.round(performance.now()-start);
+    return ms;
+   }finally{clearTimeout(timer)}
+  };
+  (async()=>{
+   try{
+    await run(); // warm up DNS/TLS, then measure two real HTTPS round trips
+    const samples=await Promise.allSettled([run(),run()]);
+    const times=samples.filter(r=>r.status==='fulfilled').map(r=>r.value).sort((a,b)=>a-b);
+    if(!box.isConnected)return;
+    if(!times.length)throw Error();
+    const ms=times.length===2?Math.round((times[0]+times[1])/2):times[0];
+    box.textContent=ms+' мс';box.classList.add(ms<100?'gf-ping-fast':ms<200?'gf-ping-mid':'gf-ping-slow');
+   }catch{if(box.isConnected)box.textContent='Нет замера'}
+  })();
+ }
+ function regions(v,parent=body){
+  const box=card('Локации VPN',parent),rows=add(box,'div','','gf-regions');
+  const all=v.regions||[{region:'nl',online:v.online,paired:true}];
+  if(!all.some(r=>r.region===selectedRegion&&r.online))selectedRegion=all.find(r=>r.online)?.region||null;
+  const controls=[];
+  for(const region of all){
+   const [flag,name,city]=places[region.region]||places.nl;
+   const row=button(rows,'',()=>{
+    if(!region.online||v.admin)return;
+    selectedRegion=region.region;
+    for(const [r,b] of controls)b.setAttribute('aria-pressed',String(r.region===selectedRegion));
+   },'gf-region');
+   controls.push([region,row]);
+   row.setAttribute('aria-pressed',String(!v.admin&&region.region===selectedRegion&&region.online));
+   row.setAttribute('aria-disabled',String(!region.online||v.admin));
+   add(row,'span',flag,'gf-flag');
+   const label=add(row,'span','','gf-region-label');add(label,'strong',name);add(label,'small',city);
+   const meta=add(row,'span','','gf-region-meta');
+   const ping=add(meta,'strong','','gf-ping');
+   measure(ping,region);
+   add(meta,'small',region.online?'Доступен':region.paired?'Нет связи':'Не подключён');
+  }
+  if(!v.admin)add(box,'p','Выбери страну перед созданием профиля. Задержка — HTTPS-замер с этого устройства, не ICMP.','gf-fine');
+  else add(box,'p','Задержка измеряется с твоего устройства. Для замера нужен HTTPS endpoint на сервере.','gf-fine');
+  return box;
+ }
+ function regionAdmin(v,parent){
+  for(const r of v.regions||[]){
+   if(r.region==='nl'&&!r.paired)continue;
+   const box=fold(country(r.region)+' · '+(r.online?'на связи':r.paired?'нет связи':'не подключён'),parent);
+   if(!r.paired){
+    const i=input(box,'Отдельный код сервера',true);
+    button(box,'Связать сервер',()=>send('pair_region',{region:r.region,pin:i.value.trim()}),'gf-primary');
+   }else{
+    if(r.online)add(box,'p','Отчёт · '+time(r.at));
+    const i=input(box,'HTTPS-адрес для пинга');i.maxLength=250;i.placeholder='https://vpn.example.com/gforce-ping';i.value=r.probe||'';
+    button(box,'Сохранить адрес пинга',()=>send('probe',{region:r.region,probe:i.value.trim()}));
+    if(r.region!=='nl'&&!r.online)button(box,'Сбросить привязку',()=>{if(window.confirm('Сбросить привязку '+country(r.region)+'?'))send('reset_region',{region:r.region,rev:r.rev})},'gf-danger');
+   }
+  }
+ }
  let followUp,watchClient=false,checks=0,lastResumeAt=0;
  const recentPeer=(d,v)=>!!(v.online&&d.stats?.seen&&Math.abs(v.now-d.stats.seen)<180000);
  function stopCheck(){
@@ -268,6 +337,8 @@
   }
   const server=panes.server.content,list=panes.clients.content;
   const journal=business(v,panes.money.content);
+  regions(v,server);
+  regionAdmin(v,server);
   if(!v.paired){
    const box=card('Связать сервер',server);
    add(box,'p','Введи секретный код из консоли сервера в Амстердаме. Никому не пересылай его.');
@@ -282,7 +353,7 @@
    button(auto,v.auto?'Приостановить автовыдачу':'Включить автовыдачу',()=>send('auto',{enabled:!v.auto,rev:v.rev}));
   }
   if(v.online){
-   const info=card('WireGuard · Амстердам',server);
+   const info=card('WireGuard · Все серверы',server);
    add(info,'p','Последний отчёт · '+time(v.at));
    add(info,'p','Устройств · '+peers.length+' / За 3 минуты на связи · '+peers.filter(d=>d.stats.seen&&v.now-d.stats.seen<180000).length);
    add(info,'p','Трафик · '+(peers.reduce((n,d)=>n+d.stats.tx+d.stats.rx,0)/1048576).toFixed(1)+' МиБ по текущим счётчикам');
@@ -349,7 +420,7 @@
    },'gf-primary');
    add(box,'p',r.pending?'Заявка от '+time(r.created):describe(r,v));
    for(const d of r.devices.filter(d=>d.configured)){
-    add(box,'p','Устройство '+(d.slot+1));counts(box,d.stats);
+    add(box,'p','Устройство '+(d.slot+1)+' · '+country(d.region));counts(box,d.stats);
    }
    if(!r.eligible)add(box,'p','Профиль клуба неактивен');
    if(r.lastTransfer)add(box,'p','Последнее подтверждение · '+time(r.lastTransfer.at)+' · '+rub(r.lastTransfer.amount)+' · '+r.lastTransfer.months+' мес.');
@@ -392,9 +463,11 @@
   add(el,'summary',title);
   return add(el,'div','','gf-inner');
  }
- function launch(ticket){
+ function launch(ticket,method='file',region=selectedRegion){
   const url=new URL('/app/wireguard.html',location.origin);
   url.hash=ticket;
+  if(region)url.searchParams.set('region',region);
+  if(method==='qr')url.searchParams.set('method','qr');
   try{
    tg.openLink(url.href);opened=true;
    note.textContent='После импорта включи профиль в WireGuard.';
@@ -410,15 +483,19 @@
    installLinks(true);
    const first=card('2 · Получи профиль');
    const expires=Date.now()+v.firstExpires-v.now;
-   const go=button(first,'Подключить бесплатно на 3 дня',()=>{
+   const launchFirst=method=>{
     if(Date.now()>=expires){send();return}
-    if(launch(v.firstTicket)){
-     go.disabled=true;
-     go.textContent='Открываем профиль…';
-     setTimeout(()=>{if(go.isConnected){go.disabled=false;go.textContent='Проверить профиль';go.onclick=()=>send()}},4000);
+    if(!usable(v)){note.textContent='Выбери доступную локацию.';return}
+    if(launch(v.firstTicket,method)){
+     for(const b of methods.querySelectorAll('button'))b.disabled=true;
+     note.textContent='Открываем профиль. После импорта вернись и обнови раздел.';
+     setTimeout(()=>{if(methods.isConnected)send()},4000);
     }
-   },'gf-primary');
-   add(first,'p','Файл с настройками скачается автоматически. Один пробный период, без списаний.');
+   };
+   const methods=add(first,'div','','gf-grid');
+   button(methods,'Подключить · файл',()=>launchFirst('file'),'gf-primary');
+   button(methods,'Подключить · QR',()=>launchFirst('qr'));
+   add(first,'p','3 дня бесплатно. QR — для сканирования с другого экрана. Один пробный период, без списаний.');
    add(first,'p','Нажимая кнопку, ты соглашаешься на хранение имени Telegram, кода профиля, публичного ключа и статистики. Их увидит администратор.','gf-fine');
    guide();
    if(r)button(first,'Отменить заявку',()=>send('cancel',{rev:r.rev}));
@@ -467,16 +544,16 @@
  function guide(){
   const box=card('3 · Включи WireGuard');
   add(box,'p',ios?'В окне файла нажми «Поделиться» → «Сохранить в Файлы».':android?'Файл профиля появится в «Загрузках».':'Сохрани файл или отсканируй QR-код с другого экрана.');
-  add(box,'p','WireGuard → «+» → импорт из файла → включи GForce. Разреши VPN при первом запуске.');
+  add(box,'p','WireGuard → «+» → импорт из файла или сканирование QR → включи GForce. Разреши VPN при первом запуске.');
  }
  function deviceCard(r,d,v){
   const n=d.slot+1;
   const extra=!d.configured&&r.devices.some(x=>x.configured);
-  const box=(extra?fold:card)(d.configured?'Устройство '+n:!r.devices.some(x=>x.configured)?'2 · Скачай профиль':'Добавить устройство');
+  const box=(extra?fold:card)(d.configured?'Устройство '+n+' · '+country(d.region):!r.devices.some(x=>x.configured)?'2 · Скачай профиль':'Добавить устройство');
   if(d.configured){
    const recent=d.stats?.seen&&v.now-d.stats.seen<180000;
    if(recent)add(box,'span','● Недавнее соединение','gf-recent');
-   const hint=!v.online?'Нет свежих данных сервера. Повтори проверку позже.':!d.stats?'Профиль создан. Если прошло больше двух минут, обнови данные.':!d.stats.seen?'Включи GForce в WireGuard. Если профиль уже включён, попробуй другую сеть.':!recent?'Давно не было связи. Открой сайт с включённым VPN и обнови данные через минуту.':'Сервер недавно получил сигнал от устройства. Доступ к сайтам проверяется на самом устройстве.';
+   const hint=!(d.online??v.online)?'Нет свежих данных сервера. Повтори проверку позже.':!d.stats?'Профиль создан. Если прошло больше двух минут, обнови данные.':!d.stats.seen?'Включи GForce в WireGuard. Если профиль уже включён, попробуй другую сеть.':!recent?'Давно не было связи. Открой сайт с включённым VPN и обнови данные через минуту.':'Сервер недавно получил сигнал от устройства. Доступ к сайтам проверяется на самом устройстве.';
    add(box,'p',hint);
    button(box,'Обновить статус',()=>send());
    const help=fold('VPN включён, но интернет не работает',box);
@@ -487,12 +564,16 @@
   const controls=d.configured?fold('Управление устройством',box):box;
   if(d.configured)counts(controls,d.stats);
   if(d.ticket){
-   const open=()=>{
+   const open=method=>{
     if(Date.now()>=Number(d.ticket.split('.')[3])){note.textContent='Обнови раздел для новой ссылки.';return}
-    if(d.configured&&!window.confirm('Заменить профиль устройства '+n+'? Старый перестанет работать.'))return;
-    launch(d.ticket);
+    if(!usable(v)){note.textContent='Выбери доступную локацию.';return}
+    if(d.configured&&!window.confirm('Заменить профиль устройства '+n+' на '+country(selectedRegion)+'? Старый перестанет работать.'))return;
+    launch(d.ticket,method);
    };
-   button(controls,d.configured?'Заменить профиль':r.devices.some(x=>x.configured)?'Добавить устройство '+n:'Скачать профиль',open,d.configured?'':'gf-primary');
+   const methods=add(controls,'div','','gf-grid');
+   button(methods,d.configured?'Заменить · файл':'Скачать файл',()=>open('file'),d.configured?'':'gf-primary');
+   button(methods,d.configured?'Заменить · QR':'Получить QR',()=>open('qr'));
+   if(d.configured)add(controls,'p','При смене страны создаётся новый профиль; старый отключается. Для резервной страны используй свободное устройство.','gf-fine');
    if(!d.configured)add(box,'p','Ссылка действует 5 минут. Не пересылай её, файл или QR-код.');
   }
   if(d.configured)button(controls,'Отключить устройство '+n,()=>{
@@ -504,12 +585,12 @@
   const r=v.mine;
   const recent=r?.devices?.some(d=>recentPeer(d,v));
   const hero=add(body,'div','','gf-city');
-  add(hero,'span',v.admin?'Администратор':'Нидерланды · WireGuard','gf-eyebrow');
-  add(hero,'strong','Амстердам');
+  add(hero,'span',v.admin?'Администратор':'WireGuard · GForce','gf-eyebrow');
+  add(hero,'strong','GForce VPN');
   const status=!v.online?'Сервер недоступен':v.admin?'Сервер на связи':recent?'Недавнее соединение':r?.granted&&r.devices.some(d=>d.configured)?'Нет недавней связи':r?.granted?'Доступ выдан':r?.pending?'Заявка отправлена':r?'Срок истёк':v.auto?'3 дня бесплатно':'По заявке';
   add(hero,'span',status,'gf-badge'+(v.online&&(v.admin||recent)?' live':''));
   if(!v.online)add(body,'p','Нет свежих данных. Новые подключения временно приостановлены.');
-  if(v.admin)admin(v);else{client(v);shop(v)}
+  if(v.admin)admin(v);else{regions(v);client(v);shop(v)}
  }
  function installLinks(step=false,parent=body){
   const box=(step?card:fold)(step?'1 · Установи WireGuard':'Скачать WireGuard',parent);
@@ -559,4 +640,5 @@
  window.addEventListener?.('pageshow',resumeVPN);
 
 })();
+
 
