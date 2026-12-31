@@ -67,13 +67,13 @@ test('owner QR button opens a new QR, chooses the online region and has same-pho
  assert.ok(start>=0&&end>start);
  const btns=[],opens=[];
  const render=runInNewContext('let myRegion=null;'+source.slice(start,end)+'\nmyVPN;',{
-  card:()=>({}),add:()=>({setAttribute(){}}),
+  card:()=>({classList:{add(){}}}),add:()=>({setAttribute(){}}),
   button:(parent,text,fn)=>btns.push({text,fn}),country:r=>r,Date,
   note:{},launch:(...args)=>opens.push(args),window:{confirm:()=>true}
  });
  assert.match(source,/if\(v\.admin\)\{myVPN\(v\);admin\(v\)\}/);
  render({regions:[{region:'nl',online:true},{region:'jp',online:false}],ownerFirstTicket:'test-ticket',ownerFirstExpires:Date.now()+300000,now:Date.now()});
  btns.find(b=>b.text==='Получить мой QR').fn();
- btns.find(b=>b.text==='Скачать мой профиль (.conf)').fn();
+ btns.find(b=>b.text==='Скачать .conf').fn();
  assert.deepEqual(opens,[['test-ticket','qr','nl'],['test-ticket','file','nl']]);
 });

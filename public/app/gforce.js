@@ -322,8 +322,8 @@
   },'gf-primary');
  }
  function myVPN(v){
-  const box=card('Мой VPN');
-  add(box,'p','Личный бессрочный доступ · без оплаты.');
+  const box=card('Мой VPN');box.classList.add('gf-personal');
+  add(box,'span','Бессрочно · бесплатно','gf-personal-plan');
   const available=(v.regions||[]).filter(r=>r.online);
   if(!available.some(r=>r.region===myRegion))myRegion=available.find(r=>r.region==='nl')?.region||available[0]?.region||null;
   if(available.length){
@@ -340,8 +340,9 @@
    launch(ticket,method,myRegion);
   };
   const methods=(parent,ticket,expiry,replace=false)=>{
-   button(parent,replace?'Заменить QR':'Получить мой QR',()=>open(ticket,'qr',expiry,replace),'gf-primary');
-   button(parent,replace?'Заменить · файл':'Скачать мой профиль (.conf)',()=>open(ticket,'file',expiry,replace));
+   const row=add(parent,'div','','gf-grid gf-personal-actions');
+   button(row,replace?'Заменить QR':'Получить мой QR',()=>open(ticket,'qr',expiry,replace),'gf-primary');
+   button(row,replace?'Заменить · файл':'Скачать .conf',()=>open(ticket,'file',expiry,replace));
   };
   if(v.ownerFirstTicket&&available.length)methods(box,v.ownerFirstTicket,Date.now()+v.ownerFirstExpires-v.now);
   if(v.myVPN){
@@ -359,7 +360,7 @@
     },'gf-danger');
    }
   }
-  add(box,'p','QR сканируй с другого экрана. На этом телефоне открой скачанный .conf в SakhVPN. Старый профиль wgpilot не меняется.','gf-fine');
+  add(box,'p','QR — с другого экрана, .conf — на этом телефоне. Не пересылай личный профиль.','gf-fine');
  }
  function admin(v){
   const online=r=>r.devices.some(d=>recentPeer(d,v));
@@ -408,7 +409,6 @@
    add(info,'p','Устройств · '+peers.length+' / За 3 минуты на связи · '+peers.filter(d=>d.stats.seen&&v.now-d.stats.seen<180000).length);
    add(info,'p','Трафик · '+(peers.reduce((n,d)=>n+d.stats.tx+d.stats.rx,0)/1048576).toFixed(1)+' МиБ по текущим счётчикам');
   }
-  installLinks(false,server);
   choose(v.paired?page:'server');
   const items=new Map();
   const storageKey='gforce-read-v1';
@@ -530,8 +530,7 @@
   if(r&&!v.allowed&&!r.pending){add(card('Доступ приостановлен'),'p','Обратись к администратору для проверки старого профиля.');return}
   const used=r?.devices?.filter(d=>d.configured)||[];
   if((!r||r.pending)&&v.firstTicket){
-   installLinks(true);
-   const first=card('2 · Получи профиль');
+   const first=card('Получи профиль');
    const expires=Date.now()+v.firstExpires-v.now;
    const launchFirst=method=>{
     if(Date.now()>=expires){send();return}
@@ -565,7 +564,6 @@
    return;
   }
   if(r.granted){
-   if(!used.length)installLinks(true);
    for(const d of used)deviceCard(r,d,v);
    const next=r.devices.find(d=>!d.configured);
    if(next&&v.online)deviceCard(r,next,v);
@@ -589,10 +587,9 @@
     if(r.notify)add(box,'p','Напоминания включены. Разреши боту писать тебе в Telegram.');
    }
   }
-  if(r.granted&&used.length)installLinks();
  }
  function guide(){
-  const box=card('3 · Подключи VPN');
+  const box=card('Подключи VPN');
   add(box,'p',ios?'В окне файла нажми «Поделиться» → «Сохранить в Файлы».':android?'Файл профиля появится в «Загрузках».':'Сохрани файл или отсканируй QR-код с другого экрана.');
   add(box,'p',ios?'WireGuard → «+» → импорт файла или QR → включи GForce.': 'SakhVPN → «Добавить профиль» → импорт .conf или сканирование QR → «Подключить». WireGuard также поддерживается.');
   add(box,'p','Разреши VPN при первом запуске. Используй профиль только на одном устройстве.');
@@ -600,7 +597,7 @@
  function deviceCard(r,d,v){
   const n=d.slot+1;
   const extra=!d.configured&&r.devices.some(x=>x.configured);
-  const box=(extra?fold:card)(d.configured?'Устройство '+n+' · '+country(d.region):!r.devices.some(x=>x.configured)?'2 · Скачай профиль':'Добавить устройство');
+  const box=(extra?fold:card)(d.configured?'Устройство '+n+' · '+country(d.region):!r.devices.some(x=>x.configured)?'Скачай профиль':'Добавить устройство');
   if(d.configured){
    const recent=d.stats?.seen&&v.now-d.stats.seen<180000;
    if(recent)add(box,'span','● Недавнее соединение','gf-recent');
@@ -635,38 +632,32 @@
   clearRemaining();body.replaceChildren();
   const r=v.mine;
   const recent=r?.devices?.some(d=>recentPeer(d,v));
-  const hero=add(body,'div','','gf-city');
-  add(hero,'span',v.admin?'Администратор':'WireGuard · GForce','gf-eyebrow');
-  add(hero,'strong','GForce VPN');
+  const hero=add(body,'div','','gf-status-line');
+  add(hero,'span',v.admin?'Администратор':'Доступ','gf-role');
   const status=!v.online?'Сервер недоступен':v.admin?'Сервер на связи':recent?'Недавнее соединение':r?.granted&&r.devices.some(d=>d.configured)?'Нет недавней связи':r?.granted?'Доступ выдан':r?.pending?'Заявка отправлена':r?'Срок истёк':v.auto?'3 дня бесплатно':'По заявке';
   add(hero,'span',status,'gf-badge'+(v.online&&(v.admin||recent)?' live':''));
   if(!v.online)add(body,'p','Нет свежих данных. Новые подключения временно приостановлены.');
-  if(!ios)downloadSakhVPN();
+  downloadClients();
   if(v.admin){myVPN(v);admin(v)}else{regions(v);client(v);shop(v)}
  }
- function downloadSakhVPN(){
-  const box=card('SakhVPN · Android');
-  add(box,'p','Пинг серверов, выбор страны, импорт профиля по QR или из файла.');
-  const row=add(box,'div','','gf-stores');
-  const a=add(row,'a','Скачать SakhVPN APK','gf-choice gf-apk');
-  const url=new URL('/downloads/SakhVPN-0.1.0-beta.apk',location.origin).href;
-  a.href=url;a.download='SakhVPN-0.1.0-beta.apk';a.target='_blank';a.rel='noopener noreferrer';
-  add(a,'span','0.1.0 beta · 15,4 МБ · Android 8+');
-  a.onclick=e=>{if(typeof tg?.openLink==='function'){try{tg.openLink(url);e.preventDefault()}catch{}}};
-  add(box,'p','Тестовая версия. После установки отключи старый WireGuard и импортируй свой профиль GForce. Приложение пока не выдаёт новые подписки.','gf-fine');
- }
- function installLinks(step=false,parent=body){
-  const box=(step?card:fold)(step?(ios?'1 · Установи WireGuard':'1 · Выбери VPN-клиент'):'Скачать WireGuard',parent);
-  const row=add(box,'div','','gf-stores');
-  for(const [name,device,url] of [['App Store','iPhone и iPad','https://apps.apple.com/app/wireguard/id1441195209'],['Google Play','Android','https://play.google.com/store/apps/details?id=com.wireguard.android']]){
-   if(step&&((ios&&name!=='App Store')||(android&&name!=='Google Play')))continue;
-   const a=add(row,'a',name);
-   if((ios&&name==='App Store')||(android&&name==='Google Play'))a.className='gf-choice';
+ function downloadClients(){
+  const box=card('Приложения VPN');box.classList.add('gf-apps');
+  const link=(parent,title,detail,url,cls='',filename)=>{
+   const a=add(parent,'a','',cls);
+   add(a,'strong',title);if(detail)add(a,'span',detail);
    a.href=url;a.target='_blank';a.rel='noopener noreferrer';
-   add(a,'span',device+' ↗');
+   if(filename)a.download=filename;
    a.onclick=e=>{if(typeof tg?.openLink==='function'){try{tg.openLink(url);e.preventDefault()}catch{}}};
+   return a;
+  };
+  if(!ios){
+   const filename='SakhVPN-0.1.0-beta.apk';
+   link(box,'SakhVPN · beta','Скачать APK ↓',new URL('/downloads/'+filename,location.origin).href,'gf-sakh-download',filename);
   }
-  
+  add(box,'span','WireGuard','gf-client-label');
+  const row=add(box,'div','','gf-store-grid');
+  link(row,'Google Play','Android','https://play.google.com/store/apps/details?id=com.wireguard.android','gf-store-link');
+  link(row,'App Store','iPhone / iPad','https://apps.apple.com/app/wireguard/id1441195209','gf-store-link');
  }
  async function send(op='view',extra={},retries=op==='view'?2:0){
   if(pending)return;
