@@ -1,13 +1,24 @@
 'use strict';
 let soc=null,socTab='inbox',socRoom=null,socBusy=false,socGeneration=0,socReply=null,socPoll=null,socMediaUrls=[],socRecording=null,socRoomView=null,socTarget=null,socBackgroundBusy=false,socRequestVersion=0;
 const isSocial=()=>tab==='social';
-function socialChrome(title,{back=false,add=false,room=false}={}){
+function socialChrome(title,{back=true,add=false,room=false}={}){
  $('social-title').textContent=title;$('social-back').hidden=!back;$('social-new').hidden=!add;
  $('social-new').textContent='✎';$('social-new').setAttribute('aria-label','Новый чат');
  document.body.classList.toggle('soc-in-room',room);
 }
-function exitSocial(){clearInterval(socPoll);socPoll=null;socGeneration++;socRequestVersion++;socRoom=null;socRoomView=null;socReply=null;stopSocRecording();releaseSocMedia();document.body.classList.remove('soc-active','soc-in-room');socRoot().replaceChildren()}
-function enterSocial(){exitSocial();document.body.classList.add('soc-active');socTab='settings';socialChrome('Профиль сообщества',{back:true});loadSocial()}
+function exitSocial(preserveTarget=false){
+ clearInterval(socPoll);socPoll=null;socGeneration++;socRequestVersion++;socRoom=null;socRoomView=null;socReply=null;
+ if(!preserveTarget)socTarget=null;
+ // Remove navigation classes even if an optional media cleanup fails.
+ document.body.classList.remove('soc-active','soc-in-room');socRoot().replaceChildren();
+ try{stopSocRecording()}catch{}try{releaseSocMedia()}catch{}
+}
+function enterSocial(from){
+ exitSocial(true);
+ // Route through the common data-tab handler, not a separate late listener.
+ $('social-back').dataset.tab=socTarget?.story||from==='home'?'home':'profile';
+ document.body.classList.add('soc-active');socTab='settings';socialChrome('Профиль сообщества',{back:true});loadSocial()
+}
 
 async function refreshSocialState(){const out=await socRequest('state',{},()=>{},true);if(out&&isSocial()){const before=JSON.stringify(soc);soc=out;if(!socRoom&&before!==JSON.stringify(out)&&socTab!=='settings'&&!document.activeElement?.matches('input,textarea'))renderSocial()}}
 function releaseSocMedia(){for(const url of socMediaUrls)URL.revokeObjectURL(url);socMediaUrls=[]}
@@ -16,20 +27,22 @@ function stopSocRecording(){if(socRecording){socRecording.cancel=true;try{socRec
 const socStatus=t=>{$('social-status').textContent=t||''};
 const socRoot=()=>$('social-content');
 async function socRequest(action,fields={},onError=socStatus,background=false){
+ const generation=socGeneration;if(!isSocial())return null;
  if(!tg?.initData){if(!background)onError('Открой приложение заново из Telegram.');return null;}
  if(background){if(socBusy||socBackgroundBusy)return null;socBackgroundBusy=true}
  else{
   if(socBusy){if(!['state','delete'].includes(action)){onError('Подожди завершения предыдущего запроса.');return null}for(let i=0;i<80&&socBusy;i++)await new Promise(r=>setTimeout(r,100));if(socBusy){onError('Соединение занято. Попробуй ещё раз.');return null}}
+  if(generation!==socGeneration||!isSocial())return null;
   socBusy=true;socRequestVersion++;socStatus('');
  }
  const version=socRequestVersion;
  try{
   const r=await appFetch('/api/social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,action,...fields}),cache:'no-store'},background?12000:65000),out=await r.json();
-  // A new tap/navigation invalidates an older background response.
-  if(background&&(version!==socRequestVersion||socBusy||!isSocial()))return null;
+  // A navigation invalidates all older responses, even foreground requests.
+  if(generation!==socGeneration||version!==socRequestVersion||!isSocial()||background&&socBusy)return null;
   if(!r.ok){if(r.status===401||r.status===403&&action==='state'){soc=null;socRoot().replaceChildren();socStatus(out.error||'Открой приложение заново из Telegram.')}throw Error(out.error||'Ошибка соединения');}
   return out;
- }catch(e){if(!background)onError(e.message||'Нет соединения. Попробуй ещё раз.');return null}
+ }catch(e){if(!background&&generation===socGeneration&&version===socRequestVersion&&isSocial())onError(e.message||'Нет соединения. Попробуй ещё раз.');return null}
  finally{if(background)socBackgroundBusy=false;else socBusy=false}
 }
 async function loadSocial(){
@@ -163,7 +176,7 @@ async function recordSocVoice(v){
 }
 async function renderSocialRoom(prefill=''){
  if(!socRoom)return;const room=socRoom,root=socRoot();socRoomView=null;stopSocRecording();releaseSocMedia();root.replaceChildren();const feed=room.room==='feed';
- socialChrome(room.title,{back:!feed,add:feed,room:!feed});
+ socialChrome(room.title,{back:true,add:feed,room:!feed});
  if(room.peer){const menu=el('details',undefined,'chat-room-menu');menu.append(el('summary','⋯'),socialButton('Заблокировать',()=>journalConfirm('Закрыть личный чат и скрыть публикации?',()=>socMut('block',{peer:room.peer},async()=>{socRoom=null;socRoomView=null;await loadSocial()})),'text-button'));root.append(menu)}
  const list=el('div',undefined,feed?'feed-list':'social-messages');list.append(el('p','Загрузка…','muted'));
  const form=el('form',undefined,'social-composer'),reply=el('div',undefined,'soc-reply'),row=el('div',undefined,'social-compose'),input=el('textarea');reply.hidden=true;input.placeholder=feed?'Что нового?':'Сообщение';input.value=prefill;input.maxLength=700;input.rows=1;input.setAttribute('aria-label','Сообщение');
@@ -191,7 +204,6 @@ async function renderSocialRoom(prefill=''){
  if(selected)journalConfirm('Отправить файл? Подтверди, что у тебя есть право поделиться им.',transmit);else await transmit()});
  await refreshSocialRoom()
 }
-$('social-back').addEventListener('click',()=>{const destination=socTarget?.story?'home':'profile';socTarget=null;selectTab(destination)});
 $('social-new').addEventListener('click',()=>{if(soc?.profile)switchSocial('people')});
 $('social-refresh').addEventListener('click',()=>socRoomView?refreshSocialRoom():loadSocial());
 $('social-profile-link').addEventListener('click',()=>{socTarget={settings:true};selectTab('social')});
