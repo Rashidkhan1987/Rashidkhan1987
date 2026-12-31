@@ -19,6 +19,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
       - name: Install Android SDK
         run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
       - name: Compile, unit test and package
@@ -27,7 +29,7 @@ jobs:
       - name: Verify APK signature and name
         run: |
           APK=sakhvpn/app/build/outputs/apk/debug/app-debug.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           mkdir -p dist
           cp "$APK" dist/SakhVPN-0.1.0-beta.apk
           (cd dist && sha256sum SakhVPN-0.1.0-beta.apk > SHA256SUMS.txt)
