@@ -4,3 +4,7 @@ local.properties
 *.jks
 *.keystore
 *.conf
+*.p12
+*.pfx
+*.password
+keystore.properties

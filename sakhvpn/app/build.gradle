@@ -6,17 +6,34 @@ android {
         applicationId 'com.gsport.sakhvpn'
         minSdk 26
         targetSdk 35
-        versionCode 2
-        versionName '0.1.1'
+        versionCode 3
+        versionName '0.1.2'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
         coreLibraryDesugaringEnabled true
     }
+    // Credentials are injected only by the release workflow; never commit a keystore.
+    def signingPath = System.getenv('SAKHVPN_KEYSTORE_PATH')
+    def signingPassword = System.getenv('SAKHVPN_STORE_PASSWORD')
+    if (signingPath && signingPassword) {
+        signingConfigs {
+            release {
+                storeFile file(signingPath)
+                storePassword signingPassword
+                keyAlias 'sakhvpn'
+                keyPassword signingPassword
+                storeType 'PKCS12'
+            }
+        }
+    }
     buildTypes {
         debug { minifyEnabled false }
-        release { minifyEnabled false }
+        release {
+            minifyEnabled false
+            if (signingPath && signingPassword) signingConfig signingConfigs.release
+        }
     }
     packaging {
         resources { excludes += ['META-INF/DEPENDENCIES', 'META-INF/LICENSE.md', 'META-INF/NOTICE.md'] }

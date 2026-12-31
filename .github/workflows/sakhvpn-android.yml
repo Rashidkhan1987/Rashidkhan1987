@@ -1,4 +1,4 @@
-name: SakhVPN Android beta
+name: SakhVPN Android signed release
 on:
   push:
     branches: ['sakhvpn-android']
@@ -23,19 +23,44 @@ jobs:
         uses: android-actions/setup-android@v4
       - name: Install Android SDK
         run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
-      - name: Compile, unit test and package
+      - name: Test and build release without creating a temporary signing key
         working-directory: sakhvpn
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
-      - name: Verify APK signature and name
+        env:
+          SAKHVPN_KEYSTORE_BASE64: ${{ secrets.SAKHVPN_KEYSTORE_BASE64 }}
+          SAKHVPN_STORE_PASSWORD: ${{ secrets.SAKHVPN_STORE_PASSWORD }}
+          SAKHVPN_CERT_SHA256: ${{ secrets.SAKHVPN_CERT_SHA256 }}
         run: |
-          APK=sakhvpn/app/build/outputs/apk/debug/app-debug.apk
-          "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
-          mkdir -p dist
-          cp "$APK" dist/SakhVPN-0.1.1-beta.apk
-          (cd dist && sha256sum SakhVPN-0.1.1-beta.apk > SHA256SUMS.txt)
+          set -euo pipefail
+          if [ -z "$SAKHVPN_KEYSTORE_BASE64" ] || [ -z "$SAKHVPN_STORE_PASSWORD" ] || [ -z "$SAKHVPN_CERT_SHA256" ]; then
+            echo "::error::Permanent signing secrets are required. No APK was signed or staged."
+            exit 1
+          fi
+          umask 077
+          key_dir="$(mktemp -d)"
+          trap 'rm -rf -- "$key_dir"' EXIT
+          export SAKHVPN_KEYSTORE_PATH="$key_dir/sakhvpn.p12"
+          printf '%s' "$SAKHVPN_KEYSTORE_BASE64" | base64 --decode > "$SAKHVPN_KEYSTORE_PATH"
+          unset SAKHVPN_KEYSTORE_BASE64
+          expected="$(printf '%s' "$SAKHVPN_CERT_SHA256" | tr 'A-F' 'a-f')"
+          [[ "$expected" =~ ^[a-f0-9]{64}$ ]]
+          if [ -f SIGNING_CERT_SHA256.txt ]; then
+            test "$(tr -d '[:space:]' < SIGNING_CERT_SHA256.txt)" = "$expected"
+          fi
+          actual="$(keytool -exportcert -alias sakhvpn -keystore "$SAKHVPN_KEYSTORE_PATH" -storepass:env SAKHVPN_STORE_PASSWORD | sha256sum | cut -d' ' -f1)"
+          test "$actual" = "$expected"
+          gradle --no-daemon :app:testReleaseUnitTest :app:assembleRelease
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -s "$APK"
+          cert_output="$("${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK")"
+          printf '%s\n' "$cert_output"
+          actual="$(printf '%s\n' "$cert_output" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          test "$actual" = "$expected"
+          mkdir -p ../dist
+          cp "$APK" ../dist/SakhVPN-0.1.2.apk
+          (cd ../dist && sha256sum SakhVPN-0.1.2.apk > SHA256SUMS.txt && printf '%s\n' "$actual" > CERT_SHA256.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: SakhVPN-Android-beta
+          name: SakhVPN-Android-signed
           path: dist/
           retention-days: 30
           if-no-files-found: error
@@ -53,9 +78,9 @@ jobs:
           ref: sakhvpn-android
       - uses: actions/download-artifact@v4
         with:
-          name: SakhVPN-Android-beta
+          name: SakhVPN-Android-signed
           path: /tmp/sakhvpn-dist
-      - name: Stage verified APK for web distribution
+      - name: Stage verified signed APK for web distribution
         env:
           BUILT_SHA: ${{ github.sha }}
         run: |
@@ -63,10 +88,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "$BUILT_SHA"
           (cd /tmp/sakhvpn-dist && sha256sum -c SHA256SUMS.txt)
           mkdir -p public/downloads
-          cp /tmp/sakhvpn-dist/SakhVPN-0.1.1-beta.apk public/downloads/
+          test ! -e public/downloads/SakhVPN-0.1.2.apk
+          cp /tmp/sakhvpn-dist/SakhVPN-0.1.2.apk public/downloads/
+          cp /tmp/sakhvpn-dist/CERT_SHA256.txt sakhvpn/SIGNING_CERT_SHA256.txt
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -f public/downloads/SakhVPN-0.1.1-beta.apk
-          git commit -m 'Stage verified SakhVPN 0.1.1-beta APK'
+          git add -f public/downloads/SakhVPN-0.1.2.apk sakhvpn/SIGNING_CERT_SHA256.txt
+          git commit -m 'Stage verified permanently signed SakhVPN 0.1.2 APK'
           git push origin HEAD:sakhvpn-android
-          git rev-parse HEAD:public/downloads/SakhVPN-0.1.1-beta.apk
+          git rev-parse HEAD:public/downloads/SakhVPN-0.1.2.apk

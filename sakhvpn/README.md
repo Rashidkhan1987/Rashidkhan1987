@@ -21,3 +21,10 @@ Dependencies: official WireGuard tunnel, ZXing Android Embedded; both Apache-2.0
 ## 0.1.1 beta
 New SakhVPN emblem based on Natural Earth 1:10m public-domain land polygons; coastlines simplified for icon size, geographic locations retained. https://www.naturalearthdata.com/
 The APK is still debug-signed. Different CI builds may have different signing certificates; securely save your original .conf or QR before any reinstall. Do not uninstall an existing working client until you have a usable backup.
+
+## Permanent signing (0.1.2 onward)
+The adaptive launcher icon has a white background and a larger yellow shield; the in-app emblem is unchanged. The public APK must be a release build signed by the permanent SakhVPN certificate. The previous CI debug certificates cannot sign an in-place upgrade to this release. Save the currently valid profile first, reinstall once, and keep the same app ID, signing key and increasing versionCode for future releases.
+
+The owner runs `scripts/setup-signing.sh` once on a trusted machine with JDK 17+, GitHub CLI and OpenSSL after authenticating to the repository account. The script creates the password-protected PKCS12 keystore and sets three protected repository Actions secrets, without printing the key/password. It refuses to overwrite existing secrets. Keep an encrypted/offline backup of the keystore and password separately. Never commit the private key, password, or .conf files.
+
+The workflow verifies the certificate fingerprint before and after signing, refuses to sign without all three secrets, and stores only the public fingerprint and signed APK. After the initial signed release, the committed certificate fingerprint prevents accidental signing-key changes.
