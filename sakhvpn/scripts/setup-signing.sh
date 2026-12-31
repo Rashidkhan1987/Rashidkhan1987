@@ -15,7 +15,7 @@ if [[ "${login,,}" != 'rashidkhan1987' ]]; then
   echo 'Wrong GitHub account. Sign in to Rashidkhan1987. No changes made.' >&2
   exit 1
 fi
-names="$(gh secret list --repo "$repo" --json name --jq '.[].name')"
+names="$(gh api --paginate "repos/$repo/actions/secrets?per_page=100" --jq '.secrets[].name')"
 needed=(SAKHVPN_KEYSTORE_BASE64 SAKHVPN_STORE_PASSWORD SAKHVPN_CERT_SHA256)
 if [[ ! -d "$backup_dir" ]]; then
   for name in "${needed[@]}"; do
@@ -48,7 +48,7 @@ fi
 if ! grep -Fxq SAKHVPN_CERT_SHA256 <<< "$names"; then
   tr -d '\r\n' < "$fingerprint" | gh secret set SAKHVPN_CERT_SHA256 --repo "$repo"
 fi
-new_names="$(gh secret list --repo "$repo" --json name --jq '.[].name')"
+new_names="$(gh api --paginate "repos/$repo/actions/secrets?per_page=100" --jq '.secrets[].name')"
 for name in "${needed[@]}"; do grep -Fxq "$name" <<< "$new_names"; done
 printf '\nSakhVPN signing secrets configured. Public certificate SHA-256: '
 cat "$fingerprint"
