@@ -652,12 +652,12 @@
    return a;
   };
   if(!ios){
-   const filename='SakhVPN-0.1.2.apk';
-   link(box,'SakhVPN · 0.1.2','Скачать APK ↓',new URL('/downloads/'+filename,location.origin).href,'gf-sakh-download',filename,'/app/sakhvpn-logo.png');
+   const filename='SakhVPN-0.1.3.apk';
+   link(box,'SakhVPN · 0.1.3','Скачать APK ↓',new URL('/downloads/'+filename,location.origin).href,'gf-sakh-download',filename,'/app/sakhvpn-logo.png');
    const help=add(box,'div','','gf-apk-help');
-   add(help,'small','После беты — одна переустановка. Сначала сохрани .conf или QR.');
-   const previous='SakhVPN-0.1.1-beta.apk';
-   link(help,'0.1.1 APK','',new URL('/downloads/'+previous,location.origin).href,'gf-legacy-apk',previous);
+   add(help,'small','0.1.2 → обновление без удаления. QR с камеры или из галереи.');
+   const previous='SakhVPN-0.1.2.apk';
+   link(help,'0.1.2 APK','',new URL('/downloads/'+previous,location.origin).href,'gf-legacy-apk',previous);
   }
   add(box,'span','WireGuard','gf-client-label');
   const row=add(box,'div','','gf-store-grid');
