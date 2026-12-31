@@ -17,8 +17,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.widget.*;
-import com.google.zxing.integration.android.IntentIntegrator;
-import com.google.zxing.integration.android.IntentResult;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -34,7 +32,7 @@ import java.util.concurrent.Executors;
 /** Standalone SakhVPN client; imports existing, individually issued WireGuard profiles. */
 public final class MainActivity extends Activity {
     private static final int BG=0xff0c0d10,CARD=0xff181a20,LINE=0xff2a2d35,WHITE=0xfff7f8fb,MUTED=0xffa4a8b4,YELLOW=0xffffd500,GREEN=0xff67e2a2,RED=0xffff9a92;
-    private static final int FILE=101,VPN=102;
+    private static final int FILE=101,VPN=102,QR_CAMERA=103,QR_IMAGE=104;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final ExecutorService work=Executors.newSingleThreadExecutor();
     private final ExecutorService pingPool=Executors.newFixedThreadPool(3);
@@ -303,10 +301,54 @@ public final class MainActivity extends Activity {
         if(busy)return;
         if(storeBroken){toast("Защищённое хранилище недоступно.");return;}
         new AlertDialog.Builder(this).setTitle("Добавить VPN-профиль")
-            .setItems(new String[]{"Импорт из файла .conf","Сканировать QR-код"},(d,i)->{
-                if(i==0){Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);pick.addCategory(Intent.CATEGORY_OPENABLE);pick.setType("*/*");try{startActivityForResult(pick,FILE);}catch(Exception e){toast("Нет приложения для выбора файла.");}}
-                else{new IntentIntegrator(this).setDesiredBarcodeFormats(IntentIntegrator.QR_CODE).setPrompt("Отсканируйте QR профиля WireGuard").setBeepEnabled(false).setOrientationLocked(false).initiateScan();}
+            .setItems(new String[]{"Сканировать QR-код","QR из изображения","Импорт из файла .conf"},(d,i)->{
+                if(i==0)openScanner();
+                else if(i==1)pickQrImage();
+                else {
+                    Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);pick.addCategory(Intent.CATEGORY_OPENABLE);pick.setType("*/*");
+                    try{startActivityForResult(pick,FILE);}catch(Exception e){toast("Нет приложения для выбора файла.");}
+                }
             }).setNegativeButton("Отмена",null).show();
+    }
+    private void openScanner(){
+        try{startActivityForResult(new Intent(this,QrScanActivity.class),QR_CAMERA);}
+        catch(Exception|LinkageError e){
+            new AlertDialog.Builder(this).setTitle("Камера недоступна").setMessage("Можно выбрать сохранённый QR из галереи.")
+                .setPositiveButton("Галерея",(d,w)->pickQrImage()).setNegativeButton("Закрыть",null).show();
+        }
+    }
+    private void pickQrImage(){
+        Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);pick.addCategory(Intent.CATEGORY_OPENABLE);pick.setType("image/*");
+        try{startActivityForResult(pick,QR_IMAGE);}catch(Exception e){alert("Нет доступа к изображениям","Сохрани QR-код и попробуй импортировать профиль из файла .conf.");}
+    }
+    private void readQrImage(Uri uri){
+        if(destroyed||uri==null)return;
+        work.execute(()->{
+            String result=null;
+            Bitmap bitmap=null;
+            try{
+                BitmapFactory.Options opts=new BitmapFactory.Options();opts.inJustDecodeBounds=true;
+                try(InputStream in=getContentResolver().openInputStream(uri)){if(in!=null)BitmapFactory.decodeStream(in,null,opts);}
+                if(opts.outWidth<=0||opts.outHeight<=0)throw new IllegalArgumentException();
+                int sample=1;
+                while((long)opts.outWidth/sample>2048||(long)opts.outHeight/sample>2048)sample*=2;
+                opts.inJustDecodeBounds=false;opts.inSampleSize=sample;opts.inPreferredConfig=Bitmap.Config.ARGB_8888;
+                try(InputStream in=getContentResolver().openInputStream(uri)){if(in!=null)bitmap=BitmapFactory.decodeStream(in,null,opts);}
+                if(bitmap!=null){
+                    int w=bitmap.getWidth(),h=bitmap.getHeight();
+                    if(w>0&&h>0&&(long)w*h<=4_500_000){
+                        int[] pixels=new int[w*h];bitmap.getPixels(pixels,0,w,0,0,w,h);
+                        result=QrDecoder.pixels(pixels,w,h);
+                    }
+                }
+            }catch(Exception|OutOfMemoryError ignored){}finally{if(bitmap!=null)bitmap.recycle();}
+            final String decoded=result;
+            ui.post(()->{
+                if(destroyed||isFinishing())return;
+                if(decoded==null)alert("QR не найден","Выбери чёткое изображение с одним QR-кодом WireGuard или импортируй .conf.");
+                else importText(decoded);
+            });
+        });
     }
     private void importText(String raw){
         if(raw==null||storeBroken||profiles.size()>=12){toast("Не удалось добавить профиль.");return;}
@@ -353,8 +395,12 @@ public final class MainActivity extends Activity {
                 importText(out.toString(StandardCharsets.UTF_8.name()));
             }catch(Exception e){alert("Не удалось прочитать файл","Проверь формат .conf и выбери файл ещё раз.");}return;
         }
-        IntentResult qr=IntentIntegrator.parseActivityResult(requestCode,resultCode,data);
-        if(qr!=null&&qr.getContents()!=null)importText(qr.getContents());
+        if(requestCode==QR_CAMERA){
+            if(data!=null&&data.getBooleanExtra(QrScanActivity.EXTRA_PICK_IMAGE,false)){pickQrImage();return;}
+            if(resultCode==RESULT_OK&&data!=null)importText(data.getStringExtra(QrScanActivity.EXTRA_QR));
+            return;
+        }
+        if(requestCode==QR_IMAGE&&resultCode==RESULT_OK&&data!=null&&data.getData()!=null)readQrImage(data.getData());
     }
     private void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_SHORT).show();}
     private void alert(String title,String message){if(!isFinishing()&&!destroyed)new AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("ОК",null).show();}

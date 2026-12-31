@@ -28,3 +28,6 @@ The adaptive launcher icon has a white background and a larger yellow shield; th
 The owner runs `scripts/setup-signing.sh` once on a trusted machine with JDK 17+, GitHub CLI and OpenSSL after authenticating to the repository account. The script creates the password-protected PKCS12 keystore and sets three protected repository Actions secrets, without printing the key/password. It refuses to overwrite existing secrets. Keep an encrypted/offline backup of the keystore and password separately. Never commit the private key, password, or .conf files.
 
 The workflow verifies the certificate fingerprint before and after signing, refuses to sign without all three secrets, and stores only the public fingerprint and signed APK. After the initial signed release, the committed certificate fingerprint prevents accidental signing-key changes.
+
+## 0.1.3
+Replace legacy embedded camera scanner with private CameraX capture using ZXing QR decoding. Supports camera permission denial and unavailable-camera fallback, plus offline QR import from a saved image. QR decoding and .conf import use the same validated encrypted profile storage. No profile data is uploaded or logged.
