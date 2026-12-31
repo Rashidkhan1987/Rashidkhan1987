@@ -10,6 +10,7 @@ test('SakhVPN beta download serves exact approved APK and opens from Telegram',(
  assert.equal(apk.length,15448794);
  assert.equal(createHash('sha256').update(apk).digest('hex'),'9e25068f84bd971b63fda4f4b4707a20a8483d7176845756c9e2b3ffecbd06ff');
  const cfg=JSON.parse(readFileSync(new URL('../vercel.json',import.meta.url),'utf8'));
+ for(const route of cfg.headers)for(const h of route.headers)assert.deepEqual(Object.keys(h).sort(),['key','value']);
  const headers=Object.fromEntries(cfg.headers.find(h=>h.source===path).headers.map(h=>[h.key,h.value]));
  assert.equal(headers['Content-Type'],'application/vnd.android.package-archive');
  assert.match(headers['Content-Disposition'],/attachment; filename=SakhVPN-0\.1\.0-beta\.apk/);
