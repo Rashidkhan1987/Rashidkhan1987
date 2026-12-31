@@ -5,7 +5,7 @@
  const body=document.getElementById('gf-body'),note=document.getElementById('gf-note');
  let pending=false,opened=false,stopRemaining=null;
  const clearRemaining=()=>{stopRemaining?.();stopRemaining=null};
- let page='clients',focusReturn,filter='all',query='',readThrough=0,selectedRegion=null;
+ let page='clients',focusReturn,filter='all',query='',readThrough=0,selectedRegion=null,myRegion=null;
  const places={jp:['🇯🇵','Япония','Токио'],nl:['🇳🇱','Нидерланды','Амстердам'],sg:['🇸🇬','Сингапур','Сингапур'],de:['🇩🇪','Германия','Франкфурт']};
  const country=region=>places[region]?.[1]||places.nl[1];
  const usable=v=>(v.regions||[{region:'nl',online:v.online}]).find(r=>r.region===selectedRegion&&r.online);
@@ -321,6 +321,46 @@
    if(window.confirm(name+'\nВ Сбербанк поступило '+rub(amount)+'? Записать доход и добавить '+period+' мес. доступа?'))send('sber_confirm',{code:r.code,rev:r.rev,months:period,amount,verified:true});
   },'gf-primary');
  }
+ function myVPN(v){
+  const box=card('Мой VPN');
+  add(box,'p','Личный бессрочный доступ · без оплаты.');
+  const available=(v.regions||[]).filter(r=>r.online);
+  if(!available.some(r=>r.region===myRegion))myRegion=available.find(r=>r.region==='nl')?.region||available[0]?.region||null;
+  if(available.length){
+   const label=add(box,'label','Страна');
+   const select=add(label,'select');
+   select.setAttribute('aria-label','Страна личного VPN');
+   for(const r of available)add(select,'option',country(r.region)).value=r.region;
+   select.value=myRegion;select.onchange=()=>{myRegion=select.value};
+  }else add(box,'p','Сейчас нет доступных серверов. Обнови раздел.');
+  const open=(ticket,method,expiry,replace=false)=>{
+   if(!available.some(r=>r.region===myRegion)){note.textContent='Выбери доступный сервер.';return}
+   if(Date.now()>=expiry){note.textContent='Ссылка устарела. Нажми «Обновить».';return}
+   if(replace&&!window.confirm('Заменить только этот личный профиль? Его старый QR перестанет работать.'))return;
+   launch(ticket,method,myRegion);
+  };
+  const methods=(parent,ticket,expiry,replace=false)=>{
+   button(parent,replace?'Заменить QR':'Получить мой QR',()=>open(ticket,'qr',expiry,replace),'gf-primary');
+   button(parent,replace?'Заменить · файл':'Скачать мой профиль (.conf)',()=>open(ticket,'file',expiry,replace));
+  };
+  if(v.ownerFirstTicket&&available.length)methods(box,v.ownerFirstTicket,Date.now()+v.ownerFirstExpires-v.now);
+  if(v.myVPN){
+   const r=v.myVPN;
+   const free=r.devices.find(d=>!d.configured&&d.ticket);
+   if(free&&available.length)methods(box,free.ticket,Number(free.ticket.split('.')[3]));
+   const used=r.devices.filter(d=>d.configured);
+   for(const d of used){
+    const item=fold('Устройство '+(d.slot+1)+' · '+country(d.region),box);
+    add(item,'p',recentPeer(d,v)?'Недавнее соединение':'Нет недавней связи');
+    counts(item,d.stats);
+    if(d.ticket&&available.length)methods(item,d.ticket,Number(d.ticket.split('.')[3]),true);
+    button(item,'Отключить этот профиль',()=>{
+     if(window.confirm('Отключить только личный профиль устройства '+(d.slot+1)+'?'))send('owner_remove',{slot:d.slot,rev:r.rev});
+    },'gf-danger');
+   }
+  }
+  add(box,'p','QR сканируй с другого экрана. На этом телефоне открой скачанный .conf в SakhVPN. Старый профиль wgpilot не меняется.','gf-fine');
+ }
  function admin(v){
   const online=r=>r.devices.some(d=>recentPeer(d,v));
   const expires=r=>r.granted&&!r.lifetime&&r.until-v.now<=3*86400000;
@@ -602,7 +642,7 @@
   add(hero,'span',status,'gf-badge'+(v.online&&(v.admin||recent)?' live':''));
   if(!v.online)add(body,'p','Нет свежих данных. Новые подключения временно приостановлены.');
   if(!ios)downloadSakhVPN();
-  if(v.admin)admin(v);else{regions(v);client(v);shop(v)}
+  if(v.admin){myVPN(v);admin(v)}else{regions(v);client(v);shop(v)}
  }
  function downloadSakhVPN(){
   const box=card('SakhVPN · Android');
