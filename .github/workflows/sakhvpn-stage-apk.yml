@@ -1,0 +1,36 @@
+name: Stage verified SakhVPN APK
+on:
+  push:
+    branches: ['sakhvpn-android']
+    paths: ['.github/workflows/sakhvpn-stage-apk.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sakhvpn-android
+      - uses: actions/download-artifact@v4
+        with:
+          name: SakhVPN-Android-beta
+          run-id: '52918988565'
+          github-token: ${{ github.token }}
+          path: /tmp/sakhvpn-dist
+      - name: Verify and stage exact APK
+        run: |
+          set -euo pipefail
+          cd /tmp/sakhvpn-dist
+          echo '9e25068f84bd971b63fda4f4b4707a20a8483d7176845756c9e2b3ffecbd06ff  SakhVPN-0.1.0-beta.apk' | sha256sum -c -
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p public/downloads
+          cp /tmp/sakhvpn-dist/SakhVPN-0.1.0-beta.apk public/downloads/
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f public/downloads/SakhVPN-0.1.0-beta.apk
+          git commit -m 'Stage verified SakhVPN 0.1.0-beta APK for distribution'
+          git push origin HEAD:sakhvpn-android
+          git rev-parse HEAD:public/downloads/SakhVPN-0.1.0-beta.apk
