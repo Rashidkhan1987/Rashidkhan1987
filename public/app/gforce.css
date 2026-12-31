@@ -130,3 +130,10 @@ html.gf-modal,html.gf-modal body{overflow:hidden}
 #gf-panel .gf-personal-actions{gap:7px}
 #gf-panel .gf-personal-actions button{min-height:46px;font-size:13px;padding:9px 6px;border-radius:11px}
 #gf-panel .gf-personal .gf-fine{font-size:11px;line-height:1.35}
+
+/* Approved SakhVPN geographic emblem and beta fallback. */
+#gf-panel .gf-sakh-download{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:8px}
+#gf-panel .gf-app-icon{width:36px;height:36px;object-fit:contain;border-radius:8px;display:block}
+#gf-panel .gf-apk-help{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#bfc0c5;font-size:11px;line-height:1.35}
+#gf-panel .gf-apk-help small{font-size:inherit}
+#gf-panel .gf-legacy-apk{color:#d5d5da;font-size:11px;white-space:nowrap;text-decoration:underline;padding:7px 0}

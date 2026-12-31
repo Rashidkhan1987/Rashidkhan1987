@@ -642,8 +642,9 @@
  }
  function downloadClients(){
   const box=card('Приложения VPN');box.classList.add('gf-apps');
-  const link=(parent,title,detail,url,cls='',filename)=>{
+  const link=(parent,title,detail,url,cls='',filename,icon)=>{
    const a=add(parent,'a','',cls);
+   if(icon){const img=add(a,'img','','gf-app-icon');img.src=icon;img.alt='';img.width=36;img.height=36;}
    add(a,'strong',title);if(detail)add(a,'span',detail);
    a.href=url;a.target='_blank';a.rel='noopener noreferrer';
    if(filename)a.download=filename;
@@ -651,8 +652,12 @@
    return a;
   };
   if(!ios){
-   const filename='SakhVPN-0.1.0-beta.apk';
-   link(box,'SakhVPN · beta','Скачать APK ↓',new URL('/downloads/'+filename,location.origin).href,'gf-sakh-download',filename);
+   const filename='SakhVPN-0.1.1-beta.apk';
+   link(box,'SakhVPN · 0.1.1','Скачать APK ↓',new URL('/downloads/'+filename,location.origin).href,'gf-sakh-download',filename,'/app/sakhvpn-logo.png');
+   const help=add(box,'div','','gf-apk-help');
+   add(help,'small','0.1.1 требует переустановки. Сначала сохрани .conf или QR.');
+   const previous='SakhVPN-0.1.0-beta.apk';
+   link(help,'0.1.0 APK','',new URL('/downloads/'+previous,location.origin).href,'gf-legacy-apk',previous);
   }
   add(box,'span','WireGuard','gf-client-label');
   const row=add(box,'div','','gf-store-grid');
