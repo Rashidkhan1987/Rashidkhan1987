@@ -1,0 +1,379 @@
+package com.gsport.sakhvpn;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.net.VpnService;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.widget.*;
+import com.google.zxing.integration.android.IntentIntegrator;
+import com.google.zxing.integration.android.IntentResult;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Standalone SakhVPN client; imports existing, individually issued WireGuard profiles. */
+public final class MainActivity extends Activity {
+    private static final int BG=0xff0c0d10,CARD=0xff181a20,LINE=0xff2a2d35,WHITE=0xfff7f8fb,MUTED=0xffa4a8b4,YELLOW=0xffffd500,GREEN=0xff67e2a2,RED=0xffff9a92;
+    private static final int FILE=101,VPN=102;
+    private final Handler ui=new Handler(Looper.getMainLooper());
+    private final ExecutorService work=Executors.newSingleThreadExecutor();
+    private final ExecutorService pingPool=Executors.newFixedThreadPool(3);
+    private final Map<String,Integer> pings=new HashMap<>();
+    private final Map<String,Long> measured=new HashMap<>();
+    private final List<Profile> profiles=new ArrayList<>();
+    private ProfileStore store;
+    private VpnEngine engine;
+    private String selectedId,upId,pendingId;
+    private boolean running,busy,checking,pinging,storeBroken,destroyed,automatic;
+    private int pingCycle;
+    private long startedPing;
+    private VpnEngine.Snapshot last=new VpnEngine.Snapshot(false,0,0,0);
+    private LinearLayout surface;
+    private ScrollView scroll;
+    private TextView status,substatus,connectLabel,traffic,pingHero;
+    private PowerView power;
+
+    @Override public void onCreate(Bundle saved){
+        super.onCreate(saved);
+        getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
+        if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
+        store=new ProfileStore(this);
+        engine=VpnEngine.get(this);
+        try{profiles.addAll(store.load());}catch(Exception e){storeBroken=true;}
+        selectedId=getPreferences(MODE_PRIVATE).getString("selected",null);
+        if(find(selectedId)==null&&!profiles.isEmpty())selectedId=profiles.get(0).id;
+        pendingId=saved==null?null:saved.getString("pending");
+        render();
+        if(storeBroken)alert("Не удалось открыть хранилище","Профили не будут перезаписаны. Проверьте доступ к защищённому хранилищу Android или переустановите приложение после сохранения исходных конфигураций.");
+    }
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("pending",pendingId);}
+    @Override protected void onResume(){
+        super.onResume();running=true;refreshState();
+        ui.removeCallbacks(tick);ui.post(tick);
+        if(!profiles.isEmpty()&&SystemClock.elapsedRealtime()-startedPing>1000&&!pinging)measureAll(false);
+    }
+    @Override protected void onPause(){running=false;ui.removeCallbacks(tick);super.onPause();}
+    @Override protected void onDestroy(){destroyed=true;ui.removeCallbacksAndMessages(null);work.shutdown();pingPool.shutdownNow();super.onDestroy();}
+    private final Runnable tick=new Runnable(){
+        @Override public void run(){
+            if(!running||destroyed)return;
+            refreshState();
+            if(!profiles.isEmpty()&&!pinging&&SystemClock.elapsedRealtime()-startedPing>30000)measureAll(false);
+            ui.postDelayed(this,2500);
+        }
+    };
+    private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
+    private GradientDrawable bg(int color,int radius,int border){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));if(border!=0)d.setStroke(dp(1),border);return d;}
+    private TextView text(String value,float size,int color,boolean bold){
+        TextView t=new TextView(this);t.setText(value);t.setTextColor(color);t.setTextSize(size);t.setFontFeatureSettings("tnum");t.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));t.setIncludeFontPadding(true);return t;
+    }
+    private LinearLayout col(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
+    private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
+    private void add(LinearLayout to,View v,int height){to.addView(v,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,height<0?height:dp(height)));}
+    private void gap(LinearLayout to,int h){add(to,new View(this),h);}
+    private void pad(LinearLayout l,int n){l.setPadding(dp(n),dp(n),dp(n),dp(n));}
+    private LinearLayout panel(){LinearLayout l=col();l.setBackground(bg(CARD,20,LINE));pad(l,16);return l;}
+    private TextView button(String title,boolean primary,Runnable onClick){
+        TextView b=text(title,14,primary?BG:WHITE,true);b.setGravity(Gravity.CENTER);b.setPadding(dp(9),dp(10),dp(9),dp(10));b.setMinHeight(dp(48));b.setBackground(bg(primary?YELLOW:0xff272a32,14,primary?0:LINE));b.setClickable(true);b.setFocusable(true);b.setOnClickListener(v->onClick.run());return b;
+    }
+    private void weights(LinearLayout row,View a,View b){
+        LinearLayout.LayoutParams x=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1);
+        x.setMarginEnd(dp(8));row.addView(a,x);row.addView(b,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
+    }
+    private void alignCenter(TextView t){t.setGravity(Gravity.CENTER);}
+    private Profile find(String id){if(id!=null)for(Profile p:profiles)if(id.equals(p.id))return p;return null;}
+    private Profile selected(){return find(selectedId);}
+    private void select(Profile p){
+        if(busy||upId!=null&&!upId.equals(p.id)){toast("Сначала отключи действующий туннель.");return;}
+        selectedId=p.id;getPreferences(MODE_PRIVATE).edit().putString("selected",selectedId).apply();render();refreshState();
+    }
+    private void render(){
+        if(destroyed)return;
+        int previous=scroll==null?0:scroll.getScrollY();
+        scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(BG);scroll.setVerticalScrollBarEnabled(false);
+        surface=col();surface.setPadding(dp(18),dp(14),dp(18),dp(24));
+        scroll.addView(surface,new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+        setContentView(scroll);
+        if(Build.VERSION.SDK_INT>=30){
+            scroll.setOnApplyWindowInsetsListener((v,insets)->{
+                android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+                v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;
+            });
+            scroll.requestApplyInsets();
+        }
+        // Wordmark and import shortcut.
+        LinearLayout header=row();
+        ImageView logo=new ImageView(this);logo.setImageResource(com.gsport.sakhvpn.R.drawable.ic_sakhvpn);
+        header.addView(logo,new LinearLayout.LayoutParams(dp(42),dp(42)));
+        LinearLayout name=col();name.setPadding(dp(9),0,0,0);
+        TextView brand=text("SAKH VPN",23,WHITE,true);brand.setLetterSpacing(0.055f);
+        add(name,brand,-2);add(name,text("WIREGUARD",10,MUTED,true),-2);
+        header.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+        TextView imp=button("＋",false,this::importMenu);imp.setContentDescription("Добавить VPN-профиль");
+        header.addView(imp,new LinearLayout.LayoutParams(dp(52),dp(48)));
+        add(surface,header,-2);gap(surface,18);
+
+        // Connection hero: never mark connected before the tunnel is actually up.
+        LinearLayout hero=panel();hero.setGravity(Gravity.CENTER_HORIZONTAL);hero.setPadding(dp(16),dp(18),dp(16),dp(16));
+        status=text("",18,WHITE,true);alignCenter(status);add(hero,status,-2);
+        substatus=text("",13,MUTED,false);alignCenter(substatus);add(hero,substatus,-2);gap(hero,8);
+        power=new PowerView(this);power.setContentDescription("Включить или отключить VPN");power.setFocusable(true);power.setClickable(true);
+        power.setOnClickListener(v->toggle());
+        hero.addView(power,new LinearLayout.LayoutParams(dp(174),dp(174)));
+        connectLabel=text("",15,YELLOW,true);alignCenter(connectLabel);connectLabel.setMinHeight(dp(36));connectLabel.setGravity(Gravity.CENTER);
+        connectLabel.setOnClickListener(v->toggle());add(hero,connectLabel,-2);gap(hero,5);
+        Profile p=selected();
+        LinearLayout readings=row();
+        LinearLayout latency=col();pad(latency,12);latency.setBackground(bg(0xff20232b,14,0));
+        add(latency,text("ЗАДЕРЖКА · HTTPS",10,MUTED,true),-2);
+        pingHero=text("—",23,WHITE,true);add(latency,pingHero,-2);
+        LinearLayout bytes=col();pad(bytes,12);bytes.setBackground(bg(0xff20232b,14,0));
+        add(bytes,text("ТРАФИК VPN",10,MUTED,true),-2);traffic=text("—",14,WHITE,true);add(bytes,traffic,-2);
+        weights(readings,latency,bytes);add(hero,readings,-2);
+        add(surface,hero,-2);gap(surface,16);
+
+        // Location selector with measured values only.
+        LinearLayout region=panel();
+        LinearLayout title=row();
+        TextView loc=text("Локации",18,WHITE,true);
+        title.addView(loc,new LinearLayout.LayoutParams(0,-2,1));
+        if(!profiles.isEmpty()){TextView count=text(profiles.size()+" проф.",12,MUTED,false);title.addView(count);}
+        add(region,title,-2);gap(region,10);
+        if(profiles.isEmpty()){
+            LinearLayout empty=row();TextView flag=text("🇳🇱",27,WHITE,false);
+            empty.addView(flag,new LinearLayout.LayoutParams(dp(45),-2));
+            LinearLayout desc=col();add(desc,text("Амстердам",15,WHITE,true),-2);add(desc,text("Импортируй свой профиль GForce",12,MUTED,false),-2);
+            empty.addView(desc,new LinearLayout.LayoutParams(0,-2,1));add(region,empty,-2);gap(region,12);
+            add(region,button("Добавить профиль",true,this::importMenu),-2);
+        }else{
+            for(Profile profile:profiles){
+                LinearLayout item=row();boolean sel=profile.id.equals(selectedId);item.setBackground(bg(sel?0xff2c2a1b:0xff20232b,14,sel?YELLOW:LINE));pad(item,12);
+                item.setMinimumHeight(dp(66));item.setClickable(true);item.setFocusable(true);item.setOnClickListener(v->select(profile));
+                TextView flag=text(profile.flag(),24,WHITE,false);item.addView(flag,new LinearLayout.LayoutParams(dp(43),-2));
+                LinearLayout info=col();add(info,text(profile.countryName(),15,WHITE,true),-2);
+                String sub=profile.city()+(profile.id.equals(upId)?" · туннель включён":"");add(info,text(sub,12,MUTED,false),-2);
+                item.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+                Integer ms=pings.get(profile.id);
+                TextView value=text(pinging?"…":pingText(ms),13,pingColor(ms),true);value.setGravity(Gravity.END);item.addView(value);
+                if(sel){TextView mark=text(" ●",14,YELLOW,true);item.addView(mark);}
+                item.setOnLongClickListener(v->{profileMenu(profile);return true;});
+                add(region,item,-2);gap(region,8);
+            }
+            LinearLayout actions=row();
+            weights(actions,button(pinging?"Замеряем…":"Обновить пинг",false,()->measureAll(false)),button("Автовыбор",true,()->measureAll(true)));
+            add(region,actions,-2);gap(region,8);add(region,button("＋  Добавить профиль",false,this::importMenu),-2);
+            gap(region,7);add(region,text("Пинг через прямой HTTPS. Автовыбор — по наименьшему измеренному значению.",11,MUTED,false),-2);
+        }
+        add(surface,region,-2);gap(surface,13);
+        if(profiles.isEmpty()){
+            TextView hint=text("Используй файл .conf или QR из GForce VPN. Один профиль — одно устройство.",12,MUTED,false);hint.setGravity(Gravity.CENTER);add(surface,hint,-2);
+        }
+        updateStatus();
+        if(previous>0)scroll.post(()->{if(!destroyed)scroll.scrollTo(0,previous);});
+    }
+    private String pingText(Integer n){return n==null?"—":n<0?"Нет замера":n+" мс";}
+    private int pingColor(Integer n){return n==null||n<0?MUTED:n<100?GREEN:n<200?YELLOW:RED;}
+    private String bytes(long n){
+        if(n<1024)return n+" Б";
+        if(n<1048576)return String.format(Locale.ROOT,"%.1f КБ",n/1024.0);
+        if(n<1073741824)return String.format(Locale.ROOT,"%.1f МБ",n/1048576.0);
+        return String.format(Locale.ROOT,"%.1f ГБ",n/1073741824.0);
+    }
+    private void updateStatus(){
+        if(status==null||destroyed)return;
+        Profile p=selected();
+        boolean up=p!=null&&p.id.equals(upId)&&last.up;
+        status.setText(busy?"Подождите…":up?"Туннель включён":"VPN выключен");
+        status.setTextColor(up?GREEN:WHITE);
+        String detail;
+        if(p==null)detail="Добавь профиль, чтобы подключиться";
+        else if(up&&last.handshake>0){
+            long seconds=Math.max(0,(System.currentTimeMillis()-last.handshake)/1000);
+            detail=seconds<=180?"Последний обмен ключами · "+seconds+" с назад":"Нет свежего обмена ключами";
+        }else if(up)detail="Ожидаем обмен ключами с сервером";
+        else detail=p.flag()+"  "+p.countryName()+" · "+p.city();
+        substatus.setText(detail);
+        power.setUp(up,busy);
+        connectLabel.setText(busy?"Выполняется…":p==null?"Добавить профиль":up?"Отключить VPN":"Подключить");
+        power.setContentDescription(p==null?"Добавить профиль":up?"Отключить VPN":"Подключить VPN");
+        Integer v=p==null?null:pings.get(p.id);
+        pingHero.setText(pinging?"…":pingText(v));pingHero.setTextColor(pingColor(v));
+        traffic.setText(up?"↓ "+bytes(last.rx)+"\n↑ "+bytes(last.tx):"—");
+    }
+    private void refreshState(){
+        if(checking||busy||destroyed||profiles.isEmpty())return;
+        checking=true;
+        List<Profile> scan=new ArrayList<>(profiles);
+        work.execute(()->{
+            String id=null;VpnEngine.Snapshot snap=new VpnEngine.Snapshot(false,0,0,0);boolean failed=false;
+            try{
+                for(Profile q:scan){
+                    VpnEngine.Snapshot s=engine.stats(q);
+                    if(s.up){id=q.id;snap=s;break;}
+                }
+            }catch(Exception e){failed=true;}
+            String result=id;VpnEngine.Snapshot stat=snap;boolean bad=failed;
+            ui.post(()->{
+                checking=false;if(destroyed||busy)return;
+                if(bad){substatus.setText("Не удалось проверить состояние VPN");return;}
+                boolean changed=!java.util.Objects.equals(result,upId);
+                upId=result;last=stat;
+                if(result!=null&&!result.equals(selectedId)){selectedId=result;getPreferences(MODE_PRIVATE).edit().putString("selected",result).apply();changed=true;}
+                if(changed)render();else updateStatus();
+            });
+        });
+    }
+    private void toggle(){
+        if(busy||destroyed)return;
+        Profile p=selected();
+        if(p==null){importMenu();return;}
+        if(p.id.equals(upId)){change(p,false);return;}
+        try{
+            Intent permission=VpnService.prepare(this);
+            if(permission!=null){pendingId=p.id;startActivityForResult(permission,VPN);}
+            else change(p,true);
+        }catch(Exception e){alert("VPN недоступен","Проверь, разрешено ли этому приложению создавать VPN-подключения.");}
+    }
+    private void change(Profile p,boolean on){
+        if(busy)return;
+        busy=true;updateStatus();
+        work.execute(()->{
+            VpnEngine.Snapshot result=null;boolean error=false;
+            try{engine.set(p,on);result=engine.stats(p);}catch(Exception e){error=true;}
+            VpnEngine.Snapshot snap=result;boolean failed=error;
+            ui.post(()->{
+                busy=false;if(destroyed)return;
+                if(failed){alert("Не удалось изменить подключение","Проверь профиль и системное разрешение VPN. Если включён другой VPN, отключи его и повтори.");}
+                else{upId=on?p.id:null;last=snap;}
+                render();refreshState();
+            });
+        });
+    }
+    private void measureAll(boolean auto){
+        if(destroyed||profiles.isEmpty())return;
+        if(auto&&upId!=null){toast("Отключи VPN перед автовыбором.");return;}
+        if(pinging){if(auto){automatic=true;toast("Автовыбор после завершения замеров.");}return;}
+        pinging=true;automatic=auto;startedPing=SystemClock.elapsedRealtime();int cycle=++pingCycle;
+        List<Profile> scan=new ArrayList<>(profiles);
+        render();
+        final java.util.concurrent.atomic.AtomicInteger remaining=new java.util.concurrent.atomic.AtomicInteger(scan.size());
+        for(Profile p:scan)pingPool.execute(()->{
+            int ms=Latency.measure(getApplicationContext(),p.host);
+            ui.post(()->{
+                if(destroyed||cycle!=pingCycle)return;
+                if(find(p.id)!=null){pings.put(p.id,ms);measured.put(p.id,SystemClock.elapsedRealtime());}
+                if(remaining.decrementAndGet()==0){
+                    pinging=false;
+                    if(automatic&&upId==null){
+                        Profile best=null;int min=Integer.MAX_VALUE;
+                        for(Profile candidate:scan){
+                            Integer m=pings.get(candidate.id);
+                            Long when=measured.get(candidate.id);
+                            if(find(candidate.id)!=null&&m!=null&&m>=0&&when!=null&&when>=startedPing&&m<min){best=candidate;min=m;}
+                        }
+                        if(best!=null){selectedId=best.id;getPreferences(MODE_PRIVATE).edit().putString("selected",best.id).apply();toast("Выбрана "+best.countryName()+" · "+min+" мс");}
+                        else toast("Нет доступных замеров.");
+                    }
+                    automatic=false;render();
+                }
+            });
+        });
+    }
+    private void importMenu(){
+        if(busy)return;
+        if(storeBroken){toast("Защищённое хранилище недоступно.");return;}
+        new AlertDialog.Builder(this).setTitle("Добавить VPN-профиль")
+            .setItems(new String[]{"Импорт из файла .conf","Сканировать QR-код"},(d,i)->{
+                if(i==0){Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);pick.addCategory(Intent.CATEGORY_OPENABLE);pick.setType("*/*");try{startActivityForResult(pick,FILE);}catch(Exception e){toast("Нет приложения для выбора файла.");}}
+                else{new IntentIntegrator(this).setDesiredBarcodeFormats(IntentIntegrator.QR_CODE).setPrompt("Отсканируйте QR профиля WireGuard").setBeepEnabled(false).setOrientationLocked(false).initiateScan();}
+            }).setNegativeButton("Отмена",null).show();
+    }
+    private void importText(String raw){
+        if(raw==null||storeBroken||profiles.size()>=12){toast("Не удалось добавить профиль.");return;}
+        // No private key or parser diagnostics are placed in UI or logs.
+        try{
+            Profile draft=new Profile(null,null,raw);
+            for(Profile old:profiles)if(old.config.equals(draft.config)){toast("Этот профиль уже добавлен.");return;}
+            if("NL".equals(draft.country)){saveImported(draft);return;}
+            String[] labels={"Япония","Нидерланды","Сингапур","Германия","Другая локация"};
+            String[] codes={"JP","NL","SG","DE","OTHER"};
+            new AlertDialog.Builder(this).setTitle("Выбери страну профиля").setItems(labels,(d,i)->{
+                try{saveImported(new Profile(draft.id,codes[i],raw));}catch(Exception e){toast("Не удалось сохранить профиль.");}
+            }).setNegativeButton("Отмена",null).show();
+        }catch(Exception e){alert("Неверный профиль","Нужен корректный файл или QR WireGuard с одним сервером.");}
+    }
+    private void saveImported(Profile p){
+        try{
+            List<Profile> next=new ArrayList<>(profiles);next.add(p);store.save(next);profiles.add(p);
+            if(upId==null){selectedId=p.id;getPreferences(MODE_PRIVATE).edit().putString("selected",p.id).apply();}
+            render();toast("Профиль сохранён на устройстве.");measureAll(false);
+        }catch(Exception e){alert("Профиль не сохранён","Не удалось записать профиль в защищённое хранилище Android.");}
+    }
+    private void profileMenu(Profile p){
+        new AlertDialog.Builder(this).setTitle(p.countryName()).setItems(new String[]{"Выбрать","Удалить профиль"},(d,i)->{
+            if(i==0){select(p);return;}
+            if(p.id.equals(upId)||busy){toast("Сначала отключи VPN.");return;}
+            new AlertDialog.Builder(this).setTitle("Удалить профиль?").setMessage("Это удалит конфигурацию только с этого телефона. Подписка на сервере не изменится.")
+                .setPositiveButton("Удалить",(q,w)->{
+                    try{List<Profile> next=new ArrayList<>(profiles);next.remove(p);store.save(next);profiles.remove(p);pings.remove(p.id);measured.remove(p.id);
+                    if(p.id.equals(selectedId))selectedId=profiles.isEmpty()?null:profiles.get(0).id;
+                    getPreferences(MODE_PRIVATE).edit().putString("selected",selectedId).apply();render();
+                    }catch(Exception e){toast("Не удалось удалить профиль.");}
+                }).setNegativeButton("Отмена",null).show();
+        }).setNegativeButton("Закрыть",null).show();
+    }
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==VPN){Profile p=find(pendingId);pendingId=null;if(resultCode==RESULT_OK&&p!=null)change(p,true);else toast("VPN-разрешение не выдано.");return;}
+        if(requestCode==FILE){
+            if(resultCode!=RESULT_OK||data==null||data.getData()==null)return;
+            try(InputStream in=getContentResolver().openInputStream(data.getData());ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                if(in==null)throw new IllegalArgumentException();
+                byte[] buffer=new byte[4096];int n;while((n=in.read(buffer))!=-1){if(out.size()+n>Profile.LIMIT)throw new IllegalArgumentException();out.write(buffer,0,n);}
+                importText(out.toString(StandardCharsets.UTF_8.name()));
+            }catch(Exception e){alert("Не удалось прочитать файл","Проверь формат .conf и выбери файл ещё раз.");}return;
+        }
+        IntentResult qr=IntentIntegrator.parseActivityResult(requestCode,resultCode,data);
+        if(qr!=null&&qr.getContents()!=null)importText(qr.getContents());
+    }
+    private void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_SHORT).show();}
+    private void alert(String title,String message){if(!isFinishing()&&!destroyed)new AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("ОК",null).show();}
+    private final class PowerView extends View {
+        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);boolean up,working;
+        PowerView(android.content.Context c){super(c);}
+        void setUp(boolean up,boolean busy){this.up=up;this.working=busy;invalidate();}
+        @Override protected void onDraw(Canvas c){
+            super.onDraw(c);float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(x,y)-dp(6);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(0xff252830);c.drawCircle(x,y,r,paint);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));paint.setColor(0xff414550);c.drawCircle(x,y,r,paint);
+            paint.setColor(up?GREEN:YELLOW);paint.setStrokeWidth(dp(3));paint.setStrokeCap(Paint.Cap.ROUND);
+            RectF arc=new RectF(x-r+dp(4),y-r+dp(4),x+r-dp(4),y+r-dp(4));
+            c.drawArc(arc,-90,working?92:up?360:276,false,paint);
+            paint.setStyle(Paint.Style.FILL);paint.setShader(new RadialGradient(x-dp(18),y-dp(22),r*1.35f,up?0xff234c39:0xff303135,0xff121419,Shader.TileMode.CLAMP));
+            c.drawCircle(x,y,r-dp(13),paint);paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeWidth(dp(7));paint.setColor(up?GREEN:YELLOW);
+            float small=dp(27);c.drawArc(x-small,y-small,x+small,y+small,-47,274,false,paint);
+            c.drawLine(x,y-dp(39),x,y-dp(7),paint);
+        }
+    }
+}
