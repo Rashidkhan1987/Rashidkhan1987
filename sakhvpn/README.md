@@ -17,3 +17,7 @@ gradle :app:testDebugUnitTest :app:assembleDebug
 ```
 Test APK is debug-signed; not a production release. Expected artifact: app/build/outputs/apk/debug/app-debug.apk. Do not distribute to production clients before physical-device VPN testing and release signing.
 Dependencies: official WireGuard tunnel, ZXing Android Embedded; both Apache-2.0. References: https://www.wireguard.com/embedding/ and https://github.com/journeyapps/zxing-android-embedded.
+
+## 0.1.1 beta
+New SakhVPN emblem based on Natural Earth 1:10m public-domain land polygons; coastlines simplified for icon size, geographic locations retained. https://www.naturalearthdata.com/
+The APK is still debug-signed. Different CI builds may have different signing certificates; securely save your original .conf or QR before any reinstall. Do not uninstall an existing working client until you have a usable backup.
