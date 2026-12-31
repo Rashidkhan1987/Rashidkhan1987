@@ -302,3 +302,47 @@ test('Sber manual confirmation: owner only, one receipt and one extension, corre
  const client=(await call(2)).mine;
  assert.equal(client.lastTransfer,undefined);assert.equal(client.until,Date.UTC(2027,1,28));
 });
+
+test('owner deletion removes only the selected VPN client, invalidates links and preserves receipts',async()=>{
+ const token='delete-test',records=new Map(),pin='7'.repeat(32),now=Date.now();
+ const db={read:async p=>structuredClone(records.get(p)),write:async(p,profile,etag)=>{
+  assert.equal(records.get(p)?.etag,etag);
+  records.set(p,{profile:structuredClone(profile),etag:(etag||0)+1});
+ }};
+ const call=(id,op,args={})=>vpnAction({token,id,name:'Sample',owner:1,db,clubPath:'club',body:{action:'vpn',op,...args},now,secret:'Bearer '+pin});
+ const report=()=>call(undefined,null,{action:'vpn_node',ip:'192.0.2.1',pub:Buffer.alloc(32,7).toString('base64'),stats:[],personal:{rx:15,tx:20,seen:now}});
+ const claim=(ticket,n)=>call(undefined,null,{action:'vpn_claim',ticket,consent:true,key:Buffer.alloc(32,n).toString('base64')});
+ await call(1,'pair',{pin});await report();
+ const first=(await call(2)).firstTicket;await claim(first,1);
+ await claim((await call(2)).mine.devices[1].ticket,2);
+ await claim((await call(3)).firstTicket,3);
+ let mine=(await call(2)).mine;
+ await call(1,'sber_confirm',{...mine,verified:true,months:1,amount:199});
+ mine=(await call(2)).mine;
+ const activeTicket=mine.devices[2].ticket;
+ const book=await call(1,'ledger');
+ assert.equal(book.entries.length,1);
+ await assert.rejects(call(3,'delete_client',mine),VPNError);
+ await assert.rejects(call(1,'delete_client',{...mine,rev:'stale'}),VPNError);
+ assert.equal((await report()).devices.length,3);
+ const removed=await call(1,'delete_client',mine);
+ assert.equal(removed.clients.length,1);
+ assert.equal(removed.personal.rx,15);
+ assert.equal((await report()).devices.length,1);
+ assert.equal((await report()).devices[0].key,Buffer.alloc(32,3).toString('base64'));
+ assert.deepEqual((await call(1,'ledger')).entries,book.entries);
+ const view=await call(2);
+ assert.equal(view.removed,true);assert.equal(view.allowed,false);
+ assert.equal(view.mine,undefined);assert.equal(view.firstTicket,undefined);
+ await assert.rejects(claim(first,4),VPNError);
+ await assert.rejects(claim(activeTicket,4),VPNError);
+ await assert.rejects(call(2,'start',{consent:true}),VPNError);
+ await assert.rejects(call(2,'request',{consent:true}),VPNError);
+ // An active paid Telegram subscription must never be deleted.
+ const {registry}=await import('../lib/gforce.mjs');
+ const path=registry(token)+'.json', saved=records.get(path);
+ const other=(await call(3)).mine;
+ saved.profile.rows[other.code].sub={end:now+86400000,price:100};
+ await assert.rejects(call(1,'delete_client',other),VPNError);
+ assert.equal((await report()).devices.length,1);
+});

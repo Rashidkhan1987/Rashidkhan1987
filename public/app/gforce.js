@@ -373,6 +373,9 @@
    if(!r.pending&&!r.lifetime&&r.eligible&&v.online)action(box,'Дать бессрочный доступ','lifetime',r);
    if(r.renewal)action(box,'Отклонить продление','decline',r);
    if(r.pending||r.granted)action(box,r.pending?'Отклонить заявку':'Отключить доступ',r.pending?'reject':'stop',r,'gf-danger');
+   button(box,'Удалить клиента',()=>{
+    if(window.confirm('Удалить '+(r.label||'участника')+' · '+r.code.slice(0,8)+'? Все его VPN-профили будут отключены, повторный пробный доступ закрыт. История оплат сохранится.'))send('delete_client',{code:r.code,rev:r.rev});
+   },'gf-danger');
   }
   apply();
  }
@@ -400,6 +403,7 @@
  }
  function client(v){
   const r=v.mine;
+  if(v.removed){add(card('Доступ закрыт'),'p','VPN-профиль удалён администратором. Для повторного подключения обратись к нему.');return}
   if(r&&!v.allowed&&!r.pending){add(card('Доступ приостановлен'),'p','Обратись к администратору для проверки старого профиля.');return}
   const used=r?.devices?.filter(d=>d.configured)||[];
   if((!r||r.pending)&&v.firstTicket){
@@ -555,3 +559,4 @@
  window.addEventListener?.('pageshow',resumeVPN);
 
 })();
+
