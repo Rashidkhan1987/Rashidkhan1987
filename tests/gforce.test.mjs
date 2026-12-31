@@ -419,3 +419,45 @@ test('QR-first profile opens QR locally without automatically downloading its pr
  assert.equal(elements.qr.width,0);
  assert.equal(typeof handler,'function');
 });
+
+
+test('latency probe defaults to the active node public IP and rejects private or unrelated IPs',async()=>{
+ const records=new Map(),token='ping-fixture',now=Date.now(),pin='a'.repeat(32),pub=Buffer.alloc(32,7).toString('base64');
+ const db={read:async p=>structuredClone(records.get(p)),write:async(p,profile,etag)=>{
+  assert.equal(records.get(p)?.etag,etag);
+  records.set(p,{profile:structuredClone(profile),etag:(etag||0)+1});
+ }};
+ const call=(id,op,args={},secret)=>vpnAction({token,id,owner:1,db,clubPath:'club',body:{action:'vpn',op,...args},secret,now});
+ const report=ip=>call(null,null,{action:'vpn_node',ip,pub,stats:[]},'Bearer '+pin);
+ const get=async()=> (await call(2)).regions.find(r=>r.region==='nl').probe;
+ await call(1,'pair',{pin});
+ for(const ip of ['10.0.0.1','127.0.0.1','192.0.2.1','100.64.0.1','169.254.1.1','198.18.0.1','224.1.1.1']){
+  await report(ip);assert.equal(await get(),'');
+ }
+ await report('8.8.8.8'); // synthetic fixture, no outgoing network request
+ assert.equal(await get(),'https://8.8.8.8/gforce-ping');
+ await assert.rejects(call(1,'probe',{region:'nl',probe:'https://9.9.9.9/gforce-ping'}),VPNError);
+ await assert.rejects(call(1,'probe',{region:'nl',probe:'https://127.0.0.1/gforce-ping'}),VPNError);
+ await call(1,'probe',{region:'nl',probe:'https://vpn.example.com/gforce-ping'});
+ assert.equal(await get(),'https://vpn.example.com/gforce-ping');
+ await call(1,'probe',{region:'nl',probe:''});
+ assert.equal(await get(),'https://8.8.8.8/gforce-ping');
+});
+
+test('browser displays median HTTPS round trip and handles failures without invented values',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {runInNewContext}=await import('node:vm');
+ const source=readFileSync(new URL('../public/app/gforce.js',import.meta.url),'utf8');
+ const start=source.indexOf(' const probing=new WeakMap();'),end=source.indexOf(' function regions(',start);
+ assert.ok(start>=0&&end>start);
+ let now=0,runs=[900,56,180,80],calls=0,fail=false;
+ const measure=runInNewContext(source.slice(start,end)+'\nmeasure;',{
+  WeakMap,AbortController,setTimeout,clearTimeout,performance:{now:()=>now},
+  fetch:async(url,opts)=>{calls++;assert.equal(opts.credentials,'omit');assert.equal(opts.cache,'no-store');if(fail)throw Error('timeout');now+=runs.shift();return {ok:true,text:async()=>'GForce'}}
+ });
+ const classes=new Set(),box={isConnected:true,classList:{add:x=>classes.add(x),remove:(...xs)=>xs.forEach(x=>classes.delete(x))}};
+ await measure(box,{online:true,probe:'https://vpn.example.com/gforce-ping'});
+ assert.equal(calls,4);assert.equal(box.textContent,'80 мс');assert.ok(classes.has('gf-ping-fast'));
+ fail=true;await measure(box,{online:true,probe:'https://vpn.example.com/gforce-ping'});
+ assert.equal(box.textContent,'Нет замера');assert.equal(classes.size,0);
+});

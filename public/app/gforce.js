@@ -9,36 +9,43 @@
  const places={jp:['🇯🇵','Япония','Токио'],nl:['🇳🇱','Нидерланды','Амстердам'],sg:['🇸🇬','Сингапур','Сингапур'],de:['🇩🇪','Германия','Франкфурт']};
  const country=region=>places[region]?.[1]||places.nl[1];
  const usable=v=>(v.regions||[{region:'nl',online:v.online}]).find(r=>r.region===selectedRegion&&r.online);
- function measure(box,region){
+ const probing=new WeakMap();
+ async function measure(box,region){
+  const previous=probing.get(box);previous?.abort();
+  const controller=new AbortController();probing.set(box,controller);
+  box.classList.remove('gf-ping-fast','gf-ping-mid','gf-ping-slow');
   if(!region.online){box.textContent='—';return}
   if(!region.probe){box.textContent='Пинг —';box.title='HTTPS-проверка ещё не настроена';return}
-  box.textContent='…';
+  box.textContent='…';box.title='Измеряем задержку HTTPS';
   const run=async()=>{
-   const start=performance.now(),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3500);
+   const start=performance.now(),attempt=new AbortController(),timer=setTimeout(()=>attempt.abort(),3500);
+   const abort=()=>attempt.abort();controller.signal.addEventListener('abort',abort,{once:true});
+   if(controller.signal.aborted)attempt.abort();
    try{
-    const response=await fetch(region.probe,{mode:'cors',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal});
+    const response=await fetch(region.probe,{mode:'cors',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:attempt.signal});
     if(!response.ok||await response.text()!=='GForce')throw Error();
-    const ms=Math.round(performance.now()-start);
-    return ms;
-   }finally{clearTimeout(timer)}
+    return Math.round(performance.now()-start);
+   }finally{clearTimeout(timer);controller.signal.removeEventListener('abort',abort)}
   };
-  (async()=>{
-   try{
-    await run(); // warm up DNS/TLS, then measure two real HTTPS round trips
-    const samples=await Promise.allSettled([run(),run()]);
-    const times=samples.filter(r=>r.status==='fulfilled').map(r=>r.value).sort((a,b)=>a-b);
-    if(!box.isConnected)return;
-    if(!times.length)throw Error();
-    const ms=times.length===2?Math.round((times[0]+times[1])/2):times[0];
-    box.textContent=ms+' мс';box.classList.add(ms<100?'gf-ping-fast':ms<200?'gf-ping-mid':'gf-ping-slow');
-   }catch{if(box.isConnected)box.textContent='Нет замера'}
-  })();
+  try{
+   await run(); // DNS/TLS warmup is deliberately excluded
+   const samples=[];
+   for(let i=0;i<3&&!controller.signal.aborted;i++){
+    try{samples.push(await run())}catch{}
+   }
+   if(!box.isConnected||probing.get(box)!==controller||controller.signal.aborted)return;
+   if(!samples.length)throw Error();
+   samples.sort((a,b)=>a-b);
+   const ms=samples.length===2?Math.round((samples[0]+samples[1])/2):samples[Math.floor(samples.length/2)];
+   box.textContent=ms+' мс';box.title='HTTPS-задержка с устройства';
+   box.classList.add(ms<100?'gf-ping-fast':ms<200?'gf-ping-mid':'gf-ping-slow');
+  }catch{if(box.isConnected&&probing.get(box)===controller&&!controller.signal.aborted){box.textContent='Нет замера';box.title='Сервер не ответил по HTTPS. Можно повторить проверку.'}}
  }
  function regions(v,parent=body){
   const box=card('Локации VPN',parent),rows=add(box,'div','','gf-regions');
   const all=v.regions||[{region:'nl',online:v.online,paired:true}];
   if(!all.some(r=>r.region===selectedRegion&&r.online))selectedRegion=all.find(r=>r.online)?.region||null;
-  const controls=[];
+  const controls=[],probes=[];
   for(const region of all){
    const [flag,name,city]=places[region.region]||places.nl;
    const row=button(rows,'',()=>{
@@ -53,10 +60,12 @@
    const label=add(row,'span','','gf-region-label');add(label,'strong',name);add(label,'small',city);
    const meta=add(row,'span','','gf-region-meta');
    const ping=add(meta,'strong','','gf-ping');
+   ping.setAttribute('aria-live','polite');probes.push([ping,region]);
    measure(ping,region);
    add(meta,'small',region.online?'Доступен':region.paired?'Нет связи':'Не подключён');
   }
-  if(!v.admin)add(box,'p','Выбери страну перед созданием профиля. Задержка — HTTPS-замер с этого устройства, не ICMP.','gf-fine');
+  button(box,'Обновить пинг',()=>{for(const [el,r] of probes)measure(el,r)});
+  if(!v.admin)add(box,'p','Задержка измеряется с этого устройства по HTTPS. Включённый VPN может влиять на результат.','gf-fine');
   else add(box,'p','Задержка измеряется с твоего устройства. Для замера нужен HTTPS endpoint на сервере.','gf-fine');
   return box;
  }
@@ -69,7 +78,8 @@
     button(box,'Связать сервер',()=>send('pair_region',{region:r.region,pin:i.value.trim()}),'gf-primary');
    }else{
     if(r.online)add(box,'p','Отчёт · '+time(r.at));
-    const i=input(box,'HTTPS-адрес для пинга');i.maxLength=250;i.placeholder='https://vpn.example.com/gforce-ping';i.value=r.probe||'';
+    const i=input(box,'HTTPS-адрес для пинга');i.maxLength=250;i.placeholder='Автоматически по IP';i.value=r.customProbe||'';
+    if(r.probe&&!r.customProbe)add(box,'p','Автоадрес · '+r.probe,'gf-fine');
     button(box,'Сохранить адрес пинга',()=>send('probe',{region:r.region,probe:i.value.trim()}));
     if(r.region!=='nl'&&!r.online)button(box,'Сбросить привязку',()=>{if(window.confirm('Сбросить привязку '+country(r.region)+'?'))send('reset_region',{region:r.region,rev:r.rev})},'gf-danger');
    }
@@ -640,5 +650,6 @@
  window.addEventListener?.('pageshow',resumeVPN);
 
 })();
+
 
 
