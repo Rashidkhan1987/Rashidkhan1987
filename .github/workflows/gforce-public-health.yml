@@ -1,0 +1,25 @@
+name: GForce VPN public reachability
+on:
+  push:
+    branches: ['sakhvpn-android']
+    paths: ['.github/workflows/gforce-public-health.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify public HTTPS probe (no credentials)
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --connect-timeout 8 --max-time 15 \
+            --header 'Origin: https://fitness-ai-bot-kappa.vercel.app' \
+            --dump-header /tmp/gforce-headers --output /tmp/gforce-body \
+            --write-out 'HTTP %{http_code}; TLS validation %{ssl_verify_result}; total %{time_total}s\n' \
+            'https://72.56.77.232/gforce-ping'
+          test "$(cat /tmp/gforce-body)" = 'GForce'
+          grep -iE '^access-control-allow-origin:[[:space:]]*https://fitness-ai-bot-kappa.vercel.app[[:space:]]*$' /tmp/gforce-headers
+          grep -iE '^cache-control:.*no-store' /tmp/gforce-headers
+          echo 'GForce ping endpoint validated from an external runner; not a tunnel test.'
