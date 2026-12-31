@@ -4,6 +4,27 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {runInNewContext} from 'node:vm';
 
+// Extract the signing certificate from the verified APK Signing Block.
+function signerFingerprint(apk){
+ const end=apk.lastIndexOf(Buffer.from([0x50,0x4b,0x05,0x06]));
+ assert.ok(end>=0,'ZIP central directory missing');
+ const central=apk.readUInt32LE(end+16);
+ assert.equal(apk.subarray(central-16,central).toString('ascii'),'APK Sig Block 42');
+ const size=Number(apk.readBigUInt64LE(central-24));
+ const start=central-size-8;
+ const lp=(buf,offset=0)=>{const len=buf.readUInt32LE(offset);return [buf.subarray(offset+4,offset+4+len),offset+4+len]};
+ for(let i=start+8;i<central-24;){
+  const len=Number(apk.readBigUInt64LE(i));const id=apk.readUInt32LE(i+8);
+  if(id===0x7109871a||id===0xf05368c0){
+   const [signers]=lp(apk.subarray(i+12,i+8+len));const [signer]=lp(signers);const [signed]=lp(signer);
+   const [,certOffset]=lp(signed);const [certs]=lp(signed,certOffset);const [cert]=lp(certs);
+   return createHash('sha256').update(cert).digest('hex');
+  }
+  assert.ok(len>=4);i+=8+len;
+ }
+ throw Error('APK v2/v3 signature not found');
+}
+
 test('SakhVPN beta download serves exact approved APK and opens from Telegram',()=>{
  const path='/downloads/SakhVPN-0.1.0-beta.apk';
  const apk=readFileSync(new URL('../public'+path,import.meta.url));
@@ -23,12 +44,21 @@ test('SakhVPN beta download serves exact approved APK and opens from Telegram',(
  const newHeaders=Object.fromEntries(cfg.headers.find(h=>h.source===newPath).headers.map(h=>[h.key,h.value]));
  assert.equal(newHeaders['Content-Type'],'application/vnd.android.package-archive');
  assert.match(newHeaders['Content-Disposition'],/attachment; filename=SakhVPN-0\.1\.1-beta\.apk/);
+ const stablePath='/downloads/SakhVPN-0.1.2.apk';
+ const stableApk=readFileSync(new URL('../public'+stablePath,import.meta.url));
+ assert.equal(stableApk.length,15000234);
+ assert.equal(signerFingerprint(stableApk),'133951a363f263d94019795c93ad37b8749a1d5c1e1ee95e3baa257fd0326075');
+ assert.equal(createHash('sha256').update(stableApk).digest('hex'),'461550964455765ea7b7dd7c414b56b7cd7d005a29738769620efe015244760b');
+ const stableHeaders=Object.fromEntries(cfg.headers.find(h=>h.source===stablePath).headers.map(h=>[h.key,h.value]));
+ assert.equal(stableHeaders['Content-Type'],'application/vnd.android.package-archive');
+ assert.match(stableHeaders['Content-Disposition'],/attachment; filename=SakhVPN-0\.1\.2\.apk/);
  const logo=readFileSync(new URL('../public/app/sakhvpn-logo.png',import.meta.url));
  assert.equal(createHash('sha256').update(logo).digest('hex'),'8b3955667ad88d71e6657ed2c3fee24e60359e544695d8b7835e6bece22d91d5');
  const source=readFileSync(new URL('../public/app/gforce.js',import.meta.url),'utf8');
  const html=readFileSync(new URL('../public/app/wireguard.html',import.meta.url),'utf8');
  assert.ok(html.includes('href="'+path+'"'));
  assert.ok(html.includes('href="'+newPath+'"'));
+ assert.ok(html.includes('href="'+stablePath+'"'));
  assert.ok(source.includes('downloadClients();'));
  const css=readFileSync(new URL('../public/app/gforce.css',import.meta.url),'utf8');
  assert.match(css,/\.gf-store-grid\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
@@ -43,12 +73,12 @@ test('SakhVPN beta download serves exact approved APK and opens from Telegram',(
   draw();
   assert.equal(links.length,ios?2:4);
   if(!ios){
-   assert.equal(links[0].href,'https://example.test'+newPath);
-   assert.equal(links[0].download,'SakhVPN-0.1.1-beta.apk');
+   assert.equal(links[0].href,'https://example.test'+stablePath);
+   assert.equal(links[0].download,'SakhVPN-0.1.2.apk');
    assert.equal(links[0].icon.src,'/app/sakhvpn-logo.png');
    assert.equal(links[0].icon.alt,'');
-   assert.equal(links[1].href,'https://example.test'+path);
-   assert.equal(links[1].download,'SakhVPN-0.1.0-beta.apk');
+   assert.equal(links[1].href,'https://example.test'+newPath);
+   assert.equal(links[1].download,'SakhVPN-0.1.1-beta.apk');
   }
   const google=links.find(a=>a.title==='Google Play'),apple=links.find(a=>a.title==='App Store');
   assert.equal(google.href,'https://play.google.com/store/apps/details?id=com.wireguard.android');
