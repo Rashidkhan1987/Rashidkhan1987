@@ -21,7 +21,11 @@ export default {fetch(request){return measureMiniapp(async()=>{
  const token=process.env.TELEGRAM_BOT_TOKEN;
  try{
   const raw=await boundedBody(request,32768),body=parseJsonBody(raw),user=validateInitData(body.initData,token);
-  if(['vpn_node','vpn_claim','vpn_bundle_claim','vpn_bundle_sync'].includes(body.action)&&token&&raw.length<=32768)return json(await vpnAction({token,owner:administratorId(),db:storage,clubPath:clubPath(token),body,secret:request.headers.get('authorization')}));
+  if(['vpn_node','vpn_claim','vpn_bundle_claim','vpn_bundle_sync'].includes(body.action)&&token&&raw.length<=32768){
+   // Record only the fixed operation, HTTP status and timings; no ticket, public key, token or account data.
+   if(body.action==='vpn_bundle_claim'||body.action==='vpn_bundle_sync')markMiniappAction(body.action);
+   return json(await vpnAction({token,owner:administratorId(),db:storage,clubPath:clubPath(token),body,secret:request.headers.get('authorization')}));
+  }
   if(!user)return json({error:'Открой приложение заново из Telegram.'},401);
   markMiniappAction(body.action);
   // Only signed owner program/photo submissions can use the larger bounded payload.

@@ -57,3 +57,13 @@ test('logging failure cannot break application response',async()=>{
  const r=await measureMiniapp(async()=>{markMiniappAction('dashboard');return response()},{random:()=>0,log:()=>{throw Error('log failure')}});
  assert.equal(r.status,200);assert.deepEqual(await r.json(),{ok:true});
 });
+
+test('bundle enrollment logs fixed action and HTTP outcomes even for fast refusals',async()=>{
+ const c=capture();c.options.random=()=>0.99;
+ for(const status of [200,403,409,503]){
+  const r=await measureMiniapp(async()=>{markMiniappAction('vpn_bundle_claim');return Response.json({token:'not-logged'},{status})},c.options);
+  assert.equal(r.status,status);
+ }
+ assert.deepEqual(c.lines.map(x=>[x.action,x.status]),[200,403,409,503].map(x=>['vpn_bundle_claim',x]));
+ assert.ok(!JSON.stringify(c.lines).includes('not-logged'));
+});
