@@ -36,7 +36,7 @@ final class VpnEngine {
     }
     private void tcp(Profile p) throws Exception {
         if(!TcpRelay.supports(p))throw new IllegalArgumentException("No TCP transport for this server");
-        TcpRelay next=new TcpRelay(ctx);
+        TcpRelay next=new TcpRelay(ctx,p);
         try{
             // Test the authenticated TLS upgrade before replacing an active direct tunnel.
             next.start();
