@@ -52,7 +52,7 @@ public final class MainActivity extends Activity {
     private boolean running,busy,checking,pinging,storeBroken,destroyed,automatic,loading=true,profileBusy;
     private Runnable afterLoad;
     private int pingCycle;
-    private VpnEngine.Mode mode=VpnEngine.Mode.WIREGUARD;
+    private VpnEngine.Mode mode=VpnEngine.Mode.AUTO;
     private long startedPing;
     private VpnEngine.Snapshot last=new VpnEngine.Snapshot(false,0,0,0);
     private LinearLayout surface;
@@ -71,7 +71,7 @@ public final class MainActivity extends Activity {
         store=new ProfileStore(this);
         engine=VpnEngine.get(this);
         selectedId=getPreferences(MODE_PRIVATE).getString("selected",null);
-        try{mode=VpnEngine.Mode.valueOf(getPreferences(MODE_PRIVATE).getString("mode","WIREGUARD"));}catch(IllegalArgumentException ignored){}
+        try{mode=VpnEngine.Mode.valueOf(getPreferences(MODE_PRIVATE).getString("mode","AUTO"));}catch(IllegalArgumentException ignored){}
         pendingId=saved==null?null:saved.getString("pending");
         pendingEnrollment=enrollment(getIntent());
         render();
@@ -411,12 +411,15 @@ public final class MainActivity extends Activity {
         busy=true;updateStatus();
         VpnEngine.Mode requested=mode;
         work.execute(()->{
-            VpnEngine.Snapshot result=null;boolean error=false;
-            try{engine.set(p,on,requested);result=engine.stats(p);}catch(Exception e){error=true;}
-            VpnEngine.Snapshot snap=result;boolean failed=error;
+            VpnEngine.Snapshot result=null;String failure=null;
+            try{engine.set(p,on,requested);result=engine.stats(p);}catch(Exception e){
+                failure=requested==VpnEngine.Mode.TCP&&on?TcpRelay.failureMessage(e):
+                    "Проверь профиль и системное разрешение VPN. Если включён другой VPN, отключи его и повтори.";
+            }
+            VpnEngine.Snapshot snap=result;String error=failure;
             ui.post(()->{
                 busy=false;if(destroyed)return;
-                if(failed){alert("Не удалось изменить подключение",requested==VpnEngine.Mode.TCP&&on?"TCP-сервер пока недоступен. Попробуй обычный WireGuard или проверь сервер.":"Проверь профиль и системное разрешение VPN. Если включён другой VPN, отключи его и повтори.");}
+                if(error!=null){alert("Не удалось изменить подключение",error);}
                 else{upId=on?p.id:null;last=snap;}
                 updateLocations();updateStatus();refreshState();
             });

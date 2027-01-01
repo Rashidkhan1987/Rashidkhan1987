@@ -15,24 +15,32 @@ import javax.net.ssl.HttpsURLConnection;
 /** HTTPS RTT measured on a physical network, not through a selected VPN tunnel. */
 final class Latency {
     private Latency(){}
-    private static boolean direct(NetworkCapabilities caps){
-        return caps!=null&&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            &&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-            &&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+    private static int rank(NetworkCapabilities caps,boolean active){
+        if(caps==null)return -1;
+        return NetworkSelection.rank(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)&&!caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN),
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),active,caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI));
+    }
+    static List<Network> networks(Context ctx){
+        ConnectivityManager cm=(ConnectivityManager)ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+        List<Network> result=new ArrayList<>();
+        if(cm==null)return result;
+        Network active=cm.getActiveNetwork();
+        java.util.Map<Network,Integer> ranked=new java.util.LinkedHashMap<>();
+        if(active!=null){
+            int r=rank(cm.getNetworkCapabilities(active),true);if(r>=0)ranked.put(active,r);
+        }
+        for(Network n:cm.getAllNetworks()){
+            int r=rank(cm.getNetworkCapabilities(n),n.equals(active));
+            if(r>=0)ranked.put(n,r);
+        }
+        // Some carriers block Android's validation endpoint while HTTPS itself works.
+        // Never select a VPN network; TLS must still validate the server certificate.
+        result.addAll(ranked.keySet());result.sort((a,b)->Integer.compare(ranked.get(b),ranked.get(a)));
+        return result;
     }
     static Network network(Context ctx){
-        ConnectivityManager cm=(ConnectivityManager)ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
-        if(cm==null)return null;
-        Network active=cm.getActiveNetwork();
-        if(active!=null&&direct(cm.getNetworkCapabilities(active)))return active;
-        Network fallback=null;
-        for(Network n:cm.getAllNetworks()){
-            NetworkCapabilities c=cm.getNetworkCapabilities(n);
-            if(!direct(c))continue;
-            if(c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))return n;
-            if(fallback==null)fallback=n;
-        }
-        return fallback;
+        List<Network> candidates=networks(ctx);return candidates.isEmpty()?null:candidates.get(0);
     }
     static int measure(Context ctx,String host){
         String address=ProbePolicy.url(host);

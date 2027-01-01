@@ -62,8 +62,8 @@ jobs:
           actual="$(printf '%s\n' "$cert_output" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
           test "$actual" = "$expected"
           mkdir -p ../dist
-          cp "$APK" ../dist/SakhVPN-0.1.8.apk
-          (cd ../dist && sha256sum SakhVPN-0.1.8.apk > SHA256SUMS.txt && printf '%s\n' "$actual" > CERT_SHA256.txt)
+          cp "$APK" ../dist/SakhVPN-0.1.9.apk
+          (cd ../dist && sha256sum SakhVPN-0.1.9.apk > SHA256SUMS.txt && printf '%s\n' "$actual" > CERT_SHA256.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: SakhVPN-Android-signed
@@ -94,12 +94,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "$BUILT_SHA"
           (cd /tmp/sakhvpn-dist && sha256sum -c SHA256SUMS.txt)
           mkdir -p public/downloads
-          test ! -e public/downloads/SakhVPN-0.1.8.apk
-          cp /tmp/sakhvpn-dist/SakhVPN-0.1.8.apk public/downloads/
+          test ! -e public/downloads/SakhVPN-0.1.9.apk
+          cp /tmp/sakhvpn-dist/SakhVPN-0.1.9.apk public/downloads/
           cp /tmp/sakhvpn-dist/CERT_SHA256.txt sakhvpn/SIGNING_CERT_SHA256.txt
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -f public/downloads/SakhVPN-0.1.8.apk sakhvpn/SIGNING_CERT_SHA256.txt
-          git commit -m 'Stage verified permanently signed SakhVPN 0.1.8 APK'
+          git add -f public/downloads/SakhVPN-0.1.9.apk sakhvpn/SIGNING_CERT_SHA256.txt
+          git commit -m 'Stage verified permanently signed SakhVPN 0.1.9 APK'
           git push origin HEAD:sakhvpn-android
-          git rev-parse HEAD:public/downloads/SakhVPN-0.1.8.apk
+          git rev-parse HEAD:public/downloads/SakhVPN-0.1.9.apk

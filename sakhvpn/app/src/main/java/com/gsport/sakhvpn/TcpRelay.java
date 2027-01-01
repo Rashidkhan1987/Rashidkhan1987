@@ -15,6 +15,7 @@ import java.net.Socket;
 import java.net.SocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.List;
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
@@ -53,19 +54,47 @@ final class TcpRelay implements AutoCloseable {
             sender.setDaemon(true);receiver.setDaemon(true);sender.start();receiver.start();
         }catch(IOException|RuntimeException e){close();throw e;}
     }
+    private enum Stage { NETWORK, CONNECT, TLS, UPGRADE }
+    private static final class TransportFailure extends IOException {
+        final Stage stage;
+        TransportFailure(Stage stage,Throwable cause){super(stage.name(),cause);this.stage=stage;}
+    }
+    static String failureMessage(Throwable error){
+        if(error instanceof TransportFailure){
+            switch(((TransportFailure)error).stage){
+                case NETWORK:return "Android не предоставил доступную физическую сеть. Проверь Wi-Fi или мобильные данные.";
+                case CONNECT:return "Нет TCP-соединения с сервером (порт 443). Попробуй другую сеть или локацию.";
+                case TLS:return "Не удалось проверить защищённое TLS-соединение. Проверь дату и время телефона, сеть и сертификат сервера.";
+                case UPGRADE:return "HTTPS доступен, но сервер не подтвердил TCP-туннель. Сообщи администратору: TCP Upgrade.";
+            }
+        }
+        return "Не удалось запустить VPN-туннель. Проверь системное разрешение VPN и отключи другие VPN-приложения.";
+    }
     private Session open() throws IOException {
-        Network net=Latency.network(ctx);
-        if(net==null)throw new IOException("No validated physical network");
-        Socket raw=net.getSocketFactory().createSocket();
-        SSLSocket tls=null;
+        List<Network> candidates=Latency.networks(ctx);
+        if(candidates.isEmpty())throw new TransportFailure(Stage.NETWORK,null);
+        IOException first=null;
+        for(int i=0;i<Math.min(2,candidates.size());i++){
+            if(closed)throw new IOException("Closed");
+            try{return open(candidates.get(i));}
+            catch(IOException error){if(first==null)first=error;}
+        }
+        throw first!=null?first:new TransportFailure(Stage.NETWORK,null);
+    }
+    private Session open(Network net) throws IOException {
+        Socket raw=null;
+        SSLSocket tls=null;Stage stage=Stage.CONNECT;
         try{
+            raw=net.getSocketFactory().createSocket();
             raw.connect(new InetSocketAddress(host,443),5000);
             raw.setSoTimeout(5000);raw.setTcpNoDelay(true);
+            stage=Stage.TLS;
             tls=(SSLSocket)((SSLSocketFactory)SSLSocketFactory.getDefault()).createSocket(raw,host,443,true);
             SSLParameters p=tls.getSSLParameters();
             p.setEndpointIdentificationAlgorithm("HTTPS");
             tls.setSSLParameters(p);tls.setSoTimeout(5000);
             tls.startHandshake();
+            stage=Stage.UPGRADE;
             DataInputStream in=new DataInputStream(new BufferedInputStream(tls.getInputStream()));
             DataOutputStream out=new DataOutputStream(new BufferedOutputStream(tls.getOutputStream()));
             out.write(("GET /sakh-tcp-v1 HTTP/1.1\r\nHost: "+host+"\r\nConnection: Upgrade\r\nUpgrade: sakh-wg-tcp/1\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
@@ -84,8 +113,8 @@ final class TcpRelay implements AutoCloseable {
             if(closed)throw new IOException("Closed");
             return new Session(tls,in,out);
         }catch(IOException|RuntimeException e){
-            try{if(tls!=null)tls.close();else raw.close();}catch(IOException ignored){}
-            throw e;
+            try{if(tls!=null)tls.close();else if(raw!=null)raw.close();}catch(IOException ignored){}
+            throw new TransportFailure(stage,e);
         }
     }
     static boolean valid(byte[] b,int n){
