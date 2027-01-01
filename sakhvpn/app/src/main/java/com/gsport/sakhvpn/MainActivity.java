@@ -163,7 +163,7 @@ public final class MainActivity extends Activity {
         }
         add(modes,choices,-2);gap(modes,5);
         String note=mode==VpnEngine.Mode.AUTO?"Проверит интернет при подключении; при сбое попробует TCP.":
-            mode==VpnEngine.Mode.TCP?"WireGuard через TLS · резерв для Нидерландов.":"Обычный WireGuard · UDP";
+            mode==VpnEngine.Mode.TCP?"WireGuard через TLS · только на настроенных серверах.":"Обычный WireGuard · UDP";
         add(modes,text(note,11,MUTED,false),-2);
         add(surface,modes,-2);gap(surface,13);
 
@@ -264,7 +264,7 @@ public final class MainActivity extends Activity {
     private void chooseMode(VpnEngine.Mode option){
         if(busy||upId!=null){toast("Сначала отключи VPN.");return;}
         if(option==VpnEngine.Mode.TCP&&selected()!=null&&!TcpRelay.supports(selected())){
-            toast("TCP пока доступен для профиля Нидерландов GForce.");return;
+            toast("TCP требует профиль GForce с публичным IPv4 и портом 51821.");return;
         }
         mode=option;getPreferences(MODE_PRIVATE).edit().putString("mode",mode.name()).apply();render();
     }
