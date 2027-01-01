@@ -43,6 +43,10 @@ public final class MainActivity extends Activity {
     private final Map<String,Long> measured=new HashMap<>();
     private final List<Profile> profiles=new ArrayList<>();
     private ProfileStore store;
+    private BundleClient.Session bundle;
+    private boolean bundleSyncing;
+    private long lastBundleSync;
+    private String pendingEnrollment;
     private VpnEngine engine;
     private String selectedId,upId,pendingId;
     private boolean running,busy,checking,pinging,storeBroken,destroyed,automatic,loading=true,profileBusy;
@@ -69,25 +73,28 @@ public final class MainActivity extends Activity {
         selectedId=getPreferences(MODE_PRIVATE).getString("selected",null);
         try{mode=VpnEngine.Mode.valueOf(getPreferences(MODE_PRIVATE).getString("mode","WIREGUARD"));}catch(IllegalArgumentException ignored){}
         pendingId=saved==null?null:saved.getString("pending");
+        pendingEnrollment=enrollment(getIntent());
         render();
         PROFILE_IO.execute(()->{
-            List<Profile> loaded=null;try{loaded=store.load();}catch(Exception ignored){}
-            List<Profile> result=loaded;
+            List<Profile> loaded=null;BundleClient.Session linked=null;
+            try{loaded=store.load();linked=store.loadBundle();}catch(Exception ignored){loaded=null;}
+            List<Profile> result=loaded;BundleClient.Session restored=linked;
             ui.post(()->{
                 if(destroyed)return;
                 loading=false;storeBroken=result==null;
-                if(result!=null)profiles.addAll(result);
+                if(result!=null){profiles.addAll(result);bundle=restored;if(bundle!=null)profiles.addAll(0,bundle.profiles);}
                 if(find(selectedId)==null)selectedId=profiles.isEmpty()?null:profiles.get(0).id;
                 render();
                 if(storeBroken){alert("Не удалось открыть хранилище","Профили не будут перезаписаны. Проверь доступ к защищённому хранилищу Android.");return;}
                 if(running){refreshState();measureAll(false);}
                 Runnable deferred=afterLoad;afterLoad=null;if(deferred!=null)deferred.run();
+                if(pendingEnrollment!=null){String ticket=pendingEnrollment;pendingEnrollment=null;confirmEnrollment(ticket);}else syncBundle(false);
             });
         });
     }
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("pending",pendingId);}
     @Override protected void onResume(){
-        super.onResume();running=true;refreshState();
+        super.onResume();running=true;refreshState();syncBundle(false);
         ui.removeCallbacks(tick);ui.post(tick);
         if(!profiles.isEmpty()&&!pinging&&(startedPing==0||SystemClock.elapsedRealtime()-startedPing>PING_INTERVAL))measureAll(false);
     }
@@ -96,11 +103,67 @@ public final class MainActivity extends Activity {
     private final Runnable tick=new Runnable(){
         @Override public void run(){
             if(!running||destroyed)return;
-            refreshState();
+            refreshState();syncBundle(false);
             if(!profiles.isEmpty()&&!pinging&&SystemClock.elapsedRealtime()-startedPing>PING_INTERVAL)measureAll(false);
             ui.postDelayed(this,2500);
         }
     };
+    private static String enrollment(Intent intent){
+        if(intent==null)return null;Uri u=intent.getData();if(u==null)return null;
+        String ticket=null;
+        if("https".equals(u.getScheme())&&"fitness-ai-bot-kappa.vercel.app".equals(u.getHost())&&"/app/sakhvpn-connect.html".equals(u.getPath()))ticket=u.getFragment();
+        else if("sakhvpn".equals(u.getScheme())&&"connect".equals(u.getHost()))ticket=intent.getStringExtra("enrollment");
+        return ticket!=null&&ticket.length()<=1024&&ticket.matches("first\\.[A-Za-z0-9_-]+|[a-f0-9]{16}\\.[a-f0-9-]{36}\\.[a-f0-9-]{36}\\.[0-9]{13}\\.[a-f0-9]{64}")?ticket:null;
+    }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);setIntent(intent);
+        String ticket=enrollment(intent);if(ticket==null)return;
+        if(loading){pendingEnrollment=ticket;return;}confirmEnrollment(ticket);
+    }
+    private boolean managed(Profile p){return bundle!=null&&bundle.contains(p.id);}
+    private List<Profile> manualProfiles(){List<Profile> result=new ArrayList<>();for(Profile p:profiles)if(!managed(p))result.add(p);return result;}
+    private void confirmEnrollment(String ticket){
+        if(storeBroken||profileBusy||busy||bundleSyncing||upId!=null){toast("Отключи VPN и повтори подключение из Gsport.");return;}
+        new AlertDialog.Builder(this).setTitle("Подключить все страны?")
+            .setMessage(bundle==null?"Привяжем этот телефон к подписке Gsport. Доступные страны появятся автоматически.":"Заменить привязку подписки на этом телефоне? Ручные профили сохранятся.")
+            .setPositiveButton("Подключить",(d,w)->claimBundle(ticket)).setNegativeButton("Отмена",null).show();
+    }
+    private void claimBundle(String ticket){
+        if(profileBusy||busy||bundleSyncing||upId!=null)return;
+        profileBusy=true;updateStatus();
+        PROFILE_IO.execute(()->{
+            BundleClient.Session next=null;try{next=BundleClient.claim(this,ticket);store.saveBundle(next);}catch(Exception e){next=null;}
+            BundleClient.Session result=next;ui.post(()->{
+                if(destroyed)return;profileBusy=false;updateStatus();
+                if(result==null){alert("Не удалось привязать подписку","Открой Gsport VPN, обнови раздел и повтори привязку. Старые профили сохранены.");return;}
+                installBundle(result,true);toast("Все страны подключены к подписке.");
+            });
+        });
+    }
+    private void syncBundle(boolean force){
+        if(bundle==null||loading||storeBroken||profileBusy||busy||bundleSyncing||upId!=null||!running)return;
+        long now=SystemClock.elapsedRealtime();if(!force&&lastBundleSync!=0&&now-lastBundleSync<180000)return;
+        lastBundleSync=now;bundleSyncing=true;BundleClient.Session old=bundle;
+        PROFILE_IO.execute(()->{
+            BundleClient.Session next=null;try{next=BundleClient.sync(this,old);store.saveBundle(next);}catch(Exception e){next=null;}
+            BundleClient.Session result=next;ui.post(()->{
+                if(destroyed)return;bundleSyncing=false;
+                if(result==null){if(force)toast("Не удалось обновить страны. Сохранённые профили оставлены.");return;}
+                if(upId!=null||busy||profileBusy||bundle!=old)return;
+                installBundle(result,false);
+                if(force)toast("Список стран обновлён.");
+            });
+        });
+    }
+    private void installBundle(BundleClient.Session next,boolean newlyLinked){
+        boolean changed=bundle==null||bundle.active!=next.active||bundle.until!=next.until||!bundle.regions.toString().equals(next.regions.toString())||newlyLinked;
+        List<Profile> manual=manualProfiles();
+        profiles.clear();bundle=next;profiles.addAll(next.profiles);profiles.addAll(manual);
+        lastBundleSync=SystemClock.elapsedRealtime();
+        if(newlyLinked||find(selectedId)==null){selectedId=profiles.isEmpty()?null:profiles.get(0).id;getPreferences(MODE_PRIVATE).edit().putString("selected",selectedId).apply();}
+        if(changed){render();if(!profiles.isEmpty())measureAll(newlyLinked);}
+        else{updateLocations();updateStatus();}
+    }
     private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
     private GradientDrawable bg(int color,int radius,int border){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));if(border!=0)d.setStroke(dp(1),border);return d;}
     private TextView text(String value,float size,int color,boolean bold){
@@ -221,9 +284,13 @@ public final class MainActivity extends Activity {
             add(region,actions,-2);gap(region,8);add(region,button("＋  Добавить профиль",false,this::importMenu),-2);
             gap(region,7);add(region,text("Пинг через прямой HTTPS. Автовыбор — по наименьшему измеренному значению.",11,MUTED,false),-2);
         }
+        if(bundle!=null){
+            add(region,text(bundle.usable()?"Подписка · все доступные страны":"Подписка неактивна · обнови доступ в Gsport",12,bundle.usable()?MUTED:0xffffa49a,false),-2);
+            add(region,button("Обновить страны",false,()->syncBundle(true)),-2);
+        }
         add(surface,region,-2);gap(surface,13);
         if(profiles.isEmpty()){
-            TextView hint=text("Используй файл .conf или QR из GForce VPN. Один профиль — одно устройство.",12,MUTED,false);hint.setGravity(Gravity.CENTER);add(surface,hint,-2);
+            TextView hint=text("В Gsport VPN нажми «Подключить все страны» или импортируй файл .conf / QR.",12,MUTED,false);hint.setGravity(Gravity.CENTER);add(surface,hint,-2);
         }
         updateModes();updateLocations();updateStatus();
         if(previous>0)scroll.post(()->{if(!destroyed)scroll.scrollTo(0,previous);});
@@ -239,7 +306,7 @@ public final class MainActivity extends Activity {
             LocationRow r=locationRows.get(profile.id);if(r==null)continue;
             boolean selected=profile.id.equals(selectedId);
             if(r.selected==null||r.selected!=selected){r.selected=selected;r.item.setBackground(bg(selected?0xff2c2a1b:0xff20232b,14,selected?YELLOW:LINE));r.mark.setVisibility(selected?View.VISIBLE:View.INVISIBLE);}
-            setText(r.subtitle,profile.city()+(profile.id.equals(upId)?" · туннель включён":""));
+            setText(r.subtitle,profile.city()+(managed(profile)?" · подписка":"")+(profile.id.equals(upId)?" · туннель включён":""));
             Integer ms=pings.get(profile.id);setText(r.value,ms==null&&pinging?"…":pingText(ms));setColor(r.value,pingColor(ms));
         }
         setText(pingRefresh,pinging?"Замеряем…":"Обновить пинг");
@@ -322,6 +389,8 @@ public final class MainActivity extends Activity {
         Profile p=selected();
         if(p==null){importMenu();return;}
         if(p.id.equals(upId)){change(p,false);return;}
+        if(bundleSyncing&&managed(p)){toast("Обновляем подписку. Подожди.");return;}
+        if(managed(p)&&!bundle.usable()){syncBundle(true);toast("Обнови подписку в Gsport.");return;}
         if(mode==VpnEngine.Mode.TCP&&!TcpRelay.supports(p)){alert("TCP недоступен","Для этой локации выбери WireGuard или Авто.");return;}
         try{
             Intent permission=VpnService.prepare(this);
@@ -331,6 +400,7 @@ public final class MainActivity extends Activity {
     }
     private void change(Profile p,boolean on){
         if(busy||destroyed||profileBusy||loading)return;
+        if(on&&managed(p)&&(!bundle.usable()||bundleSyncing)){toast("Проверь подписку в Gsport.");return;}
         automatic=false;
         busy=true;updateStatus();
         VpnEngine.Mode requested=mode;
@@ -464,7 +534,7 @@ public final class MainActivity extends Activity {
     private void saveImported(Profile p){
         if(profileBusy||storeBroken||destroyed||profiles.size()>=12)return;
         for(Profile old:profiles)if(old.config.equals(p.config)){toast("Этот профиль уже добавлен.");return;}
-        profileBusy=true;updateStatus();List<Profile> next=new ArrayList<>(profiles);next.add(p);
+        profileBusy=true;updateStatus();List<Profile> next=manualProfiles();next.add(p);
         PROFILE_IO.execute(()->{
             boolean ok=false;try{store.save(next);ok=true;}catch(Exception ignored){}
             boolean saved=ok;ui.post(()->{
@@ -478,13 +548,14 @@ public final class MainActivity extends Activity {
     }
     private void profileMenu(Profile p){
         if(loading||profileBusy)return;
+        if(managed(p)){select(p);toast("Локация управляется подпиской Gsport.");return;}
         new AlertDialog.Builder(this).setTitle(p.countryName()).setItems(new String[]{"Выбрать","Удалить профиль"},(d,i)->{
             if(i==0){select(p);return;}
             if(p.id.equals(upId)||busy){toast("Сначала отключи VPN.");return;}
             new AlertDialog.Builder(this).setTitle("Удалить профиль?").setMessage("Это удалит конфигурацию только с этого телефона. Подписка на сервере не изменится.")
                 .setPositiveButton("Удалить",(q,w)->{
                     if(profileBusy||busy||p.id.equals(upId)||find(p.id)==null)return;
-                    profileBusy=true;updateStatus();List<Profile> next=new ArrayList<>(profiles);next.remove(p);
+                    profileBusy=true;updateStatus();List<Profile> next=manualProfiles();next.remove(p);
                     PROFILE_IO.execute(()->{
                         boolean ok=false;try{store.save(next);ok=true;}catch(Exception ignored){}
                         boolean saved=ok;ui.post(()->{
