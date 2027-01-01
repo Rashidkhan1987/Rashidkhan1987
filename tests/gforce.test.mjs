@@ -94,12 +94,13 @@ test('one-click without club registration: request and browser export bind only 
    return {ok:true,json:async()=>config};
   }
  });
- assert.ok(elements.save.clicked);
+ assert.equal(elements.save.clicked,undefined,'download must wait for a user gesture');
  const firstName=elements.save.download;
  assert.match(firstName,/^[a-zA-Z0-9_=+.-]{1,15}\.conf$/);
  elements.save.onclick();
  assert.match(elements.save.download,/^[a-zA-Z0-9_=+.-]{1,15}\.conf$/);
  assert.notEqual(elements.save.download,firstName);
+ assert.match(elements.status.textContent,/Загрузки/);
  assert.equal(elements.save.href,'blob:local');
  const file=await blob.text();
  assert.ok(file.includes('Endpoint = 192.0.2.1:51821'));
@@ -418,6 +419,40 @@ test('QR-first profile opens QR locally without automatically downloading its pr
  assert.equal(elements['qr-area'].hidden,true);
  assert.equal(elements.qr.width,0);
  assert.equal(typeof handler,'function');
+});
+
+test('Japan file is saved only on user action and share/QR retry use the same local key',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {runInNewContext}=await import('node:vm');
+ const {webcrypto}=await import('node:crypto');
+ const {File}=await import('node:buffer');
+ const elements={save:{click(){this.clicked=true}},title:{},steps:{},status:{},region:{},'qr-toggle':{},'share-file':{hidden:true},'qr-area':{hidden:true},'qr-save':{hidden:true,removeAttribute(k){delete this[k]}},qr:{getContext(){return {fillRect(){}}},toDataURL(){return 'data:image/png;base64,cXI='}},'platform-step':{}};
+ const w={};let requestCount=0,encoded,blob,shared;
+ w.GForceQR=class{addData(s){encoded=s}make(){}getModuleCount(){return 21}isDark(){return false}};
+ w.top=w.self=w;
+ await runInNewContext(readFileSync(new URL('../public/app/wireguard.js',import.meta.url),'utf8'),{
+  document:{getElementById:k=>elements[k],addEventListener(){}},window:w,
+  location:{hash:'#test-ticket',search:'?region=jp',pathname:'/app/wireguard.html'},URLSearchParams,history:{replaceState(){}},
+  navigator:{userAgent:'Android',canShare:({files})=>files.length===1,share:async ({files})=>{shared=files[0]}},crypto:webcrypto,Blob,File,
+  URL:{createObjectURL:b=>{blob=b;return 'blob:local'}},atob,btoa,
+  fetch:async(url,opts)=>{requestCount++;const request=JSON.parse(opts.body);assert.equal(request.region,'jp');return {ok:true,json:async()=>({slot:2,region:'jp',ip:'10.78.0.4/32',pub:Buffer.alloc(32,7).toString('base64'),endpoint:'192.0.2.2:51821'})}}
+ });
+ assert.equal(elements.save.clicked,undefined);
+ assert.equal(elements.save.hidden,false);
+ assert.match(elements.save.download,/^GFJ3-[a-f0-9]{10}\.conf$/);
+ assert.equal(elements['share-file'].hidden,false);
+ const original=await blob.text();
+ elements.save.onclick();
+ await elements['share-file'].onclick();
+ assert.equal(await shared.text(),original);
+ elements['qr-toggle'].onclick();
+ assert.equal(encoded,original);
+ assert.equal(elements['qr-save'].hidden,false);
+ assert.match(elements['qr-save'].download,/^GFJ3-.*-QR\.png$/);
+ elements['qr-toggle'].onclick();
+ assert.equal(elements['qr-save'].hidden,true);
+ assert.equal(elements['qr-save'].href,undefined);
+ assert.equal(requestCount,1,'retries do not replace the issued key');
 });
 
 

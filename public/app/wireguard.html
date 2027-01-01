@@ -6,9 +6,9 @@
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark">
 <title>GForce VPN · Gsport Fitness</title>
-<link rel="stylesheet" href="/app/wireguard.css?v=4">
+<link rel="stylesheet" href="/app/wireguard.css?v=5">
 <script defer src="/app/gforce-qr.js"></script>
-<script defer src="/app/wireguard.js?v=sakhvpn1"></script>
+<script defer src="/app/wireguard.js?v=sakhvpn-save2"></script>
 </head>
 <body>
 <main>
@@ -17,11 +17,14 @@
 <small id="region">GFORCE · WIREGUARD</small>
 <h1 id="title">Готовим профиль…</h1>
 <p id="status" role="status">Ключ создаётся на этом устройстве.</p>
-<button id="qr-toggle" hidden>Показать QR-код</button>
 <a hidden id="save" download="GForce.conf">Скачать профиль (.conf)</a>
+<button id="share-file" hidden>Сохранить через меню телефона</button>
+<button id="qr-toggle" hidden>Показать QR для импорта</button>
 <div id="qr-area" hidden>
 <canvas id="qr" aria-label="Личный профиль WireGuard"></canvas>
-<p>На другом устройстве открой SakhVPN или WireGuard → «+» → сканирование QR-кода. Код содержит личный ключ. Не пересылай его и не используй один профиль на двух устройствах.</p>
+<a hidden id="qr-save" download="GForce-QR.png">Сохранить QR как изображение</a>
+<p>На этом телефоне: сохрани изображение или сделай скриншот, затем в SakhVPN нажми «Добавить профиль» → «QR из изображения». На другом устройстве можно отсканировать код камерой.</p>
+<p>QR содержит личный ключ. Не пересылай его и удали изображение после импорта.</p>
 </div>
 </section>
 <div id="steps" hidden>
@@ -37,7 +40,7 @@
 <li>В SakhVPN или WireGuard нажми <strong>＋</strong>, выбери импорт из файла и открой <strong id="filename">GForce.conf</strong>.</li>
 <li>Подключи последний импортированный профиль GF и разреши VPN. Подключение может занять до двух минут.</li>
 </ol>
-<p>При повторном скачивании имя файла меняется автоматически, но ключ остаётся тем же. Если создал новый профиль через Gsport, старый больше не работает.</p>
+<p>Если загрузка не началась, нажми «Скачать профиль» ещё раз или используй QR из изображения. Не закрывай эту страницу до импорта: повторные загрузки здесь сохраняют тот же ключ. При замене профиля в Gsport отключается только выбранный старый профиль.</p>
 <p>Файл содержит личный ключ. Не пересылай его. После импорта удали файл из загрузок.</p>
 <a href="https://www.wireguard.com/install/" rel="noreferrer" target="_blank">Другие платформы ↗</a>
 </div>

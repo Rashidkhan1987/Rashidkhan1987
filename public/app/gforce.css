@@ -62,6 +62,7 @@ html.gf-modal,html.gf-modal body{overflow:hidden}
 #gf-panel .gf-bar strong{font-weight:850;letter-spacing:-.8px;font-size:22px}
 #gf-panel .gf-bar em{font-style:normal;color:#ffd500}
 #gf-panel #gf-note:not(:empty){padding:10px 12px;margin-bottom:12px;border-radius:12px;background:#292514;color:#ffe581}
+#gf-panel .gf-profile-link{display:inline-block;color:#ffd500;text-decoration:underline;font-weight:700}
 #gf-body{padding:0;gap:12px}
 #gf-panel .gf-status-line{min-height:34px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:0 2px}
 #gf-panel .gf-role{font-size:12px;font-weight:600;color:#b8b8bd}

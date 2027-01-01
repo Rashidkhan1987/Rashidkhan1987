@@ -518,11 +518,16 @@
   url.hash=ticket;
   if(region)url.searchParams.set('region',region);
   if(method==='qr')url.searchParams.set('method','qr');
+  note.textContent='На открывшейся странице сохрани файл или QR. Если страница не открылась: ';
+  const fallback=add(note,'a','Открыть профиль в браузере','gf-profile-link');
+  fallback.href=url.href;fallback.target='_blank';fallback.rel='noopener noreferrer';
+  fallback.onclick=()=>{opened=true};
   try{
-   tg.openLink(url.href);opened=true;
-   note.textContent='После импорта включи профиль в SakhVPN или WireGuard.';
-   return true;
-  }catch{note.textContent='Открой Gsport заново в Telegram.';return false}
+   if(typeof tg?.openLink==='function'){tg.openLink(url.href);opened=true;return true}
+   if(window.open(url.href,'_blank','noopener,noreferrer')){opened=true;return true}
+  }catch{}
+  // Keep a normal user-activated link if Telegram silently blocks a popup.
+  return true;
  }
  function client(v){
   const r=v.mine;
@@ -537,8 +542,7 @@
     if(!usable(v)){note.textContent='Выбери доступную локацию.';return}
     if(launch(v.firstTicket,method)){
      for(const b of methods.querySelectorAll('button'))b.disabled=true;
-     note.textContent='Открываем профиль. После импорта вернись и обнови раздел.';
-     setTimeout(()=>{if(methods.isConnected)send()},4000);
+     setTimeout(()=>{if(methods.isConnected)for(const b of methods.querySelectorAll('button'))b.disabled=false},4000);
     }
    };
    const methods=add(first,'div','','gf-grid');
