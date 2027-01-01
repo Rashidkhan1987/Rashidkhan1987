@@ -718,12 +718,12 @@
    return a;
   };
   if(!ios){
-   const filename='SakhVPN-0.1.8.apk';
-   link(box,'SakhVPN · 0.1.8','Скачать APK ↓',new URL('/downloads/'+filename,location.origin).href,'gf-sakh-download',filename,'/app/sakhvpn-logo.png');
+   const filename='SakhVPN-0.1.9.apk';
+   link(box,'SakhVPN · 0.1.9','Скачать APK ↓',new URL('/downloads/'+filename,location.origin).href,'gf-sakh-download',filename,'/app/sakhvpn-logo.png');
    const help=add(box,'div','','gf-apk-help');
-   add(help,'small','Все страны по одной подписке. Улучшена привязка. Обновление без удаления.');
-   const previous='SakhVPN-0.1.7.apk';
-   link(help,'0.1.7 APK','',new URL('/downloads/'+previous,location.origin).href,'gf-legacy-apk',previous);
+   add(help,'small','Все страны по одной подписке. Улучшено подключение TCP. Обновление без удаления.');
+   const previous='SakhVPN-0.1.8.apk';
+   link(help,'0.1.8 APK','',new URL('/downloads/'+previous,location.origin).href,'gf-legacy-apk',previous);
   }
   add(box,'span','WireGuard','gf-client-label');
   const row=add(box,'div','','gf-store-grid');
