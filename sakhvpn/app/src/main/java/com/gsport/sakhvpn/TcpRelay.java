@@ -22,7 +22,7 @@ import javax.net.ssl.SSLSocketFactory;
 /** Local relay for already encrypted WireGuard packets. The upstream uses verified TLS 443. */
 final class TcpRelay implements AutoCloseable {
     private static final int MAX=4096;
-    private static final String HOST="72.56.77.232";
+    private final String host;
     private final Context ctx;
     private final DatagramSocket udp;
     private volatile Session session;
@@ -31,9 +31,15 @@ final class TcpRelay implements AutoCloseable {
     private Thread sender,receiver;
 
     static boolean supports(Profile p){
-        return p!=null&&HOST.equals(p.host)&&p.config.getPeers().get(0).getEndpoint().get().getPort()==51821;
+        return p!=null&&supportsEndpoint(p.country,p.host,p.config.getPeers().get(0).getEndpoint().get().getPort());
     }
-    TcpRelay(Context c) throws IOException {
+    static boolean supportsEndpoint(String country,String host,int port){
+        return port==51821&&ProbePolicy.url(host)!=null&&
+            ("72.56.77.232".equals(host)||"JP".equals(country)||"NL".equals(country)||"SG".equals(country)||"DE".equals(country));
+    }
+    TcpRelay(Context c,Profile profile) throws IOException {
+        if(!supports(profile))throw new IllegalArgumentException("Unsupported TCP endpoint");
+        host=profile.host;
         ctx=c.getApplicationContext();
         udp=new DatagramSocket(new InetSocketAddress(InetAddress.getByName("127.0.0.1"),0));
     }
@@ -53,16 +59,16 @@ final class TcpRelay implements AutoCloseable {
         Socket raw=net.getSocketFactory().createSocket();
         SSLSocket tls=null;
         try{
-            raw.connect(new InetSocketAddress(HOST,443),5000);
+            raw.connect(new InetSocketAddress(host,443),5000);
             raw.setSoTimeout(5000);raw.setTcpNoDelay(true);
-            tls=(SSLSocket)((SSLSocketFactory)SSLSocketFactory.getDefault()).createSocket(raw,HOST,443,true);
+            tls=(SSLSocket)((SSLSocketFactory)SSLSocketFactory.getDefault()).createSocket(raw,host,443,true);
             SSLParameters p=tls.getSSLParameters();
             p.setEndpointIdentificationAlgorithm("HTTPS");
             tls.setSSLParameters(p);tls.setSoTimeout(5000);
             tls.startHandshake();
             DataInputStream in=new DataInputStream(new BufferedInputStream(tls.getInputStream()));
             DataOutputStream out=new DataOutputStream(new BufferedOutputStream(tls.getOutputStream()));
-            out.write(("GET /sakh-tcp-v1 HTTP/1.1\r\nHost: "+HOST+"\r\nConnection: Upgrade\r\nUpgrade: sakh-wg-tcp/1\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            out.write(("GET /sakh-tcp-v1 HTTP/1.1\r\nHost: "+host+"\r\nConnection: Upgrade\r\nUpgrade: sakh-wg-tcp/1\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
             out.flush();
             StringBuilder headers=new StringBuilder();
             while(headers.length()<4096){
