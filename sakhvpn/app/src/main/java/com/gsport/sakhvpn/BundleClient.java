@@ -7,6 +7,7 @@ import org.json.JSONObject;
 import com.wireguard.crypto.KeyPair;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.IOException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -21,6 +22,22 @@ import javax.net.ssl.HttpsURLConnection;
 final class BundleClient {
     private static final String API="https://fitness-ai-bot-kappa.vercel.app/api/miniapp";
     static final class Denied extends Exception {}
+    static final class Rejected extends Exception {
+        final int status;
+        Rejected(int status){this.status=status;}
+    }
+    static String claimFailure(Exception error){
+        if(error instanceof Denied)return "Ссылка недействительна (403). Обнови Gsport VPN и попробуй новую ссылку.";
+        if(error instanceof Rejected){
+            int status=((Rejected)error).status;
+            if(status==409)return "Подписка изменилась (409). Обнови раздел VPN в Gsport.";
+            if(status==429)return "Слишком много запросов (429). Подожди минуту.";
+            if(status>=500)return "Сервер привязки временно недоступен ("+status+"). Попробуй через минуту.";
+            return "Сервер отклонил привязку ("+status+"). Сообщи этот код администратору.";
+        }
+        if(error instanceof IOException)return "Нет связи с сервером привязки. Проверь интернет или попробуй другую сеть (сбой HTTPS).";
+        return "Не удалось обработать ответ сервера. Обнови Gsport VPN и попробуй снова.";
+    }
     static final class Session {
         final String token,privateKey,id,ip;
         final long until;
@@ -65,15 +82,22 @@ final class BundleClient {
         }catch(Denied denied){return old.disabled();}
     }
     private static JSONObject request(Context ctx,JSONObject body,String token) throws Exception{
-        URL url=new URL(API);Network n=Latency.network(ctx);
-        HttpsURLConnection c=(HttpsURLConnection)(n==null?url.openConnection():n.openConnection(url));
+        // Use Android's default route, including an existing working VPN.
+        // If transport fails, try a validated physical network. Reuse the exact
+        // body/key on retry: the server treats a repeated signed claim idempotently.
+        return BundleTransport.retry(()->requestOnce(body,token,null),
+            ()->requestOnce(body,token,Latency.network(ctx)));
+    }
+    private static JSONObject requestOnce(JSONObject body,String token,Network network) throws Exception{
+        URL url=new URL(API);
+        HttpsURLConnection c=(HttpsURLConnection)(network==null?url.openConnection():network.openConnection(url));
         try{
-            c.setInstanceFollowRedirects(false);c.setConnectTimeout(8000);c.setReadTimeout(8000);c.setUseCaches(false);
+            c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(20000);c.setUseCaches(false);
             c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");
             if(token!=null)c.setRequestProperty("Authorization","Bearer "+token);
             byte[] data=body.toString().getBytes(StandardCharsets.UTF_8);c.setFixedLengthStreamingMode(data.length);
             try(java.io.OutputStream out=c.getOutputStream()){out.write(data);}
-            int status=c.getResponseCode();if(status==403)throw new Denied();if(status!=200)throw new IllegalStateException();
+            int status=c.getResponseCode();if(status==403)throw new Denied();if(status!=200)throw new Rejected(status);
             try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
                 byte[] buf=new byte[4096];int k;while((k=in.read(buf))!=-1){if(out.size()+k>65536)throw new IllegalStateException();out.write(buf,0,k);}
                 return new JSONObject(out.toString(StandardCharsets.UTF_8.name()));

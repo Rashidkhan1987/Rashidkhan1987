@@ -132,10 +132,16 @@ public final class MainActivity extends Activity {
         if(profileBusy||busy||bundleSyncing||upId!=null)return;
         profileBusy=true;updateStatus();
         PROFILE_IO.execute(()->{
-            BundleClient.Session next=null;try{next=BundleClient.claim(this,ticket);store.saveBundle(next);}catch(Exception e){next=null;}
-            BundleClient.Session result=next;ui.post(()->{
+            BundleClient.Session next=null;String failure=null;
+            try{next=BundleClient.claim(this,ticket);}
+            catch(Exception e){failure=BundleClient.claimFailure(e);}
+            if(next!=null){
+                try{store.saveBundle(next);}
+                catch(Exception e){next=null;failure="Не удалось сохранить профиль в защищённом хранилище Android. Старый профиль не перезаписан.";}
+            }
+            BundleClient.Session result=next;String message=failure;ui.post(()->{
                 if(destroyed)return;profileBusy=false;updateStatus();
-                if(result==null){alert("Не удалось привязать подписку","Открой Gsport VPN, обнови раздел и повтори привязку. Старые профили сохранены.");return;}
+                if(result==null){alert("Не удалось привязать подписку",(message!=null?message:"Обнови Gsport VPN и повтори привязку.")+" Старые профили сохранены.");return;}
                 installBundle(result,true);toast("Все страны подключены к подписке.");
             });
         });
