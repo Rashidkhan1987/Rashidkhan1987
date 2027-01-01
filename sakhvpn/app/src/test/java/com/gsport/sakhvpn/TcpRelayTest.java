@@ -3,6 +3,16 @@ package com.gsport.sakhvpn;
 import org.junit.Test;
 import static org.junit.Assert.*;
 public class TcpRelayTest {
+    @Test public void regionEndpointPolicy(){
+        assertTrue(TcpRelay.supportsEndpoint("NL","72.56.77.232",51821));
+        assertTrue(TcpRelay.supportsEndpoint("JP","1.2.3.4",51821));
+        assertTrue(TcpRelay.supportsEndpoint("SG","1.2.3.4",51821));
+        assertTrue(TcpRelay.supportsEndpoint("DE","1.2.3.4",51821));
+        assertFalse(TcpRelay.supportsEndpoint("OTHER","1.2.3.4",51821));
+        assertFalse(TcpRelay.supportsEndpoint("JP","1.2.3.4",443));
+        for(String bad:new String[]{"127.0.0.1","10.78.0.1","169.254.169.254","example.com","1.02.3.4"})
+            assertFalse(TcpRelay.supportsEndpoint("JP",bad,51821));
+    }
     @Test public void validFramesOnly(){
         byte[] handshake=new byte[148];handshake[0]=1;
         assertTrue(TcpRelay.valid(handshake,148));
