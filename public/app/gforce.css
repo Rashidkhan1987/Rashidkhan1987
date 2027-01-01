@@ -138,3 +138,12 @@ html.gf-modal,html.gf-modal body{overflow:hidden}
 #gf-panel .gf-apk-help{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#bfc0c5;font-size:11px;line-height:1.35}
 #gf-panel .gf-apk-help small{font-size:inherit}
 #gf-panel .gf-legacy-apk{color:#d5d5da;font-size:11px;white-space:nowrap;text-decoration:underline;padding:7px 0}
+
+/* The primary action stays above installation links and manual profiles. */
+#gf-panel .gf-connect{border-color:#5a4e20;background:#222119;gap:10px}
+#gf-panel .gf-connect>strong{font-size:20px;font-weight:800}
+#gf-panel .gf-connect-countries{display:flex;flex-wrap:wrap;gap:6px}
+#gf-panel .gf-connect-countries span{background:#30302c;border:1px solid #49453a;border-radius:10px;padding:7px 10px;font-size:13px;font-weight:650;color:#f2f2f2}
+#gf-panel .gf-connect>button.gf-primary{min-height:57px;font-size:17px;background:#ffd500;color:#121212}
+#gf-panel .gf-connect .gf-fold{background:#202125;border-radius:12px}
+#gf-panel .gf-connect .gf-fine{font-size:12px;line-height:1.4}

@@ -340,10 +340,7 @@
    launch(ticket,method,myRegion);
   };
   const methods=(parent,ticket,expiry,replace=false,bundled=false)=>{
-   if(typeof android!=='undefined'&&android){
-    button(parent,replace?(bundled?'Перепривязать SakhVPN':'Все страны вместо этого профиля'):'Подключить SakhVPN · все страны',()=>launchBundle(ticket,expiry,replace),'gf-primary');
-    if(bundled)return;
-   }
+   if(typeof android!=='undefined'&&android&&bundled){add(parent,'p','Профиль SakhVPN управляется через верхнюю кнопку подключения.','gf-fine');return;}
    const row=add(parent,'div','','gf-grid gf-personal-actions');
    button(row,replace?'Заменить QR':'Получить мой QR',()=>open(ticket,'qr',expiry,replace),'gf-primary');
    button(row,replace?'Заменить · файл':'Скачать .conf',()=>open(ticket,'file',expiry,replace));
@@ -354,7 +351,6 @@
    const free=r.devices.find(d=>!d.configured&&d.ticket);
    if(free&&available.length)methods(box,free.ticket,Number(free.ticket.split('.')[3]));
    const used=r.devices.filter(d=>d.configured);
-   if(typeof android!=='undefined'&&android&&!free&&!used.some(d=>d.bundle))add(box,'p','Все 3 слота заняты. Открой один свой профиль и выбери «Все страны вместо этого профиля». Другие устройства не изменятся.','gf-fine');
    for(const d of used){
     const item=fold('Устройство '+(d.slot+1)+' · '+(d.bundle?'Все страны':country(d.region)),box);
     add(item,'p',recentPeer(d,v)?'Недавнее соединение':'Нет недавней связи');
@@ -534,15 +530,61 @@
   // Keep a normal user-activated link if Telegram silently blocks a popup.
   return true;
  }
- function launchBundle(ticket,expiry,replace=false){
-  if(Date.now()>=expiry){note.textContent='Ссылка устарела. Нажми «Обновить».';return;}
-  if(replace&&!window.confirm('Заменить только выбранный слот устройства? Его прежние ключи перестанут работать. Остальные устройства и срок подписки сохранятся.'))return;
-  const url=new URL('/app/sakhvpn-connect.html',location.origin);url.hash=ticket;
-  note.textContent='Открой SakhVPN и подтверди подключение всех стран. ';
+ function launchSakhVPN(fragment){
+  const url=new URL('/app/sakhvpn-connect.html',location.origin);url.hash=fragment;
+  note.textContent=fragment==='open'?'Открой SakhVPN. ':'Открой SakhVPN и подтверди подключение всех стран. ';
   const fallback=add(note,'a','Открыть SakhVPN','gf-profile-link');
   fallback.href=url.href;fallback.target='_blank';fallback.rel='noopener noreferrer';
   fallback.onclick=()=>{opened=true};
   try{if(typeof tg?.openLink==='function'){tg.openLink(url.href);opened=true;}else if(window.open(url.href,'_blank','noopener,noreferrer'))opened=true;}catch{}
+ }
+ function launchBundle(ticket,expiry,replace=false){
+  if(Date.now()>=expiry){note.textContent='Ссылка устарела. Нажми «Обновить».';return;}
+  if(replace&&!window.confirm('Заменить только выбранный слот устройства? Его прежние ключи перестанут работать. Остальные устройства и срок подписки сохранятся.'))return;
+  launchSakhVPN(ticket);
+ }
+ // Main Android onboarding. Never allocate a second slot when the account
+ // already has a linked SakhVPN device; recovery is an explicit choice.
+ function primaryConnect(v){
+  if(!android||(!v.admin&&(v.removed||!v.allowed)))return false;
+  const row=v.admin?v.myVPN:v.mine;
+  const first=v.admin?v.ownerFirstTicket:(!row||row.pending)?v.firstTicket:null;
+  const firstExpires=v.admin?v.ownerFirstExpires:v.firstExpires;
+  const devices=row?.granted?row.devices||[]:[];
+  const linked=devices.filter(d=>d.configured&&d.bundle);
+  const free=devices.find(d=>!d.configured&&d.ticket);
+  const replacement=devices.filter(d=>d.configured&&d.ticket);
+  if(!linked.length&&(!v.online||!(first||free||replacement.length)))return false;
+  const box=card('SakhVPN');box.classList.add('gf-connect');
+  const available=(v.regions||[]).filter(r=>r.online);
+  if(available.length){
+   const countries=add(box,'div','','gf-connect-countries');
+   for(const r of available){const place=places[r.region];if(place)add(countries,'span',place[0]+' '+place[1]);}
+  }
+  const claim=d=>launchBundle(d.ticket,Number(d.ticket.split('.')[3]),d.configured);
+  if(linked.length){
+   button(box,'Открыть SakhVPN',()=>launchSakhVPN('open'),'gf-primary');
+   const recent=linked.some(d=>d.stats?.seen&&v.now-d.stats.seen<180000);
+   add(box,'p',recent?'Есть недавний обмен ключами с сервером.':'Подписка привязана. Выбери страну и включи VPN в приложении.','gf-fine');
+  }else if(first){
+   const expires=Date.now()+firstExpires-v.now;
+   button(box,'Подключить VPN',()=>launchBundle(first,expires),'gf-primary');
+   add(box,'p',v.admin?'Один профиль на телефон, все доступные страны.':'3 дня бесплатно. Один пробный период, без списаний.','gf-fine');
+   if(!v.admin)add(box,'p','При подключении сохраняются имя Telegram, код профиля, публичный ключ и статистика. Их увидит администратор.','gf-fine');
+  }else if(free){
+   button(box,'Подключить VPN',()=>claim(free),'gf-primary');
+   add(box,'p','Все доступные страны появятся в SakhVPN. Старые профили не изменятся.','gf-fine');
+  }
+  if(v.online&&replacement.length&&(linked.length||!first&&!free)){
+   let recovery;
+   if(!linked.length&&!first&&!free)button(box,'Подключить VPN',()=>{recovery.parentElement.open=true;},'gf-primary');
+   recovery=fold(linked.length?'Добавить или восстановить телефон':'Выбрать устройство для подключения',box);
+   add(recovery,'p',free?'Добавь новый профиль или восстанови только выбранное устройство.':'Все слоты заняты. Выбери свой старый профиль, который нужно заменить. Остальные не изменятся.','gf-fine');
+   if(free)button(recovery,'Добавить новый телефон',()=>claim(free));
+   for(const d of replacement)button(recovery,(d.bundle?'Восстановить ':'Заменить ')+'устройство '+(d.slot+1)+' · '+(d.bundle?'Все страны':country(d.region)),()=>claim(d));
+  }
+  add(box,'p','После подтверждения выбери страну и нажми кнопку включения VPN. Если SakhVPN не установлен, скачай его ниже.','gf-fine');
+  return true;
  }
  function client(v){
   const r=v.mine;
@@ -550,7 +592,7 @@
   if(r&&!v.allowed&&!r.pending){add(card('Доступ приостановлен'),'p','Обратись к администратору для проверки старого профиля.');return}
   const used=r?.devices?.filter(d=>d.configured)||[];
   if((!r||r.pending)&&v.firstTicket){
-   const first=card('Получи профиль');
+   const first=android?fold('WireGuard · файл или QR'):card('Получи профиль');
    const expires=Date.now()+v.firstExpires-v.now;
    const launchFirst=method=>{
     if(Date.now()>=expires){send();return}
@@ -560,13 +602,12 @@
      setTimeout(()=>{if(methods.isConnected)for(const b of methods.querySelectorAll('button'))b.disabled=false},4000);
     }
    };
-   if(android)button(first,'Подключить SakhVPN · все страны',()=>launchBundle(v.firstTicket,expires),'gf-primary');
    const methods=add(first,'div','','gf-grid');
    button(methods,'Подключить · файл',()=>launchFirst('file'),'gf-primary');
    button(methods,'Подключить · QR',()=>launchFirst('qr'));
    add(first,'p','3 дня бесплатно. QR — для сканирования с другого экрана. Один пробный период, без списаний.');
    add(first,'p','Нажимая кнопку, ты соглашаешься на хранение имени Telegram, кода профиля, публичного ключа и статистики. Их увидит администратор.','gf-fine');
-   guide();
+   guide(first);
    if(r)button(first,'Отменить заявку',()=>send('cancel',{rev:r.rev}));
    return;
   }
@@ -584,10 +625,11 @@
    return;
   }
   if(r.granted){
-   for(const d of used)deviceCard(r,d,v);
+   const manual=android?fold('Устройства и ручные профили'):body;
+   for(const d of used)deviceCard(r,d,v,manual);
    const next=r.devices.find(d=>!d.configured);
-   if(next&&v.online)deviceCard(r,next,v);
-   if(!used.length||used.some(d=>!d.stats?.seen))guide();
+   if(next&&v.online)deviceCard(r,next,v,manual);
+   if(!used.length||used.some(d=>!d.stats?.seen))guide(manual);
   }
   const box=(r.granted?fold:card)(r.lifetime&&r.granted?'Бессрочный доступ':r.granted?'Подписка до '+time(r.until):'Доступ завершён');
   if(r.granted&&!r.lifetime)remaining(box,r,v);
@@ -608,17 +650,17 @@
    }
   }
  }
- function guide(){
-  const box=card('Подключи VPN');
-  if(android)add(box,'p','Для SakhVPN 0.1.7 используй кнопку «Подключить SakhVPN · все страны». Файл и QR — запасной способ.');
+ function guide(parent=body){
+  const box=card('Ручное подключение',parent);
+  if(android)add(box,'p','Для SakhVPN используй верхнюю кнопку «Подключить VPN». Файл и QR — запасной способ.');
   add(box,'p',ios?'В окне файла нажми «Поделиться» → «Сохранить в Файлы».':android?'Файл профиля появится в «Загрузках».':'Сохрани файл или отсканируй QR-код с другого экрана.');
   add(box,'p',ios?'WireGuard → «+» → импорт файла или QR → включи GForce.': 'SakhVPN → «Добавить профиль» → импорт .conf или сканирование QR → «Подключить». WireGuard также поддерживается.');
   add(box,'p','Разреши VPN при первом запуске. Используй профиль только на одном устройстве.');
  }
- function deviceCard(r,d,v){
+ function deviceCard(r,d,v,parent=body){
   const n=d.slot+1;
   const extra=!d.configured&&r.devices.some(x=>x.configured);
-  const box=(extra?fold:card)(d.configured?'Устройство '+n+' · '+(d.bundle?'Все страны':country(d.region)):!r.devices.some(x=>x.configured)?'Скачай профиль':'Добавить устройство');
+  const box=(extra?fold:card)(d.configured?'Устройство '+n+' · '+(d.bundle?'Все страны':country(d.region)):!r.devices.some(x=>x.configured)?'Скачай профиль':'Добавить устройство',parent);
   if(d.configured){
    const recent=d.stats?.seen&&v.now-d.stats.seen<180000;
    if(recent)add(box,'span','● Недавнее соединение','gf-recent');
@@ -633,7 +675,6 @@
   const controls=d.configured?fold('Управление устройством',box):box;
   if(d.configured)counts(controls,d.stats);
   if(d.ticket){
-   if(android)button(controls,d.configured?(d.bundle?'Перепривязать SakhVPN':'Все страны вместо этого профиля'):'Подключить SakhVPN · все страны',()=>launchBundle(d.ticket,Number(d.ticket.split('.')[3]),d.configured),'gf-primary');
    const open=method=>{
     if(Date.now()>=Number(d.ticket.split('.')[3])){note.textContent='Обнови раздел для новой ссылки.';return}
     if(!usable(v)){note.textContent='Выбери доступную локацию.';return}
@@ -661,6 +702,7 @@
   const status=!v.online?'Сервер недоступен':v.admin?'Сервер на связи':recent?'Недавнее соединение':r?.granted&&r.devices.some(d=>d.configured)?'Нет недавней связи':r?.granted?'Доступ выдан':r?.pending?'Заявка отправлена':r?'Срок истёк':v.auto?'3 дня бесплатно':'По заявке';
   add(hero,'span',status,'gf-badge'+(v.online&&(v.admin||recent)?' live':''));
   if(!v.online)add(body,'p','Нет свежих данных. Новые подключения временно приостановлены.');
+  primaryConnect(v);
   downloadClients();
   if(v.admin){myVPN(v);admin(v)}else{regions(v);client(v);shop(v)}
  }

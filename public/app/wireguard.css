@@ -26,3 +26,10 @@ p{color:#c8c8c8;font-size:15px}li::marker,a{color:#ffd500;font-weight:700}
 .example i{width:36px;border-radius:20px;background:#65bc83;padding:3px}
 .example i:after{display:block;content:'';margin-left:auto;border-radius:50%;width:15px;height:15px;background:white}
 
+
+/* Keep the subscription handoff a single obvious action on Android. */
+.sakhvpn-connect .gf-stores{grid-template-columns:1fr;gap:10px}
+.sakhvpn-connect .gf-stores a{min-height:54px;align-content:center}
+.sakhvpn-connect #open-sakhvpn[hidden]{display:none}
+.sakhvpn-connect #open-sakhvpn:not([hidden]){background:#ffd500;color:#101010;font-size:17px}
+.sakhvpn-connect #open-sakhvpn:not([hidden]) span{color:#272212}
