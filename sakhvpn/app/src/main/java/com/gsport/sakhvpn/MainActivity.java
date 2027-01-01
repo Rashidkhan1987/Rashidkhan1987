@@ -44,6 +44,7 @@ public final class MainActivity extends Activity {
     private String selectedId,upId,pendingId;
     private boolean running,busy,checking,pinging,storeBroken,destroyed,automatic;
     private int pingCycle;
+    private VpnEngine.Mode mode=VpnEngine.Mode.WIREGUARD;
     private long startedPing;
     private VpnEngine.Snapshot last=new VpnEngine.Snapshot(false,0,0,0);
     private LinearLayout surface;
@@ -59,6 +60,7 @@ public final class MainActivity extends Activity {
         engine=VpnEngine.get(this);
         try{profiles.addAll(store.load());}catch(Exception e){storeBroken=true;}
         selectedId=getPreferences(MODE_PRIVATE).getString("selected",null);
+        try{mode=VpnEngine.Mode.valueOf(getPreferences(MODE_PRIVATE).getString("mode","WIREGUARD"));}catch(IllegalArgumentException ignored){}
         if(find(selectedId)==null&&!profiles.isEmpty())selectedId=profiles.get(0).id;
         pendingId=saved==null?null:saved.getString("pending");
         render();
@@ -149,6 +151,22 @@ public final class MainActivity extends Activity {
         add(bytes,text("ТРАФИК VPN",10,MUTED,true),-2);traffic=text("—",14,WHITE,true);add(bytes,traffic,-2);
         weights(readings,latency,bytes);add(hero,readings,-2);
         add(surface,hero,-2);gap(surface,16);
+        // Connection mode is independent of country selection. Existing profiles stay unchanged.
+        LinearLayout modes=panel();
+        add(modes,text("Режим подключения",15,WHITE,true),-2);gap(modes,8);
+        LinearLayout choices=row();
+        for(VpnEngine.Mode option:new VpnEngine.Mode[]{VpnEngine.Mode.AUTO,VpnEngine.Mode.WIREGUARD,VpnEngine.Mode.TCP}){
+            String label=option==VpnEngine.Mode.AUTO?"Авто":option==VpnEngine.Mode.TCP?"TCP":"WireGuard";
+            TextView choose=button(label,mode==option,()->chooseMode(option));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1);
+            lp.setMarginEnd(dp(option==VpnEngine.Mode.TCP?0:6));choices.addView(choose,lp);
+        }
+        add(modes,choices,-2);gap(modes,5);
+        String note=mode==VpnEngine.Mode.AUTO?"Проверит интернет при подключении; при сбое попробует TCP.":
+            mode==VpnEngine.Mode.TCP?"WireGuard через TLS · резерв для Нидерландов.":"Обычный WireGuard · UDP";
+        add(modes,text(note,11,MUTED,false),-2);
+        add(surface,modes,-2);gap(surface,13);
+
 
         // Location selector with measured values only.
         LinearLayout region=panel();
@@ -178,7 +196,7 @@ public final class MainActivity extends Activity {
                 add(region,item,-2);gap(region,8);
             }
             LinearLayout actions=row();
-            weights(actions,button(pinging?"Замеряем…":"Обновить пинг",false,()->measureAll(false)),button("Автовыбор",true,()->measureAll(true)));
+            weights(actions,button(pinging?"Замеряем…":"Обновить пинг",false,()->measureAll(false)),button("По пингу",true,()->measureAll(true)));
             add(region,actions,-2);gap(region,8);add(region,button("＋  Добавить профиль",false,this::importMenu),-2);
             gap(region,7);add(region,text("Пинг через прямой HTTPS. Автовыбор — по наименьшему измеренному значению.",11,MUTED,false),-2);
         }
@@ -201,7 +219,7 @@ public final class MainActivity extends Activity {
         if(status==null||destroyed)return;
         Profile p=selected();
         boolean up=p!=null&&p.id.equals(upId)&&last.up;
-        status.setText(busy?"Подождите…":up?"Туннель включён":"VPN выключен");
+        status.setText(busy?"Подождите…":up?"Туннель включён · "+(last.mode==VpnEngine.Mode.TCP?"TCP":"UDP"):"VPN выключен");
         status.setTextColor(up?GREEN:WHITE);
         String detail;
         if(p==null)detail="Добавь профиль, чтобы подключиться";
@@ -210,6 +228,8 @@ public final class MainActivity extends Activity {
             detail=seconds<=180?"Последний обмен ключами · "+seconds+" с назад":"Нет свежего обмена ключами";
         }else if(up)detail="Ожидаем обмен ключами с сервером";
         else detail=p.flag()+"  "+p.countryName()+" · "+p.city();
+        if(up&&last.mode==VpnEngine.Mode.TCP&&!last.relayOnline)detail="Восстанавливаем TCP-соединение";
+        else if(up&&last.checked&&!last.verified)detail+=" · Интернет не подтверждён";
         substatus.setText(detail);
         power.setUp(up,busy);
         connectLabel.setText(busy?"Выполняется…":p==null?"Добавить профиль":up?"Отключить VPN":"Подключить");
@@ -241,11 +261,19 @@ public final class MainActivity extends Activity {
             });
         });
     }
+    private void chooseMode(VpnEngine.Mode option){
+        if(busy||upId!=null){toast("Сначала отключи VPN.");return;}
+        if(option==VpnEngine.Mode.TCP&&selected()!=null&&!TcpRelay.supports(selected())){
+            toast("TCP пока доступен для профиля Нидерландов GForce.");return;
+        }
+        mode=option;getPreferences(MODE_PRIVATE).edit().putString("mode",mode.name()).apply();render();
+    }
     private void toggle(){
         if(busy||destroyed)return;
         Profile p=selected();
         if(p==null){importMenu();return;}
         if(p.id.equals(upId)){change(p,false);return;}
+        if(mode==VpnEngine.Mode.TCP&&!TcpRelay.supports(p)){alert("TCP недоступен","Для этой локации выбери WireGuard или Авто.");return;}
         try{
             Intent permission=VpnService.prepare(this);
             if(permission!=null){pendingId=p.id;startActivityForResult(permission,VPN);}
@@ -255,13 +283,14 @@ public final class MainActivity extends Activity {
     private void change(Profile p,boolean on){
         if(busy)return;
         busy=true;updateStatus();
+        VpnEngine.Mode requested=mode;
         work.execute(()->{
             VpnEngine.Snapshot result=null;boolean error=false;
-            try{engine.set(p,on);result=engine.stats(p);}catch(Exception e){error=true;}
+            try{engine.set(p,on,requested);result=engine.stats(p);}catch(Exception e){error=true;}
             VpnEngine.Snapshot snap=result;boolean failed=error;
             ui.post(()->{
                 busy=false;if(destroyed)return;
-                if(failed){alert("Не удалось изменить подключение","Проверь профиль и системное разрешение VPN. Если включён другой VPN, отключи его и повтори.");}
+                if(failed){alert("Не удалось изменить подключение",requested==VpnEngine.Mode.TCP&&on?"TCP-сервер пока недоступен. Попробуй обычный WireGuard или проверь сервер.":"Проверь профиль и системное разрешение VPN. Если включён другой VPN, отключи его и повтори.");}
                 else{upId=on?p.id:null;last=snap;}
                 render();refreshState();
             });

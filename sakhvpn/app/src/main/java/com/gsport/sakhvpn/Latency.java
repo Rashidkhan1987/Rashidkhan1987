@@ -20,7 +20,7 @@ final class Latency {
             &&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             &&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
     }
-    private static Network network(Context ctx){
+    static Network network(Context ctx){
         ConnectivityManager cm=(ConnectivityManager)ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
         if(cm==null)return null;
         Network active=cm.getActiveNetwork();
