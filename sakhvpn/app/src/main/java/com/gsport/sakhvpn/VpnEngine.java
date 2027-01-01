@@ -66,6 +66,10 @@ final class VpnEngine {
             }
         }
     }
+    synchronized Snapshot verify(Profile p) throws Exception {
+        if(isUp(p)){verified=TunnelProbe.reachable(ctx);checked=true;}
+        return stats(p);
+    }
     synchronized Snapshot stats(Profile p) throws Exception {
         if(!isUp(p)){if(p.id.equals(activeId)){closeRelay();activeId=null;}return new Snapshot(false,0,0,0);}
         Statistics s=backend.getStatistics(tunnel(p));

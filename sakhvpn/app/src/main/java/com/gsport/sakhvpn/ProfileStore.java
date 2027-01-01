@@ -45,6 +45,10 @@ final class ProfileStore {
         String raw=read("bundle");return raw==null?null:BundleClient.Session.parse(raw);
     }
     void saveBundle(BundleClient.Session s) throws Exception {write("bundle",s.json().toString());}
+    /** Forget only this phone's encrypted subscription. Manual profiles remain intact. */
+    void clearBundle() throws Exception {
+        if(!prefs.edit().remove("bundle").commit())throw new IllegalStateException();
+    }
     private String read(String name) throws Exception {
         String stored=prefs.getString(name,null);
         if(stored==null)return null;

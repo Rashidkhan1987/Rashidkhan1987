@@ -161,6 +161,38 @@ public final class MainActivity extends Activity {
             });
         });
     }
+    private void confirmUnlinkBundle(){
+        if(bundle==null||loading||storeBroken||profileBusy||bundleSyncing||busy)return;
+        if(upId!=null){toast("Сначала отключи VPN.");return;}
+        new AlertDialog.Builder(this).setTitle("Отвязать подписку на этом телефоне?")
+            .setMessage("Будут удалены все страны этой подписки только с телефона. Ручные профили, срок подписки и другие устройства сохранятся. Для повторной привязки открой Gsport VPN → Добавить или восстановить телефон.")
+            .setPositiveButton("Отвязать",(d,w)->unlinkBundle()).setNegativeButton("Отмена",null).show();
+    }
+    private void unlinkBundle(){
+        if(bundle==null||loading||storeBroken||profileBusy||bundleSyncing||busy||upId!=null)return;
+        BundleClient.Session old=bundle;
+        profileBusy=true;automatic=false;updateStatus();
+        PROFILE_IO.execute(()->{
+            boolean ok=false;
+            try{
+                // The Activity may have been resumed before its status scan completed.
+                for(Profile p:old.profiles)if(engine.isUp(p))throw new IllegalStateException();
+                store.clearBundle();ok=true;
+            }catch(Exception ignored){}
+            boolean removed=ok;ui.post(()->{
+                if(destroyed)return;
+                profileBusy=false;
+                if(!removed){updateStatus();toast("Не удалось отвязать подписку. Отключи VPN и повтори.");return;}
+                pingCycle++;pinging=false;automatic=false;
+                for(Profile p:old.profiles){profiles.remove(p);pings.remove(p.id);measured.remove(p.id);}
+                bundle=null;lastBundleSync=0;
+                if(find(selectedId)==null)selectedId=profiles.isEmpty()?null:profiles.get(0).id;
+                getPreferences(MODE_PRIVATE).edit().putString("selected",selectedId).apply();
+                render();toast("Подписка отвязана только на этом телефоне.");
+                if(!profiles.isEmpty()){measureAll(false);refreshState();}
+            });
+        });
+    }
     private void installBundle(BundleClient.Session next,boolean newlyLinked){
         boolean changed=bundle==null||bundle.active!=next.active||bundle.until!=next.until||!bundle.regions.toString().equals(next.regions.toString())||newlyLinked;
         List<Profile> manual=manualProfiles();
@@ -242,6 +274,7 @@ public final class MainActivity extends Activity {
         LinearLayout bytes=col();pad(bytes,12);bytes.setBackground(bg(0xff20232b,14,0));
         add(bytes,text("ТРАФИК VPN",10,MUTED,true),-2);traffic=text("—",14,WHITE,true);add(bytes,traffic,-2);
         weights(readings,latency,bytes);add(hero,readings,-2);
+        gap(hero,8);add(hero,button("Проверить интернет через VPN",false,this::verifyInternet),-2);
         add(surface,hero,-2);gap(surface,16);
         // Connection mode is independent of country selection. Existing profiles stay unchanged.
         LinearLayout modes=panel();
@@ -293,6 +326,8 @@ public final class MainActivity extends Activity {
         if(bundle!=null){
             add(region,text(bundle.usable()?"Подписка · все доступные страны":"Подписка неактивна · обнови доступ в Gsport",12,bundle.usable()?MUTED:0xffffa49a,false),-2);
             add(region,button("Обновить страны",false,()->syncBundle(true)),-2);
+            gap(region,8);
+            add(region,button("Отвязать подписку",false,this::confirmUnlinkBundle),-2);
         }
         add(surface,region,-2);gap(surface,13);
         if(profiles.isEmpty()){
@@ -337,7 +372,7 @@ public final class MainActivity extends Activity {
         Profile p=selected();
         boolean up=p!=null&&p.id.equals(upId)&&last.up;
         setText(status,loading?"Загрузка профилей…":busy?"Подождите…":up?"Туннель включён · "+(last.mode==VpnEngine.Mode.TCP?"TCP":"UDP"):"VPN выключен");
-        setColor(status,up?GREEN:WHITE);
+        setColor(status,up?(last.checked&&!last.verified?YELLOW:GREEN):WHITE);
         String detail;
         if(loading)detail="Открываем защищённое хранилище";
         else if(profileBusy)detail="Обрабатываем профиль…";
@@ -348,7 +383,7 @@ public final class MainActivity extends Activity {
         }else if(up)detail="Ожидаем обмен ключами с сервером";
         else detail=p.flag()+"  "+p.countryName()+" · "+p.city();
         if(up&&last.mode==VpnEngine.Mode.TCP&&!last.relayOnline)detail="Восстанавливаем TCP-соединение";
-        else if(up&&last.checked&&!last.verified)detail+=" · Интернет не подтверждён";
+        else if(up&&last.checked)detail+=last.verified?" · Интернет подтверждён":" · Интернет не подтверждён";
         setText(substatus,detail);
         power.setUp(up,busy);
         setText(connectLabel,loading||profileBusy||busy?"Выполняется…":p==null?"Добавить профиль":up?"Отключить VPN":"Подключить");
@@ -356,6 +391,25 @@ public final class MainActivity extends Activity {
         Integer v=p==null?null:pings.get(p.id);
         setText(pingHero,pinging&&v==null?"…":pingText(v));setColor(pingHero,pingColor(v));
         setText(traffic,up?"↓ "+bytes(last.rx)+"\n↑ "+bytes(last.tx):"—");
+    }
+    private void verifyInternet(){
+        if(busy||loading||profileBusy||destroyed)return;
+        Profile p=selected();
+        if(p==null||!p.id.equals(upId)){toast("Сначала включи VPN.");return;}
+        busy=true;updateStatus();
+        work.execute(()->{
+            VpnEngine.Snapshot result=null;
+            try{result=engine.verify(p);}catch(Exception ignored){}
+            VpnEngine.Snapshot snap=result;ui.post(()->{
+                if(destroyed)return;busy=false;
+                if(snap!=null){last=snap;upId=snap.up?p.id:null;}
+                updateLocations();updateStatus();
+                if(snap==null||!snap.up)toast("VPN отключён или недоступен.");
+                else if(snap.verified)toast("Интернет через VPN подтверждён.");
+                else alert("Интернет через VPN не подтверждён","Туннель включён, но контрольный HTTPS-запрос не прошёл. Проверь обычный сайт. Если он тоже не открывается, сообщи администратору страну, режим и тип сети.");
+                refreshState();
+            });
+        });
     }
     private void refreshState(){
         if(checking||busy||destroyed||profiles.isEmpty())return;
@@ -557,7 +611,13 @@ public final class MainActivity extends Activity {
     }
     private void profileMenu(Profile p){
         if(loading||profileBusy)return;
-        if(managed(p)){select(p);toast("Локация управляется подпиской Gsport.");return;}
+        if(managed(p)){
+            new AlertDialog.Builder(this).setTitle(p.countryName()+" · подписка")
+                .setItems(new String[]{"Выбрать","Отвязать подписку"},(d,i)->{
+                    if(i==0)select(p);else confirmUnlinkBundle();
+                }).setNegativeButton("Закрыть",null).show();
+            return;
+        }
         new AlertDialog.Builder(this).setTitle(p.countryName()).setItems(new String[]{"Выбрать","Удалить профиль"},(d,i)->{
             if(i==0){select(p);return;}
             if(p.id.equals(upId)||busy){toast("Сначала отключи VPN.");return;}

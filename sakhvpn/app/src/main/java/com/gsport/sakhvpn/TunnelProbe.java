@@ -20,7 +20,18 @@ final class TunnelProbe {
             try{
                 Network n=cm.getActiveNetwork();
                 NetworkCapabilities caps=n==null?null:cm.getNetworkCapabilities(n);
-                if(caps==null||!caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)){SystemClock.sleep(600);continue;}
+                if(caps==null||!caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)){
+                    n=null;
+                    // Android may keep the physical route as the default until a new VPN is validated.
+                    // Never probe through that physical route.
+                    for(Network candidate:cm.getAllNetworks()){
+                        NetworkCapabilities available=cm.getNetworkCapabilities(candidate);
+                        if(available!=null&&available.hasTransport(NetworkCapabilities.TRANSPORT_VPN)){
+                            n=candidate;break;
+                        }
+                    }
+                    if(n==null){SystemClock.sleep(600);continue;}
+                }
                 c=(HttpsURLConnection)n.openConnection(new URL("https://fitness-ai-bot-kappa.vercel.app/sakhvpn-connectivity.txt"));
                 c.setConnectTimeout(3500);c.setReadTimeout(3500);c.setUseCaches(false);
                 c.setInstanceFollowRedirects(false);
