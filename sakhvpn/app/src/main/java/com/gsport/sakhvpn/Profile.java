@@ -17,9 +17,16 @@ final class Profile {
         InetEndpoint e=config.getPeers().get(0).getEndpoint().get();
         this.host=e.getHost();
         this.id=id==null?UUID.randomUUID().toString():UUID.fromString(id).toString();
-        this.country=country==null?("72.56.77.232".equals(host)?"NL":"OTHER"):country;
+        this.country=country==null?countryForHost(host):country;
         this.text=text;
     }
+    static String countryForHost(String host){
+        if("72.56.77.232".equals(host))return "NL";
+        if("167.179.66.114".equals(host))return "JP";
+        return "OTHER";
+    }
+    private Profile(Profile source,String country){this.id=source.id;this.country=country;this.host=source.host;this.text=source.text;this.config=source.config;}
+    Profile withCountry(String country){return new Profile(this,country);}
     String tunnelName(){return "sv"+id.replace("-","").substring(0,12);}
     String countryName(){
         switch(country){case "NL": return "Нидерланды";case "JP": return "Япония";case "SG": return "Сингапур";case "DE":return "Германия";default:return "Своя локация";}

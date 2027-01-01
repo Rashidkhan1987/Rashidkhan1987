@@ -4,10 +4,10 @@ A standalone Android VPN client for the existing GForce infrastructure. Original
 
 - Android 8.0+ (API 26). Android 15 target API. Import one-peer WireGuard configuration from a file or scan the QR code. Existing GForce profiles are supported. Add more individually issued country profiles as servers become available.
 - Connect/disconnect with Android's VPN permission. Shows actual tunnel state, latest WireGuard handshake and received/sent traffic; tunnel up does not mean every website is reachable.
-- Direct HTTPS latency from the underlying validated network to the server's IP (/gforce-ping), with normal certificate and host validation, no redirect, no user key. Warmup followed by three measurements; median of valid results. Refresh every 30 seconds in the foreground. Auto-select only after measuring imported profiles, without connecting automatically.
+- Direct HTTPS latency from the underlying validated network to the server's IP (/gforce-ping), with normal certificate and host validation, no redirect, no user key. Warmup followed by three measurements per distinct host; median of valid results. Refresh every 60 seconds in the foreground, keeping the most recent measured value visible. Auto-select may use measurements from the past minute, without connecting automatically.
 - If a probe is unreachable, certificate invalid or not deployed, display no measurement. Only global IPv4 literal endpoints are probed in this beta.
 - Configs encrypted using Android Keystore AES-GCM; Android backup disabled. No analytics, account secrets, hardcoded client credentials, or remote config upload. Always use the profile issued for your own device; turn off the old WireGuard app before connecting. Deletion is local only, subscription is unchanged.
-- Choose region at import; existing Netherlands IP is recognized. New JP/SG/DE servers are not provisioned by this app.
+- Choose region at import for unrecognized endpoints; existing Netherlands and Japan IPs are recognized automatically. New servers are not provisioned by this app.
 - Current integration uses import from GForce; automatic account enrollment, payment integration, production signing/release, and on-device testing are future work.
 
 ## Build
