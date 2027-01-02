@@ -58,7 +58,7 @@ public final class MainActivity extends Activity {
     private LinearLayout surface;
     private ScrollView scroll;
     private TextView status,substatus,connectLabel,traffic,pingHero;
-    private TextView pingRefresh,modeHint;
+    private TextView pingRefresh,modeHint,verifyButton;
     private final Map<String,LocationRow> locationRows=new HashMap<>();
     private final Map<VpnEngine.Mode,TextView> modeButtons=new HashMap<>();
     private static final long PING_INTERVAL=60000L;
@@ -274,7 +274,7 @@ public final class MainActivity extends Activity {
         LinearLayout bytes=col();pad(bytes,12);bytes.setBackground(bg(0xff20232b,14,0));
         add(bytes,text("ТРАФИК VPN",10,MUTED,true),-2);traffic=text("—",14,WHITE,true);add(bytes,traffic,-2);
         weights(readings,latency,bytes);add(hero,readings,-2);
-        gap(hero,8);add(hero,button("Проверить интернет через VPN",false,this::verifyInternet),-2);
+        gap(hero,8);verifyButton=button("Проверить интернет через VPN",false,this::verifyInternet);add(hero,verifyButton,-2);
         add(surface,hero,-2);gap(surface,16);
         // Connection mode is independent of country selection. Existing profiles stay unchanged.
         LinearLayout modes=panel();
@@ -371,8 +371,9 @@ public final class MainActivity extends Activity {
         if(status==null||destroyed)return;
         Profile p=selected();
         boolean up=p!=null&&p.id.equals(upId)&&last.up;
-        setText(status,loading?"Загрузка профилей…":busy?"Подождите…":up?"Туннель включён · "+(last.mode==VpnEngine.Mode.TCP?"TCP":"UDP"):"VPN выключен");
-        setColor(status,up?(last.checked&&!last.verified?YELLOW:GREEN):WHITE);
+        boolean healthy=up&&last.verified&&(last.mode!=VpnEngine.Mode.TCP||last.relayOnline);
+        setText(status,loading?"Загрузка профилей…":busy?"Подождите…":up?(healthy?"VPN подключён · ":last.checked?"Интернет не подтверждён · ":"Проверка VPN · ")+(last.mode==VpnEngine.Mode.TCP?"TCP":"UDP"):"VPN выключен");
+        setColor(status,up?(healthy?GREEN:YELLOW):WHITE);
         String detail;
         if(loading)detail="Открываем защищённое хранилище";
         else if(profileBusy)detail="Обрабатываем профиль…";
@@ -385,7 +386,8 @@ public final class MainActivity extends Activity {
         if(up&&last.mode==VpnEngine.Mode.TCP&&!last.relayOnline)detail="Восстанавливаем TCP-соединение";
         else if(up&&last.checked)detail+=last.verified?" · Интернет подтверждён":" · Интернет не подтверждён";
         setText(substatus,detail);
-        power.setUp(up,busy);
+        power.setUp(up,busy,healthy);
+        setText(verifyButton,up&&!healthy?"Восстановить соединение":"Проверить интернет через VPN");
         setText(connectLabel,loading||profileBusy||busy?"Выполняется…":p==null?"Добавить профиль":up?"Отключить VPN":"Подключить");
         power.setContentDescription(p==null?"Добавить профиль":up?"Отключить VPN":"Подключить VPN");
         Integer v=p==null?null:pings.get(p.id);
@@ -396,17 +398,19 @@ public final class MainActivity extends Activity {
         if(busy||loading||profileBusy||destroyed)return;
         Profile p=selected();
         if(p==null||!p.id.equals(upId)){toast("Сначала включи VPN.");return;}
+        boolean recover=!last.verified||(last.mode==VpnEngine.Mode.TCP&&!last.relayOnline);
+        VpnEngine.Mode requested=mode;
         busy=true;updateStatus();
         work.execute(()->{
             VpnEngine.Snapshot result=null;
-            try{result=engine.verify(p);}catch(Exception ignored){}
+            try{result=recover?engine.recover(p,requested):engine.verify(p);}catch(Exception ignored){}
             VpnEngine.Snapshot snap=result;ui.post(()->{
                 if(destroyed)return;busy=false;
                 if(snap!=null){last=snap;upId=snap.up?p.id:null;}
                 updateLocations();updateStatus();
                 if(snap==null||!snap.up)toast("VPN отключён или недоступен.");
                 else if(snap.verified)toast("Интернет через VPN подтверждён.");
-                else alert("Интернет через VPN не подтверждён","Туннель включён, но контрольный HTTPS-запрос не прошёл. Проверь обычный сайт. Если он тоже не открывается, сообщи администратору страну, режим и тип сети.");
+                else alert("Интернет через VPN не подтверждён",snap.probe==TunnelProbe.Result.IP_ONLY?"HTTPS по IP работает, но проверка доменов не прошла. Возможен сбой DNS или фильтрация доменов.":snap.probe==TunnelProbe.Result.NO_VPN_NETWORK?"Android не предоставил сеть VPN для проверки.":"Контрольные HTTPS-запросы не прошли. VPN остаётся включённым; можно восстановить соединение или отключить его.");
                 refreshState();
             });
         });
@@ -672,19 +676,19 @@ public final class MainActivity extends Activity {
     private void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_SHORT).show();}
     private void alert(String title,String message){if(!isFinishing()&&!destroyed)new AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("ОК",null).show();}
     private final class PowerView extends View {
-        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);boolean up,working;
+        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);boolean up,working,healthy;
         PowerView(android.content.Context c){super(c);}
-        void setUp(boolean up,boolean busy){if(this.up!=up||this.working!=busy){this.up=up;this.working=busy;invalidate();}}
+        void setUp(boolean up,boolean busy,boolean healthy){if(this.up!=up||this.working!=busy||this.healthy!=healthy){this.up=up;this.working=busy;this.healthy=healthy;invalidate();}}
         @Override protected void onDraw(Canvas c){
             super.onDraw(c);float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(x,y)-dp(6);
             paint.setStyle(Paint.Style.FILL);paint.setColor(0xff252830);c.drawCircle(x,y,r,paint);
             paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));paint.setColor(0xff414550);c.drawCircle(x,y,r,paint);
-            paint.setColor(up?GREEN:YELLOW);paint.setStrokeWidth(dp(3));paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setColor(healthy?GREEN:YELLOW);paint.setStrokeWidth(dp(3));paint.setStrokeCap(Paint.Cap.ROUND);
             RectF arc=new RectF(x-r+dp(4),y-r+dp(4),x+r-dp(4),y+r-dp(4));
             c.drawArc(arc,-90,working?92:up?360:276,false,paint);
-            paint.setStyle(Paint.Style.FILL);paint.setShader(new RadialGradient(x-dp(18),y-dp(22),r*1.35f,up?0xff234c39:0xff303135,0xff121419,Shader.TileMode.CLAMP));
+            paint.setStyle(Paint.Style.FILL);paint.setShader(new RadialGradient(x-dp(18),y-dp(22),r*1.35f,healthy?0xff234c39:0xff303135,0xff121419,Shader.TileMode.CLAMP));
             c.drawCircle(x,y,r-dp(13),paint);paint.setShader(null);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeWidth(dp(7));paint.setColor(up?GREEN:YELLOW);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeWidth(dp(7));paint.setColor(healthy?GREEN:YELLOW);
             float small=dp(27);c.drawArc(x-small,y-small,x+small,y+small,-47,274,false,paint);
             c.drawLine(x,y-dp(39),x,y-dp(7),paint);
         }

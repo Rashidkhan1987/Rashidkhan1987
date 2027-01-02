@@ -27,6 +27,7 @@ final class TcpRelay implements AutoCloseable {
     private final Context ctx;
     private final DatagramSocket udp;
     private volatile Session session;
+    private volatile long generation;
     private volatile SocketAddress source;
     private volatile boolean closed;
     private Thread sender,receiver;
@@ -45,10 +46,11 @@ final class TcpRelay implements AutoCloseable {
         udp=new DatagramSocket(new InetSocketAddress(InetAddress.getByName("127.0.0.1"),0));
     }
     int port(){return udp.getLocalPort();}
+    long generation(){return generation;}
     boolean online(){return !closed&&session!=null;}
     void start() throws IOException {
         try{
-            session=open();
+            session=open();generation++;
             sender=new Thread(this::sendLoop,"sakh-tcp-send");
             receiver=new Thread(this::receiveLoop,"sakh-tcp-receive");
             sender.setDaemon(true);receiver.setDaemon(true);sender.start();receiver.start();
@@ -135,6 +137,7 @@ final class TcpRelay implements AutoCloseable {
                 if(!source.equals(addr))continue;
                 Session s=session;
                 if(s==null)continue;
+                if(b[0]==1&&s.watchdog.sentInitiation(android.os.SystemClock.elapsedRealtime())){invalidate(s);continue;}
                 try{s.out.writeShort(packet.getLength());s.out.write(b,0,packet.getLength());s.out.flush();}
                 catch(IOException e){invalidate(s);}
             }catch(IOException|RuntimeException e){if(!closed)close();}
@@ -148,7 +151,7 @@ final class TcpRelay implements AutoCloseable {
                 try{
                     Thread.sleep(retry);if(closed)return;
                     Session next=open();
-                    synchronized(this){if(closed)next.close();else session=next;}
+                    synchronized(this){if(closed)next.close();else{generation++;session=next;}}
                     retry=1000;
                 }catch(InterruptedException e){return;}
                 catch(IOException|RuntimeException e){retry=Math.min(8000,retry*2);}
@@ -159,6 +162,7 @@ final class TcpRelay implements AutoCloseable {
                 if(size<4||size>MAX)throw new IOException("Invalid frame length");
                 byte[] b=new byte[size];s.in.readFully(b);
                 if(!valid(b,size))throw new IOException("Invalid frame");
+                if(b[0]==2)s.watchdog.receivedResponse();
                 SocketAddress addr=source;
                 if(addr!=null)udp.send(new DatagramPacket(b,size,addr));
             }catch(IOException|RuntimeException e){invalidate(s);}
@@ -175,6 +179,7 @@ final class TcpRelay implements AutoCloseable {
     }
     private static final class Session {
         final SSLSocket socket;final DataInputStream in;final DataOutputStream out;
+        final HandshakeWatchdog watchdog=new HandshakeWatchdog();
         Session(SSLSocket s,DataInputStream i,DataOutputStream o){socket=s;in=i;out=o;}
         void close(){try{socket.close();}catch(IOException ignored){}}
     }

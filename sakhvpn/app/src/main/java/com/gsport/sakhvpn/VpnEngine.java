@@ -21,6 +21,8 @@ final class VpnEngine {
     private volatile String activeId;
     private Mode actual=Mode.WIREGUARD;
     private boolean checked,verified;
+    private TunnelProbe.Result probe=TunnelProbe.Result.FAILED;
+    private long checkedRelayGeneration=-1;
     private VpnEngine(Context ctx){this.ctx=ctx;backend=new GoBackend(ctx);}
     private SakhTunnel tunnel(Profile p){return tunnels.computeIfAbsent(p.id,k->new SakhTunnel(p.tunnelName(),p.id));}
     synchronized boolean isUp(Profile p) throws Exception {return backend.getState(tunnel(p))==Tunnel.State.UP;}
@@ -45,29 +47,60 @@ final class VpnEngine {
             relay=next;actual=Mode.TCP;
         }catch(Exception e){next.close();throw e;}
     }
-    synchronized void set(Profile p,boolean enable,Mode mode) throws Exception {
-        if(!enable){
-            state(p,Tunnel.State.DOWN,null);closeRelay();activeId=null;checked=false;verified=false;actual=Mode.WIREGUARD;
-            return;
-        }
-        closeRelay();checked=false;verified=false;actual=Mode.WIREGUARD;
-        if(mode==Mode.TCP){
-            try{tcp(p);activeId=p.id;checked=true;verified=TunnelProbe.reachable(ctx);return;}catch(Exception e){closeRelay();if(isUp(p))state(p,Tunnel.State.DOWN,null);activeId=null;throw e;}
-        }
-        state(p,Tunnel.State.UP,p.config);activeId=p.id;
-        if(mode==Mode.AUTO){
-            checked=true;verified=TunnelProbe.reachable(ctx);
-            if(!verified&&TcpRelay.supports(p)){
-                try{tcp(p);verified=TunnelProbe.reachable(ctx);}
-                catch(Exception e){
-                    closeRelay();actual=Mode.WIREGUARD;
-                    state(p,Tunnel.State.UP,p.config);
-                }
+    private void checkInternet(){
+        long generation=relay==null?-1:relay.generation();
+        probe=TunnelProbe.check(ctx);checked=true;verified=probe==TunnelProbe.Result.VERIFIED;
+        checkedRelayGeneration=generation;
+    }
+    private void direct(Profile p) throws Exception {
+        closeRelay();
+        Config fresh=Config.parse(new ByteArrayInputStream(p.text.getBytes(StandardCharsets.UTF_8)));
+        state(p,Tunnel.State.UP,fresh);actual=Mode.WIREGUARD;activeId=p.id;
+    }
+    private void connect(Profile p,Mode requested,Mode first) throws Exception {
+        checked=false;verified=false;probe=TunnelProbe.Result.FAILED;
+        Mode[] attempts=requested==Mode.AUTO&&TcpRelay.supports(p)?
+            new Mode[]{first,first==Mode.TCP?Mode.WIREGUARD:Mode.TCP}:
+            new Mode[]{requested==Mode.AUTO?Mode.WIREGUARD:requested};
+        Exception lastFailure=null;
+        for(Mode attempt:attempts){
+            try{
+                if(attempt==Mode.TCP){closeRelay();tcp(p);activeId=p.id;}
+                else direct(p);
+                checkInternet();
+                if(verified)return;
+            }catch(Exception e){
+                lastFailure=e;
+                checked=true;verified=false;probe=TunnelProbe.Result.FAILED;
+                closeRelay();
+                // The preceding tunnel may still be up if the new transport failed before replacement.
+                if(isUp(p)&&actual==Mode.WIREGUARD){checkInternet();if(verified)return;}
             }
         }
+        if(!isUp(p)){
+            activeId=null;
+            if(lastFailure!=null)throw lastFailure;
+            throw new IllegalStateException("Tunnel unavailable");
+        }
+        if(lastFailure!=null&&actual==Mode.TCP&&relay==null&&requested==Mode.TCP)throw lastFailure;
+        if(lastFailure!=null&&actual==Mode.TCP&&relay==null&&requested==Mode.AUTO){
+            // A closed loopback relay cannot carry traffic. Keep a real VPN route, not a direct bypass.
+            direct(p);checkInternet();
+        }
+    }
+    synchronized void set(Profile p,boolean enable,Mode mode) throws Exception {
+        if(!enable){
+            state(p,Tunnel.State.DOWN,null);closeRelay();activeId=null;checked=false;verified=false;
+            probe=TunnelProbe.Result.FAILED;actual=Mode.WIREGUARD;return;
+        }
+        connect(p,mode,Mode.WIREGUARD);
+    }
+    synchronized Snapshot recover(Profile p,Mode requested) throws Exception {
+        if(isUp(p))connect(p,requested,actual);
+        return stats(p);
     }
     synchronized Snapshot verify(Profile p) throws Exception {
-        if(isUp(p)){verified=TunnelProbe.reachable(ctx);checked=true;}
+        if(isUp(p))checkInternet();
         return stats(p);
     }
     synchronized Snapshot stats(Profile p) throws Exception {
@@ -78,7 +111,8 @@ final class VpnEngine {
             var row=s.peer(peer);
             if(row!=null)handshake=Math.max(handshake,row.latestHandshakeEpochMillis());
         }
-        return new Snapshot(true,s.totalRx(),s.totalTx(),handshake,actual,checked,verified,relay!=null&&relay.online());
+        if(actual==Mode.TCP&&(relay==null||!relay.online()||checkedRelayGeneration!=relay.generation()))verified=false;
+        return new Snapshot(true,s.totalRx(),s.totalTx(),handshake,actual,checked,verified,relay!=null&&relay.online(),probe);
     }
     final class SakhTunnel implements Tunnel {
         private final String name,id;
@@ -92,9 +126,10 @@ final class VpnEngine {
     static final class Snapshot {
         final boolean up;final long rx,tx,handshake;
         final Mode mode;final boolean checked,verified,relayOnline;
-        Snapshot(boolean up,long rx,long tx,long handshake){this(up,rx,tx,handshake,Mode.WIREGUARD,false,false,false);}
-        Snapshot(boolean up,long rx,long tx,long handshake,Mode mode,boolean checked,boolean verified,boolean relayOnline){
-            this.up=up;this.rx=rx;this.tx=tx;this.handshake=handshake;this.mode=mode;this.checked=checked;this.verified=verified;this.relayOnline=relayOnline;
+        final TunnelProbe.Result probe;
+        Snapshot(boolean up,long rx,long tx,long handshake){this(up,rx,tx,handshake,Mode.WIREGUARD,false,false,false,TunnelProbe.Result.FAILED);}
+        Snapshot(boolean up,long rx,long tx,long handshake,Mode mode,boolean checked,boolean verified,boolean relayOnline,TunnelProbe.Result probe){
+            this.up=up;this.rx=rx;this.tx=tx;this.handshake=handshake;this.mode=mode;this.checked=checked;this.verified=verified;this.relayOnline=relayOnline;this.probe=probe;
         }
     }
 }
