@@ -99,3 +99,15 @@ test('opening an already linked app never includes an enrollment token; invalid 
  assert.equal(open.warning.hidden,true);
  assert.equal(handoff('#junk').link.hidden,true);
 });
+
+test('Android update links and download headers use the new APK, retaining the previous version',()=>{
+ assert.match(source,/const filename='SakhVPN-0\.1\.11\.apk'/);
+ assert.match(source,/const previous='SakhVPN-0\.1\.10\.apk'/);
+ for(const page of ['wireguard.html','sakhvpn-connect.html']){
+  assert.match(readFileSync(new URL('../public/app/'+page,import.meta.url),'utf8'),/\/downloads\/SakhVPN-0\.1\.11\.apk/);
+ }
+ const config=JSON.parse(readFileSync(new URL('../vercel.json',import.meta.url),'utf8'));
+ const headers=config.headers.find(h=>h.source==='/downloads/SakhVPN-0.1.11.apk').headers;
+ assert.equal(headers.find(h=>h.key==='Content-Type').value,'application/vnd.android.package-archive');
+ assert.equal(headers.find(h=>h.key==='Content-Disposition').value,'attachment; filename=SakhVPN-0.1.11.apk');
+});
