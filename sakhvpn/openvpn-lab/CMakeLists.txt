@@ -1,0 +1,20 @@
+cmake_minimum_required(VERSION 3.24)
+project(sakhvpn_openvpn_lab LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+if(NOT ANDROID OR NOT DEFINED OPENVPN3_SOURCE)
+  message(FATAL_ERROR "This isolated proof builds for Android with a pinned OpenVPN 3 source checkout")
+endif()
+find_package(asio CONFIG REQUIRED)
+find_package(fmt CONFIG REQUIRED)
+find_package(lz4 CONFIG REQUIRED)
+find_package(OpenSSL REQUIRED)
+add_library(sakhvpn_openvpn_probe SHARED
+  native_probe.cpp
+  "${OPENVPN3_SOURCE}/client/ovpncli.cpp"
+  "${OPENVPN3_SOURCE}/openvpn/crypto/data_epoch.cpp")
+target_include_directories(sakhvpn_openvpn_probe PRIVATE "${OPENVPN3_SOURCE}" "${OPENVPN3_SOURCE}/client")
+target_compile_definitions(sakhvpn_openvpn_probe PRIVATE ASIO_STANDALONE USE_ASIO HAVE_LZ4 USE_OPENSSL)
+target_link_libraries(sakhvpn_openvpn_probe PRIVATE asio::asio fmt::fmt lz4::lz4 OpenSSL::SSL OpenSSL::Crypto log)
+target_link_options(sakhvpn_openvpn_probe PRIVATE "-Wl,--no-undefined" "-Wl,-z,max-page-size=16384")

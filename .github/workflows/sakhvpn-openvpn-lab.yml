@@ -1,0 +1,45 @@
+name: SakhVPN OpenVPN Android laboratory
+on:
+  push:
+    branches: [sakhvpn-openvpn-lab]
+    paths: ['sakhvpn/openvpn-lab/**', '.github/workflows/sakhvpn-openvpn-lab.yml']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v4
+      - name: Build pinned official OpenVPN 3 core for Android ARM64
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager 'ndk;27.2.12479018'
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          core="$RUNNER_TEMP/openvpn3"
+          vcpkg="$RUNNER_TEMP/vcpkg"
+          git init "$core"
+          git -C "$core" remote add origin https://github.com/OpenVPN/openvpn3.git
+          git -C "$core" fetch --depth=1 origin ec2e6b347a57d2974f75b36c8483a18a78093979
+          git -C "$core" checkout --detach FETCH_HEAD
+          git init "$vcpkg"
+          git -C "$vcpkg" remote add origin https://github.com/microsoft/vcpkg.git
+          git -C "$vcpkg" fetch --depth=1 origin 69a1a33b4ba2b21e392c17e215ff637290778a97
+          git -C "$vcpkg" checkout --detach FETCH_HEAD
+          "$vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          export VCPKG_ROOT="$vcpkg"
+          cmake -S sakhvpn/openvpn-lab -B "$RUNNER_TEMP/lab-build" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$vcpkg/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_CHAINLOAD_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DVCPKG_TARGET_TRIPLET=arm64-android \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 \
+            -DOPENVPN3_SOURCE="$core"
+          cmake --build "$RUNNER_TEMP/lab-build" --parallel 2
+          test -s "$RUNNER_TEMP/lab-build/libsakhvpn_openvpn_probe.so"
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$RUNNER_TEMP/lab-build/libsakhvpn_openvpn_probe.so"
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D "$RUNNER_TEMP/lab-build/libsakhvpn_openvpn_probe.so" | grep 'Java_com_gsport_sakhvpn_lab_NativeProbe_rejectsInvalidProfile'
+      - name: Record successful laboratory compilation
+        run: echo 'ARM64 compiler/linker passed. No APK signed, no public service deployed.' >> "$GITHUB_STEP_SUMMARY"
