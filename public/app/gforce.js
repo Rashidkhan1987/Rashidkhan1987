@@ -437,8 +437,9 @@
     add(box,'p','Удалён '+time(r.deletedAt)+(r.requestedAt?' · Заявка '+time(r.requestedAt):''));
     add(box,'p','Восстановление выдаёт новый срок доступа без списания денег. Старые профили не восстановятся.','gf-fine');
     if(v.online){
+     add(box,'p','Восстановить доступ на:');
      const row=add(box,'div','','gf-days');
-     for(const days of [7,30,90])button(row,'Восстановить · '+days+' дн.',()=>{
+     for(const days of [7,30,90])button(row,days+' дней',()=>{
       if(window.confirm('Восстановить доступ на '+days+' дн. для '+(r.label||r.code.slice(0,8))+'?'))send('restore_client',{code:r.code,rev:r.rev,days});
      },'gf-primary');
     }else add(box,'p','Для восстановления нужен доступный сервер.');

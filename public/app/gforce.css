@@ -25,6 +25,7 @@
 #gf-panel .gf-stores a:active{background:#454545}
 #gf-panel .gf-days{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #gf-panel .gf-days button{padding:8px 2px;color:#ffd500}
+#gf-panel .gf-days button.gf-primary{color:#121212;background:#ffd500;font-weight:750}
 #gf-panel .gf-stores .gf-choice{outline:1px solid #ffd500;order:-1}
 #gf-panel .gf-rest{color:#ffd500;font-weight:700;font-variant-numeric:tabular-nums}
 #gf-panel .gf-recent{color:#74e5a5}
