@@ -16,7 +16,7 @@ function draw(v,android=true){
   fold:(label,parent)=>{const f=create();folders.push({label,f});return f},
   button:(parent,label,fn,cls)=>{buttons.push({label,fn,cls});return create()},
   launchBundle:(...args)=>calls.push(['claim',...args]),launchSakhVPN:(...args)=>calls.push(['open',...args]),
-  country:r=>r
+  country:r=>r,window:{confirm:()=>true},send:(...args)=>calls.push(['send',...args])
  });
  const visible=render(v);
  return {visible,buttons,folders,calls,copy,main:buttons.find(b=>b.cls==='gf-primary')};
@@ -36,7 +36,7 @@ test('already linked account opens SakhVPN without issuing/replacing a key; expl
  const rows=devices(2,0),r=draw(view(rows));
  assert.equal(r.main.label,'Открыть SakhVPN');
  r.main.fn();assert.deepEqual(r.calls,[['open','open']]);
- r.buttons.find(b=>b.label.startsWith('Восстановить устройство 1')).fn();
+ r.buttons.find(b=>b.label==='Восстановить подключение').fn();
  assert.deepEqual(r.calls[1],['claim',rows[0].ticket,expiry,true]);
  r.buttons.find(b=>b.label==='Добавить новый телефон').fn();
  assert.deepEqual(r.calls[2],['claim',rows[2].ticket,expiry,false]);
@@ -45,8 +45,25 @@ test('full slots are never overwritten automatically; explicit chosen device req
  const rows=devices(3),r=draw(view(rows));
  r.main.fn();assert.deepEqual(r.calls,[]);
  assert.equal(r.folders[0].f.parentElement.open,true);
- r.buttons.find(b=>b.label.startsWith('Заменить устройство 2')).fn();
+ r.buttons.find(b=>b.label==='Заменить профиль 2 на SakhVPN').fn();
  assert.deepEqual(r.calls,[['claim',rows[1].ticket,expiry,true]]);
+});
+test('linked SakhVPN with full slots opens directly, offers direct recovery and only changes explicitly selected profiles',()=>{
+ const rows=devices(3,1),r=draw(view(rows));
+ r.main.fn();assert.deepEqual(r.calls,[['open','open']]);
+ r.buttons.find(b=>b.label==='Добавить новый телефон').fn();
+ assert.equal(r.folders[0].f.parentElement.open,true);
+ assert.equal(r.calls.length,1);
+ assert.equal(r.folders[0].label,'Управление профилями · 3/3');
+ r.buttons.find(b=>b.label==='Восстановить подключение').fn();
+ assert.deepEqual(r.calls[1],['claim',rows[1].ticket,expiry,true]);
+ r.buttons.find(b=>b.label==='Заменить профиль 1 на SakhVPN').fn();
+ assert.deepEqual(r.calls[2],['claim',rows[0].ticket,expiry,true]);
+ r.buttons.find(b=>b.label==='Отключить профиль 3').fn();
+ assert.equal(r.calls[3][0],'send');assert.equal(r.calls[3][1],'remove_device');assert.equal(r.calls[3][2].slot,2);
+ const admin=draw(view(rows,{admin:true,myVPN:{granted:true,devices:rows,rev:'owner-rev'}}));
+ admin.buttons.find(b=>b.label==='Отключить профиль 3').fn();
+ assert.equal(admin.calls[0][1],'owner_remove');assert.equal(admin.calls[0][2].rev,'owner-rev');
 });
 test('first trial and owner use an existing signed grant, while revoked or expired clients are never offered a claim',()=>{
  const trial=draw(view([], {mine:null,firstTicket:'first.opaque',firstExpires:expiry}));

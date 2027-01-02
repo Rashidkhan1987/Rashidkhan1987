@@ -574,6 +574,7 @@
   const linked=devices.filter(d=>d.configured&&d.bundle);
   const free=devices.find(d=>!d.configured&&d.ticket);
   const replacement=devices.filter(d=>d.configured&&d.ticket);
+  const used=devices.filter(d=>d.configured);
   if(!linked.length&&(!v.online||!(first||free||replacement.length)))return false;
   const box=card('SakhVPN');box.classList.add('gf-connect');
   const available=(v.regions||[]).filter(r=>r.online);
@@ -585,7 +586,7 @@
   if(linked.length){
    button(box,'Открыть SakhVPN',()=>launchSakhVPN('open'),'gf-primary');
    const recent=linked.some(d=>d.stats?.seen&&v.now-d.stats.seen<180000);
-   add(box,'p',recent?'Есть недавний обмен ключами с сервером.':'Подписка привязана. Выбери страну и включи VPN в приложении.','gf-fine');
+   add(box,'p',recent?'Есть недавний обмен ключами с сервером.':'Выбери страну и включи VPN в приложении. Один профиль для всех стран.','gf-fine');
   }else if(first){
    const expires=Date.now()+firstExpires-v.now;
    button(box,'Подключить VPN',()=>launchBundle(first,expires),'gf-primary');
@@ -596,14 +597,24 @@
    add(box,'p','Все доступные страны появятся в SakhVPN. Старые профили не изменятся.','gf-fine');
   }
   if(v.online&&replacement.length&&(linked.length||!first&&!free)){
-   let recovery;
-   if(!linked.length&&!first&&!free)button(box,'Подключить VPN',()=>{recovery.parentElement.open=true;},'gf-primary');
-   recovery=fold(linked.length?'Добавить или восстановить телефон':'Выбрать устройство для подключения',box);
-   add(recovery,'p',free?'Добавь новый профиль или восстанови только выбранное устройство.':'Все слоты заняты. Выбери свой старый профиль, который нужно заменить. Остальные не изменятся.','gf-fine');
-   if(free)button(recovery,'Добавить новый телефон',()=>claim(free));
-   for(const d of replacement)button(recovery,(d.bundle?'Восстановить ':'Заменить ')+'устройство '+(d.slot+1)+' · '+(d.bundle?'Все страны':country(d.region)),()=>claim(d));
+   let management;
+   if(linked.length){
+    if(linked.length===1&&linked[0].ticket)button(box,'Восстановить подключение',()=>claim(linked[0]));
+    button(box,'Добавить новый телефон',()=>{if(free)claim(free);else management.parentElement.open=true;});
+   }else if(!first&&!free)button(box,'Подключить VPN',()=>{management.parentElement.open=true;},'gf-primary');
+   management=fold('Управление профилями · '+used.length+'/'+devices.length,box);
+   if(!free)add(management,'p','Свободных мест нет. Замени или отключи ненужный профиль, чтобы подключить другой телефон.','gf-fine');
+   add(management,'p','SakhVPN: все страны доступны в одном профиле. Старые WireGuard-профили занимают отдельные места.','gf-fine');
+   for(const d of replacement){
+    const item=add(management,'div','','gf-device-choice');
+    add(item,'strong','Профиль '+(d.slot+1)+' · '+(d.bundle?'SakhVPN · все страны':'WireGuard · '+country(d.region)));
+    if(!d.bundle||linked.length>1)button(item,d.bundle?'Восстановить профиль '+(d.slot+1):'Заменить профиль '+(d.slot+1)+' на SakhVPN',()=>claim(d));
+    button(item,'Отключить профиль '+(d.slot+1),()=>{
+     if(window.confirm('Отключить профиль '+(d.slot+1)+'? Его ключ перестанет работать. Остальные подключения сохранятся.'))send(v.admin?'owner_remove':'remove_device',{slot:d.slot,rev:row.rev});
+    },'gf-danger');
+   }
   }
-  add(box,'p','После подтверждения выбери страну и нажми кнопку включения VPN. Если SakhVPN не установлен, скачай его ниже.','gf-fine');
+  if(!linked.length)add(box,'p','После подключения выбери страну в SakhVPN. Приложение можно скачать ниже.','gf-fine');
   return true;
  }
  function client(v){
