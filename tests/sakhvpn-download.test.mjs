@@ -112,6 +112,14 @@ test('SakhVPN beta download serves exact approved APK and opens from Telegram',(
  assert.equal(recoveryHeaders['Content-Type'],'application/vnd.android.package-archive');
  assert.equal(recoveryHeaders['Content-Disposition'],'attachment; filename=SakhVPN-0.1.10.apk');
 
+ const latestPath='/downloads/SakhVPN-0.1.11.apk';
+ const latestApk=readFileSync(new URL('../public'+latestPath,import.meta.url));
+ assert.equal(latestApk.length,17647951);
+ assert.equal(createHash('sha1').update('blob '+latestApk.length+'\0').update(latestApk).digest('hex'),'819c51abd557a93ba8f2489e97ef4bfe191849cf');
+ assert.equal(signerFingerprint(latestApk),signerFingerprint(stableApk));
+ const latestHeaders=Object.fromEntries(cfg.headers.find(h=>h.source===latestPath).headers.map(h=>[h.key,h.value]));
+ assert.equal(latestHeaders['Content-Type'],'application/vnd.android.package-archive');
+ assert.equal(latestHeaders['Content-Disposition'],'attachment; filename=SakhVPN-0.1.11.apk');
 
  assert.equal(readFileSync(new URL('../public/sakhvpn-connectivity.txt',import.meta.url),'utf8'),'SakhVPN\n');
  const logo=readFileSync(new URL('../public/app/sakhvpn-logo.png',import.meta.url));
@@ -129,6 +137,7 @@ test('SakhVPN beta download serves exact approved APK and opens from Telegram',(
  assert.ok(html.includes('href="'+retryPath+'"'));
  assert.ok(html.includes('href="'+networkPath+'"'));
  assert.ok(html.includes('href="'+recoveryPath+'"'));
+ assert.ok(html.includes('href="'+latestPath+'"'));
  assert.ok(source.includes('downloadClients();'));
  const css=readFileSync(new URL('../public/app/gforce.css',import.meta.url),'utf8');
  assert.match(css,/\.gf-store-grid\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
@@ -143,12 +152,12 @@ test('SakhVPN beta download serves exact approved APK and opens from Telegram',(
   draw();
   assert.equal(links.length,ios?2:4);
   if(!ios){
-   assert.equal(links[0].href,'https://example.test'+recoveryPath);
-   assert.equal(links[0].download,'SakhVPN-0.1.10.apk');
+   assert.equal(links[0].href,'https://example.test'+latestPath);
+   assert.equal(links[0].download,'SakhVPN-0.1.11.apk');
    assert.equal(links[0].icon.src,'/app/sakhvpn-logo.png');
    assert.equal(links[0].icon.alt,'');
-   assert.equal(links[1].href,'https://example.test'+networkPath);
-   assert.equal(links[1].download,'SakhVPN-0.1.9.apk');
+   assert.equal(links[1].href,'https://example.test'+recoveryPath);
+   assert.equal(links[1].download,'SakhVPN-0.1.10.apk');
   }
   const google=links.find(a=>a.title==='Google Play'),apple=links.find(a=>a.title==='App Store');
   assert.equal(google.href,'https://play.google.com/store/apps/details?id=com.wireguard.android');
