@@ -345,6 +345,53 @@ test('owner deletion removes only the selected VPN client, invalidates links and
  await assert.rejects(claim(activeTicket,4),VPNError);
  await assert.rejects(call(2,'start',{consent:true}),VPNError);
  await assert.rejects(call(2,'request',{consent:true}),VPNError);
+ // Deleted client may request restoration, but cannot approve or self-start.
+ assert.equal(view.removedCode,mine.code);
+ const archived=removed.deletedClients[0];
+ assert.equal(archived.code,mine.code);
+ assert.equal(archived.label,'');
+ assert.equal((await call(3)).deletedClients,undefined);
+ await assert.rejects(call(2,'request_restore'),VPNError);
+ await assert.rejects(call(3,'request_restore',{consent:true,code:mine.code}),VPNError);
+ let pending=await call(2,'request_restore',{consent:true});
+ assert.equal(pending.restorePending,true);
+ assert.equal(pending.allowed,false);
+ assert.equal(pending.firstTicket,undefined);
+ await assert.rejects(call(2,'request_restore',{consent:true}),VPNError);
+ await assert.rejects(call(2,'start',{consent:true}),VPNError);
+ await assert.rejects(call(2,'restore_client',{code:mine.code,rev:pending.restoreRev,days:30}),VPNError);
+ await assert.rejects(call(1,'restore_client',{...archived,days:30}),VPNError);
+ assert.equal((await report()).devices.length,1);
+ await call(2,'cancel_restore',{rev:pending.restoreRev});
+ pending=await call(2,'request_restore',{consent:true});
+ let request=(await call(1)).deletedClients[0];
+ assert.equal(request.label,'Sample');
+ await call(1,'reject_restore',request);
+ assert.equal((await call(2)).restorePending,false);
+ pending=await call(2,'request_restore',{consent:true});
+ request=(await call(1)).deletedClients[0];
+ await assert.rejects(call(1,'restore_client',{...request,days:3}),VPNError);
+ const approved=await call(1,'restore_client',{...request,days:30});
+ assert.equal(approved.deletedClients.length,0);
+ const renewed=await call(2);
+ assert.equal(renewed.removed,false);
+ assert.equal(renewed.allowed,true);
+ assert.equal(renewed.mine.until,now+30*86400000);
+ assert.equal(renewed.mine.configured,false);
+ assert.equal(renewed.firstTicket,undefined);
+ assert.ok(renewed.mine.ticket);
+ await assert.rejects(claim(first,4),VPNError);
+ await assert.rejects(claim(activeTicket,4),VPNError);
+ await assert.rejects(call(1,'restore_client',{...request,days:30}),VPNError);
+ await claim(renewed.mine.ticket,4);
+ assert.deepEqual((await report()).devices.map(d=>d.key).sort(),[Buffer.alloc(32,3).toString('base64'),Buffer.alloc(32,4).toString('base64')].sort());
+ assert.deepEqual((await call(1,'ledger')).entries,book.entries);
+ // Direct director restoration is available even without a client request.
+ const newMine=(await call(2)).mine;
+ const removedAgain=await call(1,'delete_client',newMine);
+ await call(1,'restore_client',{...removedAgain.deletedClients[0],days:7});
+ assert.equal((await call(2)).mine.until,now+7*86400000);
+ assert.equal((await report()).devices.length,1);
  // An active paid Telegram subscription must never be deleted.
  const {registry}=await import('../lib/gforce.mjs');
  const path=registry(token)+'.json', saved=records.get(path);
@@ -496,3 +543,4 @@ test('browser displays median HTTPS round trip and handles failures without inve
  fail=true;await measure(box,{online:true,probe:'https://vpn.example.com/gforce-ping'});
  assert.equal(box.textContent,'Нет замера');assert.equal(classes.size,0);
 });
+

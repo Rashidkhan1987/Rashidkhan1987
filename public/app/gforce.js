@@ -93,7 +93,8 @@
  }
  function schedule(v){
   const devices=v.mine?.devices.filter(d=>d.configured)||[];
-  watchClient=!v.admin&&v.allowed&&v.mine?.granted&&devices.length>0;
+  watchClient=!v.admin&&(v.restorePending||v.allowed&&v.mine?.granted&&devices.length>0);
+  if(v.restorePending)return;
   if(!watchClient||!checks||document.hidden||typeof gsTickers!=='undefined'&&!gsTickers.visible()||!v.online||devices.every(d=>recentPeer(d,v)))return;
   const delay=Math.min(70000,Math.max(15000,70000-(v.now-v.at||0)));
   note.dataset.check='1';
@@ -367,7 +368,8 @@
   const online=r=>r.devices.some(d=>recentPeer(d,v));
   const expires=r=>r.granted&&!r.lifetime&&r.until-v.now<=3*86400000;
   const check=r=>v.online&&r.granted&&r.devices.some(d=>d.configured&&(!d.stats||(!d.stats.seen&&!d.stats.rx&&!d.stats.tx)));
-  const requests=v.clients.filter(r=>r.pending||r.renewal).length;
+  const deleted=v.deletedClients||[];
+  const requests=v.clients.filter(r=>r.pending||r.renewal).length+deleted.filter(r=>r.requestedAt).length;
   const peers=v.clients.flatMap(r=>r.devices).filter(d=>d.stats);
   const metrics=add(body,'div','','gf-stats');
   for(const [title,n] of [['Связь за 3 мин',v.online?v.clients.filter(online).length:'—'],['С доступом',v.clients.filter(r=>r.granted).length],['Заявки',requests]]){
@@ -425,6 +427,23 @@
     try{localStorage.setItem(storageKey,String(readThrough))}catch{}
     alert.hidden=true;
    });
+  }
+  if(deleted.length){
+   const archived=fold('Удалённые клиенты · '+deleted.length,list);
+   archived.parentElement.open=deleted.some(r=>r.requestedAt);
+   for(const r of deleted){
+    const box=fold((r.label||'Клиент')+' · '+r.code.slice(0,8)+(r.requestedAt?' · Повторная заявка':''),archived);
+    box.parentElement.open=!!r.requestedAt;
+    add(box,'p','Удалён '+time(r.deletedAt)+(r.requestedAt?' · Заявка '+time(r.requestedAt):''));
+    add(box,'p','Восстановление выдаёт новый срок доступа без списания денег. Старые профили не восстановятся.','gf-fine');
+    if(v.online){
+     const row=add(box,'div','','gf-days');
+     for(const days of [7,30,90])button(row,'Восстановить · '+days+' дн.',()=>{
+      if(window.confirm('Восстановить доступ на '+days+' дн. для '+(r.label||r.code.slice(0,8))+'?'))send('restore_client',{code:r.code,rev:r.rev,days});
+     },'gf-primary');
+    }else add(box,'p','Для восстановления нужен доступный сервер.');
+    if(r.requestedAt)button(box,'Отклонить заявку',()=>send('reject_restore',{code:r.code,rev:r.rev}),'gf-danger');
+   }
   }
   const choices=[
    ['all','Все',()=>true],['requests','Заявки',r=>r.pending||r.renewal],
@@ -588,7 +607,19 @@
  }
  function client(v){
   const r=v.mine;
-  if(v.removed){add(card('Доступ закрыт'),'p','VPN-профиль удалён администратором. Для повторного подключения обратись к нему.');return}
+  if(v.removed){
+   const box=card(v.restorePending?'Заявка на восстановление':'Доступ закрыт');
+   add(box,'p','Код клиента · '+(v.removedCode||'').slice(0,8));
+   if(v.restorePending){
+    add(box,'p','Ожидай решения директора. После одобрения обнови раздел и создай новый VPN-профиль.');
+    button(box,'Отменить заявку',()=>send('cancel_restore',{rev:v.restoreRev}));
+   }else{
+    add(box,'p','VPN-профиль удалён. Запроси восстановление доступа у директора.');
+    add(box,'p','Отправляя заявку, ты соглашаешься на хранение имени Telegram и кода профиля. Их увидит директор.','gf-fine');
+    button(box,'Запросить повторное подключение',()=>send('request_restore',{consent:true}),'gf-primary');
+   }
+   return;
+  }
   if(r&&!v.allowed&&!r.pending){add(card('Доступ приостановлен'),'p','Обратись к администратору для проверки старого профиля.');return}
   const used=r?.devices?.filter(d=>d.configured)||[];
   if((!r||r.pending)&&v.firstTicket){
@@ -699,9 +730,10 @@
   const recent=r?.devices?.some(d=>recentPeer(d,v));
   const hero=add(body,'div','','gf-status-line');
   add(hero,'span',v.admin?'Администратор':'Доступ','gf-role');
-  const status=!v.online?'Сервер недоступен':v.admin?'Сервер на связи':recent?'Недавнее соединение':r?.granted&&r.devices.some(d=>d.configured)?'Нет недавней связи':r?.granted?'Доступ выдан':r?.pending?'Заявка отправлена':r?'Срок истёк':v.auto?'3 дня бесплатно':'По заявке';
+  const status=!v.online?'Сервер недоступен':v.admin?'Сервер на связи':v.removed?(v.restorePending?'Заявка на восстановление':'Доступ закрыт'):recent?'Недавнее соединение':r?.granted&&r.devices.some(d=>d.configured)?'Нет недавней связи':r?.granted?'Доступ выдан':r?.pending?'Заявка отправлена':r?'Срок истёк':v.auto?'3 дня бесплатно':'По заявке';
   add(hero,'span',status,'gf-badge'+(v.online&&(v.admin||recent)?' live':''));
   if(!v.online)add(body,'p','Нет свежих данных. Новые подключения временно приостановлены.');
+  if(!v.admin&&v.removed){client(v);return}
   primaryConnect(v);
   downloadClients();
   if(v.admin){myVPN(v);admin(v)}else{regions(v);client(v);shop(v)}
@@ -751,7 +783,7 @@
    }
    if(op==='stars_cancel'){pending=false;return await send()}
    render(v);
-   note.textContent=op==='sber_confirm'?'Доход записан. Доступ до '+time(v.clients.find(r=>r.code===extra.code).until)+'.':op==='renew'?'Заявка отправлена. Деньги не списаны.':op.endsWith('_rates')?'Сохранено.':op==='view'||op==='start'||op==='auto'||op==='renew'||op==='notify'?'':op==='request'?'Заявка отправлена. После одобрения вернись сюда.':op==='pair'?'Код сохранён. Обнови через минуту.':'Сохранено. Обнови через минуту.';
+   note.textContent=op==='sber_confirm'?'Доход записан. Доступ до '+time(v.clients.find(r=>r.code===extra.code).until)+'.':op==='renew'?'Заявка отправлена. Деньги не списаны.':op.endsWith('_rates')?'Сохранено.':op==='view'||op==='start'||op==='auto'||op==='renew'||op==='notify'?'':['request','request_restore'].includes(op)?'Заявка отправлена. После одобрения вернись сюда.':op==='pair'?'Код сохранён. Обнови через минуту.':'Сохранено. Обнови через минуту.';
    if(op==='view'||!v.admin)schedule(v);
   }catch(e){note.textContent=op==='sber_confirm'?'Не удалось подтвердить результат. Обнови список и проверь журнал перед повтором. '+(e instanceof TypeError?'':e.message):e instanceof TypeError?'Не удалось получить статус. Если интернет пропал, выключи GForce в WireGuard и повтори проверку.':e.message;if(!body.childElementCount)button(body,'Повторить',()=>send())}
   finally{pending=false;refresh.disabled=false;for(const b of body.querySelectorAll('button'))b.disabled=false}
